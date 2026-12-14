@@ -4,7 +4,7 @@ A unified control scheme for Dante in Devil May Cry 5. Instead of switching styl
 hold a chord button to turn the face buttons into each style's action, and keep a **Home Style**
 for the plain Style button, Swords Formation and the HUD.
 
-Status: in development (v0.16). Not yet ready for general use.
+Status: in development (v0.17). Not yet ready for general use.
 
 ## Controls
 

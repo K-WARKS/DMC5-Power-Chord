@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.16
+-- v0.17
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -17,11 +17,14 @@
 --           scheme's button state. The game's own code then derives every flag, hold and buffer
 --           from it with the player's own bindings.
 --   Style:  PlayerDante.checkSpecial0 (Style Action dispatch), checkCommand (directional style
---           commands) and the charge/hold callbacks read currentStyle. While a chord is held, those
---           functions alone see the chorded style, only for the duration of the call.
+--           commands), string/cancel logic, the charge/hold callbacks, DSD's sheath controller and
+--           the gun charge callbacks read currentStyle. While the chord style is live, those
+--           functions alone see it, only for the duration of each call.
+--           The chord style stays live while the chord button is held (strings), and after release
+--           until the next plain face press or a short linger time (follow-ups like Trickster's dash).
 
 local CFG_FILE = "dante_power_chord.json"
-local cfg = { enabled = true, debug = false, eventLog = true,
+local cfg = { enabled = true, debug = false, eventLog = true, lingerFrames = 45,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
@@ -106,21 +109,38 @@ end
 -- until it is released; the chord style stays live through the release frame.
 local latch = {}            -- face index -> "chord" | "home"
 local override = nil        -- chorded style while a chord is latched
-local clearNext = false
 local prevRaw = 0
 
+local lingerLeft = 0
 local function updateLatches(raw)
-    if clearNext then override = nil; clearNext = false end
     local down = raw & ~prevRaw
     prevRaw = raw
+    -- chord style lifetime: live while the chord button is held; afterwards it lingers until a plain
+    -- face press (cleared before that press is processed) or until lingerFrames run out
+    if override ~= nil then
+        if raw & cfg.roles.chord ~= 0 then
+            lingerLeft = cfg.lingerFrames
+        else
+            local plainFace = false
+            for _, f in ipairs(FACES) do
+                if down & B(f.flag, f.def) ~= 0 then plainFace = true end
+            end
+            local anyChordLatch = false
+            for i = 1, 4 do if latch[i] == "chord" then anyChordLatch = true end end
+            if plainFace and not anyChordLatch then override = nil
+            elseif not anyChordLatch then
+                lingerLeft = lingerLeft - 1
+                if lingerLeft <= 0 then override = nil end
+            end
+        end
+    end
     for i, f in ipairs(FACES) do
         local fb = B(f.flag, f.def)
         if latch[i] and raw & fb == 0 then
-            if latch[i] == "chord" then clearNext = true end
             latch[i] = nil
         end
         if down & fb ~= 0 then
-            if raw & cfg.roles.chord ~= 0 then latch[i] = "chord"; override = f.style; clearNext = false
+            if raw & cfg.roles.chord ~= 0 then latch[i] = "chord"; override = f.style; lingerLeft = cfg.lingerFrames
             elseif raw & cfg.roles.home ~= 0 then latch[i] = "home" end
         end
     end
@@ -232,18 +252,22 @@ end
 -- Style seam: scoped currentStyle for the functions that decide style moves
 local CS = "<currentStyle>k__BackingField"
 local scopedStack = {}
-local function makeScoped(name)
+local function makeScoped(name, ownerIsDante)
     return function(args)
         C("sp_" .. name)
         local entry = false
         if cfg.enabled and override ~= nil then
-            local me = sdk.to_managed_object(args[2])
             local d = getDante()
-            if me and d and me:get_address() == d:get_address() then
-                local saved = me:get_field(CS)
+            local ok = d ~= nil
+            if ok and ownerIsDante then
+                local me = sdk.to_managed_object(args[2])
+                ok = me ~= nil and me:get_address() == d:get_address()   -- not the enemy Dante
+            end
+            if ok then
+                local saved = d:get_field(CS)
                 if saved ~= override then
-                    me:set_field(CS, override)
-                    entry = { me, saved }
+                    d:set_field(CS, override)
+                    entry = { d, saved }
                     C("swap_" .. name)
                 end
             end
@@ -256,16 +280,37 @@ local function scopedPost(retval)
     if e then e[1]:set_field(CS, e[2]) end
     return retval
 end
+-- functions that decide or continue style moves (currentStyle readers found in the disassembly)
+local SCOPED = {
+    { "app.PlayerDante", true, function(n)
+        return n == "checkSpecial0" or n == "checkCommand" or n:find("^checkCommand[FBLR]P$")
+            or n == "updateCommand" or n == "updateCharge" or n == "udpatechargeSpecial0"
+            or n == "checkStyleCombo" or n == "updateStyleCancel" or n == "updateStyleComboCancel"
+            or n == "updateStyleDelayComboCancel" or n == "updateMirageCommandCancel" or n == "checkGunCancel"
+            or n:find("^onCharge") or n:find("^onCheckCharge")
+    end },
+    { "app.DevilSwordSheathController", false, function(n) return n == "update" or n == "checkRoundTripsReserve" end },
+    { "app.WeaponEbony", false, function(n) return n:find("^onCharge") end },
+    { "app.WeaponIvory", false, function(n) return n:find("^onCharge") end },
+    { "app.WeaponEbonyIvory", false, function(n) return n == "doAttackL" or n == "effectTrigger" end },
+}
 local scopedNames = {}
-for _, m in ipairs(PD:get_methods()) do
-    local n = m:get_name()
-    if n == "checkSpecial0" or n == "checkCommand" or n == "updateCommand" or n == "updateCharge"
-       or n == "udpatechargeSpecial0" or n:find("^onCharge") or n:find("^onCheckCharge") then
-        sdk.hook(m, makeScoped(n), scopedPost)
-        scopedNames[#scopedNames + 1] = n
+for _, sc in ipairs(SCOPED) do
+    local td = sdk.find_type_definition(sc[1])
+    if td then
+        for _, m in ipairs(td:get_methods()) do
+            local n = m:get_name()
+            local dt = m:get_declaring_type()
+            if dt and dt:get_full_name() == sc[1] and sc[3](n) then
+                sdk.hook(m, makeScoped(n, sc[2]), scopedPost)
+                scopedNames[#scopedNames + 1] = sc[1]:gsub("^app%.", "") .. "." .. n
+            end
+        end
+    else
+        L("type not found: " .. sc[1])
     end
 end
-L("v0.16 loaded; scoped style hooks: " .. #scopedNames)
+L("v0.17 loaded; scoped style hooks (" .. #scopedNames .. "): " .. table.concat(scopedNames, ", "))
 
 ---------------------------------------------------------------------------------------------------
 re.on_frame(function()
@@ -294,6 +339,8 @@ re.on_draw_ui(function()
         c, cfg.enabled  = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
         c, cfg.debug    = imgui.checkbox("Debug readout", cfg.debug); ch = ch or c
         c, cfg.eventLog = imgui.checkbox("Event log (re2_framework_log.txt)", cfg.eventLog); ch = ch or c
+        local cl, lv = imgui.slider_int("Chord style linger (frames)", cfg.lingerFrames, 0, 120)
+        if cl then cfg.lingerFrames = lv; ch = true end
         imgui.text("Mod buttons")
         for _, role in ipairs(ROLE_ORDER) do
             local idx = 1

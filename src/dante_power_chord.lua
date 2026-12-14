@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.18
+-- v0.19
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -10,21 +10,18 @@
 --   Home  + Melee / Gun / Jump / Style = set Home Style to that style
 --   Style alone    = Home Style action (vanilla behaviour)
 --
--- How it works (native seams found by disassembling this game build):
+-- How it works: "vanilla with perfect execution". A chord sends exactly what a frame-perfect vanilla
+-- player would: the style-change input for that style and Style Action, together. Plain Style switches
+-- back to the Home Style the same way. Every cancel, buffer, follow-up, string and hold is the game's
+-- own style-switch behaviour. Nothing is written into Dante's state.
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
---           checkButton(keyAssignArray[action], actionFlag) per action. Before the first of those
---           calls on Dante's pad, padButton / padButtonDown / padButtonUp are replaced with the
---           scheme's button state. The game's own code then derives every flag, hold and buffer
---           from it with the player's own bindings.
---   Style:  PlayerDante.checkSpecial0 (Style Action dispatch), checkCommand (directional style
---           commands), string/cancel logic, the charge/hold callbacks, DSD's sheath controller and
---           the gun charge callbacks read currentStyle. While the chord style is live, those
---           functions alone see it, only for the duration of each call.
---           The chord style stays live while the chord button is held (strings), and after release
---           until the next plain face press or a short linger time (follow-ups like Trickster's dash).
+--           checkButton(keyAssignArray[action], actionFlag) per action. Each check on Dante's pad sees
+--           the scheme's button state, built in the player's own bindings.
+--   Pins:   the HUD (PlayerDante.get_currentStyle, which gameplay code never calls) and Swords
+--           Formation (DevilSwordSheathController.checkSupportType / checkAutoGuard) report the Home Style.
 
 local CFG_FILE = "dante_power_chord.json"
-local cfg = { enabled = true, debug = false, eventLog = true, lingerFrames = 45,
+local cfg = { enabled = true, debug = false, eventLog = true, leadFrames = 0, pinHud = true, pinFormation = true,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
@@ -105,55 +102,54 @@ local function readBinds(pad)
 end
 
 ---------------------------------------------------------------------------------------------------
--- Chord / Home latches. A face press while the chord (or home) button is held latches that face
--- until it is released; the chord style stays live through the release frame.
-local latch = {}            -- face index -> "chord" | "home"
-local override = nil        -- chorded style while a chord is latched
+-- Latches. A face press while the chord (or home) button is held latches that face until released.
+--   chord: tap the style-change input for that style, then Style Action (held while the face is held)
+--   home:  Home Style = that style; tap its style-change input now
+--   plain Style press while Dante isn't in the Home Style: tap the Home Style's style-change input too
+local latch = {}            -- face index -> { kind = "chord" | "home", start = frame }
+local plainStyleTap = -1    -- frame of a plain Style press that needs a switch back to Home Style
+local homeStyle = nil       -- the mod's Home Style (initialised from Dante's style)
+local actualStyle = nil
+local frameNo = 0
 local prevRaw = 0
 
-local lingerLeft = 0
 local function updateLatches(raw)
+    frameNo = frameNo + 1
     local down = raw & ~prevRaw
     prevRaw = raw
-    -- chord style lifetime: live while the chord button is held; afterwards it lingers until a plain
-    -- face press (cleared before that press is processed) or until lingerFrames run out
-    if override ~= nil then
-        if raw & cfg.roles.chord ~= 0 then
-            lingerLeft = cfg.lingerFrames
-        else
-            local plainFace = false
-            for _, f in ipairs(FACES) do
-                if down & B(f.flag, f.def) ~= 0 then plainFace = true end
-            end
-            local anyChordLatch = false
-            for i = 1, 4 do if latch[i] == "chord" then anyChordLatch = true end end
-            if plainFace and not anyChordLatch then override = nil
-            elseif not anyChordLatch then
-                lingerLeft = lingerLeft - 1
-                if lingerLeft <= 0 then override = nil end
-            end
-        end
-    end
     for i, f in ipairs(FACES) do
         local fb = B(f.flag, f.def)
-        if latch[i] and raw & fb == 0 then
-            latch[i] = nil
-        end
+        if latch[i] and raw & fb == 0 then latch[i] = nil end
         if down & fb ~= 0 then
-            if raw & cfg.roles.chord ~= 0 then latch[i] = "chord"; override = f.style; lingerLeft = cfg.lingerFrames
-            elseif raw & cfg.roles.home ~= 0 then latch[i] = "home" end
+            if raw & cfg.roles.chord ~= 0 then
+                latch[i] = { kind = "chord", start = frameNo }
+            elseif raw & cfg.roles.home ~= 0 then
+                latch[i] = { kind = "home", start = frameNo }
+                homeStyle = f.style
+            elseif f.flag == A.Style and homeStyle ~= nil and actualStyle ~= homeStyle then
+                plainStyleTap = frameNo
+            end
         end
     end
 end
 
+local SLOT_OF = {}   -- style -> style-change action flag
+local function slotButton(style)
+    if not SLOT_OF[0] then
+        SLOT_OF[0], SLOT_OF[1], SLOT_OF[2], SLOT_OF[3] = A.ChgStyleTS, A.ChgStyleSM, A.ChgStyleGS, A.ChgStyleRG
+    end
+    return B(SLOT_OF[style], 0)
+end
+
 -- Physical controller state the scheme means, expressed in the game's own bindings:
---   the mod's buttons are removed; their vanilla actions are fired through the buttons the game
---   binds them to; buttons the game binds to Devil Trigger, weapon changes and style changes only
---   fire when the mod asks for them (face buttons excepted).
+--   the mod's buttons are removed; their vanilla actions are fired through the buttons the game binds
+--   them to; buttons bound to Devil Trigger, weapon changes and style changes only fire when the mod
+--   asks for them (face buttons excepted).
 local function buildSynth(R)
     local r = cfg.roles
     local gDT, gWS, gWL = B(A.DevilTrigger, 0), B(A.ChangeWeaponS, 0), B(A.ChangeWeaponL, 0)
-    local gSlots = B(A.ChgStyleTS, 0) | B(A.ChgStyleSM, 0) | B(A.ChgStyleGS, 0) | B(A.ChgStyleRG, 0)
+    local gSlots = slotButton(0) | slotButton(1) | slotButton(2) | slotButton(3)
+    local styleB = B(A.Style, GP.B)
     local faces = 0
     for _, f in ipairs(FACES) do faces = faces | B(f.flag, f.def) end
     local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun)
@@ -161,12 +157,25 @@ local function buildSynth(R)
     if R & r.dt    ~= 0 then S = S | gDT end
     if R & r.sword ~= 0 then S = S | gWS end
     if R & r.gun   ~= 0 then S = S | gWL end
+    local lead = cfg.leadFrames
     for i, f in ipairs(FACES) do
         local Lt = latch[i]
         if Lt then
             S = S & ~B(f.flag, f.def)
-            if Lt == "chord" then S = S | B(A.Style, GP.B) else S = S | B(f.chg, 0) end
+            local age = frameNo - Lt.start
+            if Lt.kind == "chord" then
+                if age == 0 then S = S | slotButton(f.style) end      -- the switch: one-frame tap
+                if age >= lead then S = S | styleB end                -- the action, held with the face
+            elseif age == 0 then
+                S = S | slotButton(f.style)                           -- Home Style: switch now
+            end
         end
+    end
+    if plainStyleTap == frameNo and homeStyle ~= nil then
+        S = S | slotButton(homeStyle)
+        if lead > 0 then S = S & ~styleB end
+    elseif lead > 0 and plainStyleTap >= 0 and frameNo - plainStyleTap < lead and R & styleB ~= 0 then
+        S = S & ~styleB
     end
     return S
 end
@@ -215,6 +224,11 @@ local function newFrame(pad)
     lastFrame = frameId
     pcall(readBinds, pad)
     local raw = rawPad(pad)
+    local d = getDante()
+    if d then
+        actualStyle = d:get_field("<currentStyle>k__BackingField")
+        if homeStyle == nil then homeStyle = actualStyle end
+    end
     updateLatches(raw)
     prevSynth = synth
     synth = buildSynth(raw)
@@ -222,9 +236,9 @@ local function newFrame(pad)
     if cfg.eventLog and raw ~= dbg.lastEv then
         dbg.lastEv = raw
         local d = getDante()
-        L(string.format("EV raw=0x%X synth=0x%X style=%s override=%s latch=%s,%s,%s,%s", raw, synth,
-            d and tostring(d:get_field("<currentStyle>k__BackingField")) or "?", tostring(override),
-            tostring(latch[1]), tostring(latch[2]), tostring(latch[3]), tostring(latch[4])))
+        local function k(x) return x and x.kind or "-" end
+        L(string.format("EV raw=0x%X synth=0x%X style=%s home=%s latch=%s,%s,%s,%s", raw, synth,
+            tostring(actualStyle), tostring(homeStyle), k(latch[1]), k(latch[2]), k(latch[3]), k(latch[4])))
     end
 end
 
@@ -249,76 +263,50 @@ for _, m in ipairs(PI:get_methods()) do
 end
 
 ---------------------------------------------------------------------------------------------------
--- Style seam: scoped currentStyle for the functions that decide style moves
+-- Pins: the HUD and Swords Formation report the Home Style
 local CS = "<currentStyle>k__BackingField"
-local scopedStack = {}
-local function makeScoped(name, ownerIsDante)
-    return function(args)
-        C("sp_" .. name)
-        local entry = false
-        if cfg.enabled and override ~= nil then
-            local d = getDante()
-            local ok = d ~= nil
-            if ok and ownerIsDante then
-                local me = sdk.to_managed_object(args[2])
-                ok = me ~= nil and me:get_address() == d:get_address()   -- not the enemy Dante
-            end
-            if ok then
-                local saved = d:get_field(CS)
-                if saved ~= override then
-                    d:set_field(CS, override)
-                    entry = { d, saved }
-                    C("swap_" .. name)
+local function hookPinned(typeName, methodNames, enabledKey)
+    local td = sdk.find_type_definition(typeName)
+    if not td then L("type not found: " .. typeName); return end
+    for _, m in ipairs(td:get_methods()) do
+        local mname = m:get_name()
+        if methodNames[mname] then
+            local saved = {}
+            sdk.hook(m, function(args)
+                local entry = false
+                if cfg.enabled and cfg[enabledKey] and homeStyle ~= nil then
+                    local d = getDante()
+                    if d then
+                        local cur = d:get_field(CS)
+                        if cur ~= homeStyle then d:set_field(CS, homeStyle); entry = { d, cur }; C("pin_" .. mname) end
+                    end
                 end
-            end
+                saved[#saved + 1] = entry
+            end, function(r)
+                local e = table.remove(saved)
+                if e then e[1]:set_field(CS, e[2]) end
+                return r
+            end)
         end
-        scopedStack[#scopedStack + 1] = entry
     end
 end
-local function scopedPost(retval)
-    local e = table.remove(scopedStack)
-    if e then e[1]:set_field(CS, e[2]) end
-    return retval
-end
--- functions that decide or continue style moves (currentStyle readers found in the disassembly)
-local SCOPED = {
-    { "app.PlayerDante", true, function(n)
-        return n == "checkSpecial0" or n == "checkCommand" or n:find("^checkCommand[FBLR]P$")
-            or n == "updateCommand" or n == "updateCharge" or n == "udpatechargeSpecial0"
-            or n == "checkStyleCombo" or n == "updateStyleCancel" or n == "updateStyleComboCancel"
-            or n == "updateStyleDelayComboCancel" or n == "updateMirageCommandCancel" or n == "checkGunCancel"
-            or n:find("^onCharge") or n:find("^onCheckCharge")
-            -- Royal Guard: block hold, guard/parry resolution
-            or n == "guardCheck" or n == "getParryLevel" or n == "onCheckDamageCatch"
-            or n == "setDamageHit" or n == "setShotGuardAction"
-    end },
-    { "app.player.pl0100.RoyalGuardController", false, function(n) return n == "update" end },
-    -- action state machine style conditions (follow-ups such as Trickster's dash into an enemy)
-    { "app.fsm2.player.pl0100.DanteCheckStyleCondition", false, function(n) return n == "evaluate" end },
-    { "app.player.DanteStyleCheckCondition", false, function(n) return n == "evaluate" end },
-    { "app.player.CheckDanteChargeCondition", false, function(n) return n == "evaluate" end },
-    { "app.DevilSwordSheathController", false, function(n) return n == "update" or n == "checkRoundTripsReserve" end },
-    { "app.WeaponEbony", false, function(n) return n:find("^onCharge") end },
-    { "app.WeaponIvory", false, function(n) return n:find("^onCharge") end },
-    { "app.WeaponEbonyIvory", false, function(n) return n == "doAttackL" or n == "effectTrigger" end },
-}
-local scopedNames = {}
-for _, sc in ipairs(SCOPED) do
-    local td = sdk.find_type_definition(sc[1])
-    if td then
-        for _, m in ipairs(td:get_methods()) do
-            local n = m:get_name()
-            local dt = m:get_declaring_type()
-            if dt and dt:get_full_name() == sc[1] and sc[3](n) then
-                sdk.hook(m, makeScoped(n, sc[2]), scopedPost)
-                scopedNames[#scopedNames + 1] = sc[1]:gsub("^app%.", "") .. "." .. n
-            end
+hookPinned("app.DevilSwordSheathController", { checkSupportType = true, checkAutoGuard = true }, "pinFormation")
+
+-- HUD: gameplay code reads the field directly; the getter is used by the UI
+do
+    local m = PD:get_method("get_currentStyle")
+    local me = nil
+    sdk.hook(m, function(args) me = sdk.to_managed_object(args[2]) end, function(r)
+        local x = me; me = nil
+        if cfg.enabled and cfg.pinHud and homeStyle ~= nil and x then
+            local d = getDante()
+            if d and d:get_address() == x:get_address() then C("pin_hud"); return sdk.to_ptr(homeStyle) end
         end
-    else
-        L("type not found: " .. sc[1])
-    end
+        return r
+    end)
 end
-L("v0.18 loaded; scoped style hooks (" .. #scopedNames .. "): " .. table.concat(scopedNames, ", "))
+L("v0.19 loaded (perfect-execution mode)")
+
 
 ---------------------------------------------------------------------------------------------------
 re.on_frame(function()
@@ -347,8 +335,10 @@ re.on_draw_ui(function()
         c, cfg.enabled  = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
         c, cfg.debug    = imgui.checkbox("Debug readout", cfg.debug); ch = ch or c
         c, cfg.eventLog = imgui.checkbox("Event log (re2_framework_log.txt)", cfg.eventLog); ch = ch or c
-        local cl, lv = imgui.slider_int("Chord style linger (frames)", cfg.lingerFrames, 0, 120)
-        if cl then cfg.lingerFrames = lv; ch = true end
+        local cl, lv = imgui.slider_int("Switch lead (frames)", cfg.leadFrames, 0, 2)
+        if cl then cfg.leadFrames = lv; ch = true end
+        c, cfg.pinHud = imgui.checkbox("HUD shows Home Style", cfg.pinHud); ch = ch or c
+        c, cfg.pinFormation = imgui.checkbox("Swords Formation follows Home Style", cfg.pinFormation); ch = ch or c
         imgui.text("Mod buttons")
         for _, role in ipairs(ROLE_ORDER) do
             local idx = 1
@@ -363,8 +353,8 @@ re.on_draw_ui(function()
             local d = getDante()
             if d then
                 local cur = d:get_field(CS)
-                imgui.text("Home style: " .. (STYLE_NAME[cur] or tostring(cur)) ..
-                           "   Chord: " .. (override and STYLE_NAME[override] or "none"))
+                imgui.text("Home style: " .. (STYLE_NAME[homeStyle] or "?") ..
+                           "   Dante's style: " .. (STYLE_NAME[cur] or tostring(cur)))
                 imgui.text(string.format("Raw 0x%X  ->  scheme 0x%X", dbg.raw, dbg.synth))
             else
                 imgui.text("Manual player is not Dante.")

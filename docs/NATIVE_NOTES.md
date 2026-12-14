@@ -62,3 +62,16 @@ when they return.
   `player.DanteStyleCheckCondition`, `player.CheckDanteChargeCondition`.
 - Left alone on purpose: anything in the HUD, and `updateCommandType`, which writes the style when
   it changes.
+
+## v0.19 model change
+
+Scoping `currentStyle` per function (v0.13–v0.18) can't reproduce the style-change cancel system:
+`updateStyleChange{TrickStar,SwordMaster,GunSlinger,RoyalGuard}Cancel` require the style-change
+input flag and `styleChangeTrigger` (+0x1894). Since v0.19, chords send the style-change input and
+Style Action through the input seam, and nothing is written into Dante's state. The only pins are:
+- HUD: `PlayerDante.get_currentStyle` returns the Home Style. Gameplay code reads the field inline
+  and never calls the getter.
+- Swords Formation: `DevilSwordSheathController.checkSupportType` / `checkAutoGuard` see the Home
+  Style while they run.
+- The style-switch sound and effect come from `PlayerDante.setStyle` (`GameModel.triggerSE`,
+  `triggerPadSE`) and are not muted yet.

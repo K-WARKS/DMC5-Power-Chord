@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.31
+-- v0.32
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -167,6 +167,7 @@ local function wantsReturnTap()
 end
 
 local reverseS, reverseL = -1000, -1000   -- frame a previous-weapon press happened
+local hudReverse = { S = -1000, L = -1000 }  -- frame a previous-weapon change was made (for the weapon HUD)
 local prevRawForSynth = 0
 
 local SLOT_OF = {}   -- style -> style-change action flag
@@ -363,6 +364,7 @@ local function hookWeaponChange(methodName, which)
         if prev ~= nil then
             local asked = sdk.to_int64(args[3]) & 0xFFFFFFFF
             args[3] = sdk.to_ptr(prev)
+            hudReverse[which] = frameNo
             C("reverse" .. which)
             if cfg.eventLog then L(string.format("previous weapon %s -> %d (game asked 0x%X)", which, prev, asked)) end
         end
@@ -370,7 +372,44 @@ local function hookWeaponChange(methodName, which)
 end
 hookWeaponChange("changeWeaponS", "S")
 hookWeaponChange("changeWeaponL", "L")
-L("v0.31 loaded (perfect-execution mode)")
+
+-- Weapon HUD (app.ui1018GUI.Watcher.update(SlotChange change, int index)): the slide animation and
+-- switch sound are picked from static tables indexed by the change type. Index 3 carries the reverse
+-- slide / ReverseChangeSE (the table is shared with Vergil's NextReverse = 3). For a previous-weapon
+-- change, hand the HUD 3 instead of Next (2).
+do
+    local WT = sdk.find_type_definition("app.ui1018GUI.Watcher")
+    if WT then
+        pcall(function()
+            local function strs(fname)
+                local arr = WT:get_field(fname):get_data(nil)
+                local out = {}
+                for i = 0, arr:get_size() - 1 do
+                    local e = arr:get_element(i)
+                    out[#out + 1] = e and (e.call and e:call("ToString") or tostring(e)) or "nil"
+                end
+                return table.concat(out, ",")
+            end
+            L("weapon HUD SlideState=[" .. strs("SlideState") .. "] ChangeSE=[" .. strs("ChangeSE") ..
+              "] ReverseChangeSE=[" .. strs("ReverseChangeSE") .. "]")
+        end)
+        local m = WT:get_method("update")
+        sdk.hook(m, function(args)
+            if not cfg.enabled then return end
+            local change = sdk.to_int64(args[3]) & 0xFFFFFFFF
+            if change ~= 2 then return end
+            local w = sdk.to_managed_object(args[2])
+            local t = w and w:get_field("slotType")            -- WL = 0, WS = 1
+            local which = (t == 1) and "S" or "L"
+            if frameNo - hudReverse[which] <= 30 then
+                hudReverse[which] = -1000
+                args[3] = sdk.to_ptr(3)
+                C("hudReverse" .. which)
+            end
+        end, function(r) return r end)
+    end
+end
+L("v0.32 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------

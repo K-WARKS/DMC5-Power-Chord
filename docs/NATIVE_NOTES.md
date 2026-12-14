@@ -171,6 +171,17 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 - Also in this area: `updateWeaponChange`, `setWeaponSID`, `checkWeaponChangeActiveWeaponS/L`, and the
   `isWeaponS/LChange(Trigger)` flags.
 
+### Weapon HUD (`app.ui1018GUI`)
+
+- `ui1018GUI` has `watcherWL` (+0xC8) and `watcherWS` (+0xD0), both `ui1018GUI.Watcher`;
+  `Watcher.Type` is { WL 0, WS 1 } (field `slotType` +0x2C).
+- `Watcher.update(PlayerDante.SlotChange change, int index)` stores `change` at +0x44. Both 2 and 3
+  take the slide path (`setupWeaponSlide`).
+- `setupWeaponSlide` picks the slide play state from the static `SlideState[change]`, and the sound from
+  `ChangeSE` (change 2) or `ReverseChangeSE` (change 3).
+- Dante's `SlotChange` is { None 0, Wait 1, Next 2, Quick 3 }. Vergil's is { ..., Next 2, NextReverse 3,
+  Quick 4 }. The HUD tables look shared with Vergil's layout, so 3 = reverse.
+
 ## 5. HUD
 
 - The style HUD reads the style through `PlayerDante.get_currentStyle` (the getter). Gameplay never

@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.21
+-- v0.22
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -18,12 +18,13 @@
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
 --           checkButton(keyAssignArray[action], actionFlag) per action. Each check on Dante's pad sees
 --           the scheme's button state, built in the player's own bindings.
---   Pins:   Swords Formation (DevilSwordSheathController.checkSupportType / checkAutoGuard) uses the
---           Home Style; optionally the HUD too (PlayerDante.get_currentStyle, which gameplay never calls).
+--   Pins:   optional, off by default. HUD (PlayerDante.get_currentStyle, which gameplay never calls);
+--           Swords Formation (DevilSwordSheathController.checkSupportType / checkAutoGuard). The latter
+--           also sets DSD's sword type, so pinning it blocks DSD's Swordmaster action.
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              hudShowsHome = false, pinFormation = true,
+              hudShowsHome = false, formationPin = false,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
@@ -325,7 +326,7 @@ local function hookPinned(typeName, methodNames, enabledKey)
         end
     end
 end
-hookPinned("app.DevilSwordSheathController", { checkSupportType = true, checkAutoGuard = true }, "pinFormation")
+hookPinned("app.DevilSwordSheathController", { checkSupportType = true, checkAutoGuard = true }, "formationPin")
 
 -- HUD: gameplay code reads the field directly; the getter is used by the UI
 do
@@ -340,7 +341,7 @@ do
         return r
     end)
 end
-L("v0.21 loaded (perfect-execution mode)")
+L("v0.22 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -375,7 +376,7 @@ re.on_draw_ui(function()
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
         if cr then cfg.returnDelay = rv; ch = true end
         c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
-        c, cfg.pinFormation = imgui.checkbox("Swords Formation follows Home Style", cfg.pinFormation); ch = ch or c
+        c, cfg.formationPin = imgui.checkbox("Pin Swords Formation to Home Style (experimental: breaks DSD Swordmaster)", cfg.formationPin); ch = ch or c
         imgui.text("Mod buttons")
         for _, role in ipairs(ROLE_ORDER) do
             local idx = 1

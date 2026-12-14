@@ -7,7 +7,7 @@ for the plain Style button, Swords Formation and the HUD.
 Each chord sends what a frame-perfect vanilla player would: the style switch and Style Action in
 the same frame. Cancels, buffers, follow-ups, strings and holds all behave exactly as in vanilla.
 
-Status: in development (v0.21). Not yet ready for general use.
+Status: in development (v0.22). Not yet ready for general use.
 
 ## Controls
 

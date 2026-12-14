@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.20
+-- v0.21
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -11,10 +11,9 @@
 --   Style alone    = Home Style action (vanilla behaviour)
 --
 -- How it works: "vanilla with perfect execution". A chord sends exactly what a frame-perfect vanilla
--- player would: the style-change input for that style, then Style Action (one frame later when a switch
--- is needed, so the new style is live, e.g. DSD's Swordmaster state). Plain Style switches back to the
--- Home Style the same way, and Dante returns to the Home Style on his own shortly after the chord is
--- released. Every cancel, buffer, follow-up, string and hold is the game's
+-- player would: the style-change input for that style, then Style Action once the game reports the new
+-- style (plus a settle frame, e.g. for DSD's Swordmaster state). Plain Style switches back to the Home
+-- Style the same way, and Dante returns to the Home Style as soon as the chord is released. Every cancel, buffer, follow-up, string and hold is the game's
 -- own style-switch behaviour. Nothing is written into Dante's state.
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
 --           checkButton(keyAssignArray[action], actionFlag) per action. Each check on Dante's pad sees
@@ -23,7 +22,7 @@
 --           Home Style; optionally the HUD too (PlayerDante.get_currentStyle, which gameplay never calls).
 
 local CFG_FILE = "dante_power_chord.json"
-local cfg = { enabled = true, debug = false, eventLog = true, switchLead = 1, returnFrames = 30,
+local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
               hudShowsHome = false, pinFormation = true,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
@@ -109,7 +108,7 @@ end
 --   chord: tap the style-change input for that style, then Style Action (held while the face is held)
 --   home:  Home Style = that style; tap its style-change input now
 --   plain Style press while Dante isn't in the Home Style: tap the Home Style's style-change input too
-local latch = {}            -- face index -> { kind = "chord" | "home", start = frame, lead = frames }
+local latch = {}            -- face index -> { kind, start, target, landed = frame the style landed }
 local plainStyleTap = -1    -- frame of a plain Style press that needs a switch back to Home Style
 local homeStyle = nil       -- the mod's Home Style (initialised from Dante's style)
 local actualStyle = nil
@@ -117,7 +116,7 @@ local frameNo = 0
 local prevRaw = 0
 local lastChordFrame = -100000   -- last frame the chord button was held or a chord latch was live
 local returnTapFrame = -100000   -- last auto-return tap
-local plainLead = 0
+local plainLanded = nil   -- frame the Home Style landed after a plain Style press
 
 local function updateLatches(raw)
     frameNo = frameNo + 1
@@ -128,16 +127,22 @@ local function updateLatches(raw)
         if latch[i] and raw & fb == 0 then latch[i] = nil end
         if down & fb ~= 0 then
             if raw & cfg.roles.chord ~= 0 then
-                latch[i] = { kind = "chord", start = frameNo, lead = (actualStyle ~= f.style) and cfg.switchLead or 0 }
+                latch[i] = { kind = "chord", start = frameNo, target = f.style,
+                             landed = (actualStyle == f.style) and (frameNo - 1000) or nil }
             elseif raw & cfg.roles.home ~= 0 then
-                latch[i] = { kind = "home", start = frameNo, lead = 0 }
+                latch[i] = { kind = "home", start = frameNo }
                 homeStyle = f.style
             elseif f.flag == A.Style and homeStyle ~= nil and actualStyle ~= homeStyle then
                 plainStyleTap = frameNo
-                plainLead = cfg.switchLead
+                plainLanded = nil
             end
         end
     end
+    for i = 1, 4 do
+        local Lt = latch[i]
+        if Lt and Lt.kind == "chord" and Lt.landed == nil and actualStyle == Lt.target then Lt.landed = frameNo end
+    end
+    if plainStyleTap >= 0 and plainLanded == nil and actualStyle == homeStyle then plainLanded = frameNo end
     local chordLive = raw & cfg.roles.chord ~= 0
     for i = 1, 4 do if latch[i] and latch[i].kind == "chord" then chordLive = true end end
     if chordLive then lastChordFrame = frameNo end
@@ -146,7 +151,7 @@ end
 -- Auto-return: shortly after the chord is released, switch back to the Home Style.
 local function wantsReturnTap()
     if homeStyle == nil or actualStyle == nil or actualStyle == homeStyle then return false end
-    if frameNo - lastChordFrame < cfg.returnFrames then return false end
+    if frameNo - lastChordFrame <= cfg.returnDelay then return false end
     if frameNo - returnTapFrame < 10 then return false end   -- give the switch time to land
     for i = 1, 4 do if latch[i] then return false end end
     return true
@@ -182,8 +187,12 @@ local function buildSynth(R)
             S = S & ~B(f.flag, f.def)
             local age = frameNo - Lt.start
             if Lt.kind == "chord" then
-                if age == 0 then S = S | slotButton(f.style) end      -- the switch: one-frame tap
-                if age >= Lt.lead then S = S | styleB end             -- the action, held with the face
+                if Lt.landed == nil then
+                    if age % 3 == 0 and age < 9 then S = S | slotButton(f.style) end   -- switch (re-tap if it didn't land)
+                    if age >= 8 then S = S | styleB end                                 -- give up waiting
+                elseif frameNo - Lt.landed >= cfg.settleFrames or Lt.landed < Lt.start then
+                    S = S | styleB                                                      -- the action, held with the face
+                end
             elseif age == 0 then
                 S = S | slotButton(f.style)                           -- Home Style: switch now
             end
@@ -192,8 +201,9 @@ local function buildSynth(R)
     if plainStyleTap == frameNo and homeStyle ~= nil then
         S = S | slotButton(homeStyle)
     end
-    if plainStyleTap >= 0 and frameNo - plainStyleTap < plainLead then
-        S = S & ~styleB                                               -- Style lands after the switch
+    if plainStyleTap >= 0 and frameNo - plainStyleTap < 8 and R & styleB ~= 0 then
+        local ready = plainLanded ~= nil and frameNo - plainLanded >= cfg.settleFrames
+        if not ready then S = S & ~styleB end                         -- Style once the Home Style has landed
     end
     if wantsReturnTap() then
         returnTapFrame = frameNo
@@ -256,11 +266,13 @@ local function newFrame(pad)
     prevSynth = synth
     synth = buildSynth(raw)
     dbg.raw, dbg.synth = raw, synth
-    if cfg.eventLog and raw ~= dbg.lastEv then
+    local tracing = false
+    for i = 1, 4 do if latch[i] and frameNo - latch[i].start <= 6 then tracing = true end end
+    if cfg.eventLog and (raw ~= dbg.lastEv or tracing) then
         dbg.lastEv = raw
         local d = getDante()
         local function k(x) return x and x.kind or "-" end
-        L(string.format("EV raw=0x%X synth=0x%X style=%s home=%s latch=%s,%s,%s,%s", raw, synth,
+        L(string.format("EV f=%d raw=0x%X synth=0x%X style=%s home=%s latch=%s,%s,%s,%s", frameNo, raw, synth,
             tostring(actualStyle), tostring(homeStyle), k(latch[1]), k(latch[2]), k(latch[3]), k(latch[4])))
     end
 end
@@ -328,7 +340,7 @@ do
         return r
     end)
 end
-L("v0.20 loaded (perfect-execution mode)")
+L("v0.21 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -358,10 +370,10 @@ re.on_draw_ui(function()
         c, cfg.enabled  = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
         c, cfg.debug    = imgui.checkbox("Debug readout", cfg.debug); ch = ch or c
         c, cfg.eventLog = imgui.checkbox("Event log (re2_framework_log.txt)", cfg.eventLog); ch = ch or c
-        local cl, lv = imgui.slider_int("Switch lead (frames)", cfg.switchLead, 0, 3)
-        if cl then cfg.switchLead = lv; ch = true end
-        local cr, rv = imgui.slider_int("Return to Home Style after (frames)", cfg.returnFrames, 0, 180)
-        if cr then cfg.returnFrames = rv; ch = true end
+        local cl, lv = imgui.slider_int("Settle frames after a switch", cfg.settleFrames, 0, 3)
+        if cl then cfg.settleFrames = lv; ch = true end
+        local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
+        if cr then cfg.returnDelay = rv; ch = true end
         c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
         c, cfg.pinFormation = imgui.checkbox("Swords Formation follows Home Style", cfg.pinFormation); ch = ch or c
         imgui.text("Mod buttons")

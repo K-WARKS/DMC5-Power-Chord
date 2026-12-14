@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.29
+-- v0.30
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -311,7 +311,7 @@ for _, m in ipairs(PI:get_methods()) do
 end
 
 ---------------------------------------------------------------------------------------------------
-L("v0.29 loaded (perfect-execution mode)")
+L("v0.30 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -337,6 +337,9 @@ end)
 local HUD_LETTERS = { [0] = "T", [1] = "S", [2] = "G", [3] = "R" }            -- style -> letter
 local SLOT_LETTER = { top = "T", bottom = "R", left = "G", right = "S" }        -- diamond slot -> vanilla letter
 local FACE_SLOT = { [GP.Y] = "top", [GP.A] = "bottom", [GP.X] = "left", [GP.B] = "right" }
+-- Vanilla panel positions (from a dump before anything was moved). The game sets these once and never
+-- animates them, and a script reset doesn't reload the HUD, so live values can't be trusted as originals.
+local VANILLA = { T = { 73, 32 }, S = { 102, 60 }, G = { 52, 62 }, R = { 71, 109 } }
 local hud = { panels = nil, orig = nil, art = nil, applied = false, peek = false }
 
 local function findChild(po, name)
@@ -371,7 +374,7 @@ local function locateHud()
         if not pnl then return end
         panels[letter] = pnl
         local pos = pnl:call("get_Position")
-        orig[letter] = { pos.x, pos.y, pos.z }
+        orig[letter] = { VANILLA[letter][1], VANILLA[letter][2], pos.z }
         local sc = findChild(pnl, "SC_" .. letter)
         local ap = sc and sc:call("get_Position")
         art[letter] = ap and { ap.x, ap.y } or { 0, 0 }
@@ -398,22 +401,9 @@ updateHud = function()
         hud.applied = false
     end
     if not (cfg.enabled and cfg.hudRemap) or hud.peek then
-        hud.applied = false
-        -- diagnostic: log the game's own letter positions/scales whenever they change
-        if cfg.eventLog then
-            local parts = {}
-            for _, letter in ipairs({ "T", "S", "G", "R" }) do
-                local pnl = hud.panels[letter]
-                local p, sc = pnl:call("get_Position"), nil
-                pcall(function() sc = pnl:call("get_Scale") end)
-                parts[#parts + 1] = string.format("%s(%.0f,%.0f s%.2f)", letter, p.x, p.y, sc and sc.x or -1)
-            end
-            local line = table.concat(parts, " ")
-            if line ~= hud.lastLog then
-                hud.lastLog = line
-                local d = getDante()
-                L(string.format("HUDPOS f=%d style=%s %s", frameId, d and tostring(d:get_field("<currentStyle>k__BackingField")) or "?", line))
-            end
+        if hud.applied ~= "vanilla" then
+            for letter, o in pairs(hud.orig) do setPanel(letter, o[1], o[2]) end
+            hud.applied = "vanilla"
         end
         return
     end
@@ -429,7 +419,7 @@ updateHud = function()
         local y = cy + (ho[2] - cy) * cfg.hudSpread + nd[2]
         setPanel(letter, x, y)
     end
-    hud.applied = true
+    hud.applied = "mod"
 end
 
 ---------------------------------------------------------------------------------------------------

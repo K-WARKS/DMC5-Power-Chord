@@ -179,7 +179,10 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   | `c_S` | Swordmaster | (102, 60) | `SC_S` (0, 0) |
 
   Each panel also holds `*glass`, `c_shards` and `effect_glass_effect`. Move a letter with
-  `set_Position(Vector3f)` on its `c_*` panel; the children follow.
+  `set_Position(Vector3f)` on its `c_*` panel; the children follow. The game sets these positions once
+  and never animates them; the active letter's growth happens below the panel (scale stays 1.0). A
+  script reset does not reload the HUD, so moved positions persist. Keep the vanilla values as
+  constants instead of reading them back.
 - Same HUD: `c_DevilTrigger` (DT/SDT gauges), `c_HP_all_20` (health).
 - Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).

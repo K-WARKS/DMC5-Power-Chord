@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.23
+-- v0.24
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -11,6 +11,8 @@
 --   Style alone    = Home Style action (vanilla behaviour)
 --   Option (on by default): Chord + Gun with Ebony & Ivory = Twosome Time (Gun + Style) instead of
 --   Power Shot, since Chord + Style is Royal Guard.
+--   Option (off by default): holding the chord also locks on. Neutral style moves are unchanged, but any
+--   stick direction then gives the locked-on directional variants, and Trickster dashes toward the target.
 --
 -- How it works: "vanilla with perfect execution". A chord sends exactly what a frame-perfect vanilla
 -- player would: the style-change input for that style, then Style Action once the game reports the new
@@ -26,7 +28,7 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              hudShowsHome = false, formationPin = false, twosomeChord = true,
+              hudShowsHome = false, formationPin = false, twosomeChord = true, chordLocksOn = false,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
@@ -54,7 +56,7 @@ local function resolve()
     if A then return true end
     local t = {}
     for _, n in ipairs({ "AttackS", "AttackL", "Jump", "Style", "DevilTrigger", "ChangeWeaponS",
-                         "ChangeWeaponL", "ChgStyleTS", "ChgStyleSM", "ChgStyleGS", "ChgStyleRG" }) do
+                         "ChangeWeaponL", "ChgStyleTS", "ChgStyleSM", "ChgStyleGS", "ChgStyleRG", "LockOn" }) do
         local ok, v = pcall(function() return PI:get_field(n):get_data(nil) end)
         if not ok or v == nil then return false end
         t[n] = v
@@ -182,6 +184,7 @@ local function buildSynth(R)
     for _, f in ipairs(FACES) do faces = faces | B(f.flag, f.def) end
     local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun)
     S = S & ~((gDT | gWS | gWL | gSlots) & ~faces)
+    if cfg.chordLocksOn and R & r.chord ~= 0 then S = S | B(A.LockOn or 0, GP.RB) end
     if R & r.dt    ~= 0 then S = S | gDT end
     if R & r.sword ~= 0 then S = S | gWS end
     if R & r.gun   ~= 0 then S = S | gWL end
@@ -348,7 +351,7 @@ do
         return r
     end)
 end
-L("v0.23 loaded (perfect-execution mode)")
+L("v0.24 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -363,6 +366,55 @@ re.on_frame(function()
         CNT = {}
     end
 end)
+
+---------------------------------------------------------------------------------------------------
+-- HUD diagnostic: dump the GUI tree of the style HUD candidates to the log
+local function dumpHud()
+    local smType = sdk.find_type_definition("via.SceneManager")
+    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"), smType, "get_CurrentScene")
+    if not scene then L("HUD dump: no scene"); return end
+    local comps = scene:call("findComponents(System.Type)", sdk.typeof("via.gui.GUI"))
+    if not comps then L("HUD dump: no GUI components"); return end
+    local names, lines = {}, 0
+    local function v2s(v)
+        if v == nil then return "-" end
+        local ok, s = pcall(function() return string.format("(%.1f,%.1f)", v.x, v.y) end)
+        return ok and s or tostring(v)
+    end
+    local function walk(po, depth, path)
+        if not po or depth > 8 or lines > 1500 then return end
+        local nm = tostring(po:call("get_Name"))
+        local tn = po:get_type_definition():get_full_name()
+        local pos = nil
+        pcall(function() pos = po:call("get_Position") end)
+        local vis = nil
+        pcall(function() vis = po:call("get_Visible") end)
+        local p = path .. "/" .. nm
+        L(string.format("HUD   %s%s [%s] pos=%s vis=%s", string.rep("  ", depth), p, tn:gsub("^via%.gui%.", ""), v2s(pos), tostring(vis)))
+        lines = lines + 1
+        local child = nil
+        pcall(function() child = po:call("get_Child") end)
+        while child do
+            walk(child, depth + 1, p)
+            local nxt = nil
+            pcall(function() nxt = child:call("get_Next") end)
+            child = nxt
+        end
+    end
+    for i = 0, comps:get_size() - 1 do
+        local gui = comps:get_element(i)
+        local go = gui and gui:call("get_GameObject")
+        local gname = go and tostring(go:call("get_Name")) or "?"
+        names[#names + 1] = gname
+        if gname:find("ui10") then
+            L("HUD GUI " .. gname)
+            local view = nil
+            pcall(function() view = gui:call("get_View") end)
+            walk(view, 0, "")
+        end
+    end
+    L("HUD all GUI objects: " .. table.concat(names, ", "))
+end
 
 local BUTTON_OPTS = {
     { "LB", 256 }, { "RB", 1024 }, { "LT", 512 }, { "RT", 2048 },
@@ -383,8 +435,13 @@ re.on_draw_ui(function()
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
         if cr then cfg.returnDelay = rv; ch = true end
         c, cfg.twosomeChord = imgui.checkbox("Chord + Gun with Ebony & Ivory = Twosome Time", cfg.twosomeChord); ch = ch or c
+        c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving stick = directional moves)", cfg.chordLocksOn); ch = ch or c
         c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
         c, cfg.formationPin = imgui.checkbox("Pin Swords Formation to Home Style (experimental: breaks DSD Swordmaster)", cfg.formationPin); ch = ch or c
+        if imgui.button("Dump HUD layout to log") then
+            local ok, e = pcall(dumpHud)
+            if not ok then L("HUD dump error: " .. tostring(e)) end
+        end
         imgui.text("Mod buttons")
         for _, role in ipairs(ROLE_ORDER) do
             local idx = 1

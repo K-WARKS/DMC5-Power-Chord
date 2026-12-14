@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.25
+-- v0.26
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -28,7 +28,7 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              hudShowsHome = false, formationPin = false, twosomeChord = true, chordLocksOn = false,
+              hudShowsHome = false, formationPin = false, twosomeChord = true, chordLocksOn = false, hudRemap = true,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
@@ -351,13 +351,16 @@ do
         return r
     end)
 end
-L("v0.25 loaded (perfect-execution mode)")
+L("v0.26 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
+local updateHud   -- defined in the HUD section below
 re.on_frame(function()
     frameId = frameId + 1
     refreshDantePad()
+    local okH, eH = pcall(updateHud)
+    if not okH and cfg.eventLog then C("hud_error"); if frameId % 600 == 0 then L("HUD error: " .. tostring(eH)) end end
     if cfg.eventLog and frameId % 600 == 0 and next(CNT) then
         local parts = {}
         for k, v in pairs(CNT) do parts[#parts + 1] = k .. "=" .. v end
@@ -366,6 +369,91 @@ re.on_frame(function()
         CNT = {}
     end
 end)
+
+---------------------------------------------------------------------------------------------------
+-- HUD style diamond: move each style letter to the face-button slot of its chord.
+-- ui1015GUI: View/c_all/c_direction/c_StyleChange/{c_T,c_R,c_G,c_S}; letter art in SC_{T,R,G,S}.
+-- Vanilla slots: top = Trickster, bottom = Royal Guard, left = Gunslinger, right = Swordmaster.
+local HUD_LETTERS = { [0] = "T", [1] = "S", [2] = "G", [3] = "R" }            -- style -> letter
+local SLOT_LETTER = { top = "T", bottom = "R", left = "G", right = "S" }        -- diamond slot -> vanilla letter
+local FACE_SLOT = { [GP.Y] = "top", [GP.A] = "bottom", [GP.X] = "left", [GP.B] = "right" }
+local hud = { panels = nil, orig = nil, art = nil, applied = false }
+
+local function findChild(po, name)
+    local c = nil
+    pcall(function() c = po:call("get_Child") end)
+    while c do
+        if tostring(c:call("get_Name")) == name then return c end
+        local n = nil
+        pcall(function() n = c:call("get_Next") end)
+        c = n
+    end
+    return nil
+end
+
+local function locateHud()
+    hud.panels = nil
+    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+        sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+    if not scene then return end
+    local found = scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
+    if not found or found:get_size() == 0 then return end
+    local go = found:get_element(0):call("get_GameObject")
+    local gui = go:call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
+    local po = gui and gui:call("get_View")
+    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do
+        po = po and findChild(po, n)
+    end
+    if not po then return end
+    local panels, orig, art = {}, {}, {}
+    for _, letter in pairs(HUD_LETTERS) do
+        local pnl = findChild(po, "c_" .. letter)
+        if not pnl then return end
+        panels[letter] = pnl
+        local pos = pnl:call("get_Position")
+        orig[letter] = { pos.x, pos.y, pos.z }
+        local sc = findChild(pnl, "SC_" .. letter)
+        local ap = sc and sc:call("get_Position")
+        art[letter] = ap and { ap.x, ap.y } or { 0, 0 }
+    end
+    hud.panels, hud.orig, hud.art = panels, orig, art
+    L("HUD style diamond found")
+end
+
+local function setPanel(letter, x, y)
+    local o = hud.orig[letter]
+    hud.panels[letter]:call("set_Position", Vector3f.new(x, y, o[3]))
+end
+
+updateHud = function()
+    if not A then return end
+    if hud.panels then
+        local ok = pcall(function() hud.panels.T:call("get_Name") end)
+        if not ok then hud.panels = nil end
+    end
+    if not hud.panels then
+        if frameId % 60 ~= 0 then return end   -- look for the HUD once a second until it exists
+        pcall(locateHud)
+        if not hud.panels then return end
+        hud.applied = false
+    end
+    if not (cfg.enabled and cfg.hudRemap) then
+        if hud.applied then
+            for letter, o in pairs(hud.orig) do setPanel(letter, o[1], o[2]) end
+            hud.applied = false
+        end
+        return
+    end
+    local faceOf = { [1] = B(A.AttackS, GP.Y), [2] = B(A.AttackL, GP.X), [0] = B(A.Jump, GP.A), [3] = B(A.Style, GP.B) }
+    for style, letter in pairs(HUD_LETTERS) do
+        local slot = FACE_SLOT[faceOf[style]]
+        local host = slot and SLOT_LETTER[slot] or letter      -- non-face binding: stay put
+        -- put this letter's art where the host letter's art sits in vanilla
+        local ho, ha, ma = hud.orig[host], hud.art[host], hud.art[letter]
+        setPanel(letter, ho[1] + ha[1] - ma[1], ho[2] + ha[2] - ma[2])
+    end
+    hud.applied = true
+end
 
 ---------------------------------------------------------------------------------------------------
 -- HUD diagnostic: dump the GUI tree of the style HUD candidates to the log
@@ -454,6 +542,7 @@ re.on_draw_ui(function()
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
         if cr then cfg.returnDelay = rv; ch = true end
         c, cfg.twosomeChord = imgui.checkbox("Chord + Gun with Ebony & Ivory = Twosome Time", cfg.twosomeChord); ch = ch or c
+        c, cfg.hudRemap = imgui.checkbox("HUD style letters follow chord buttons", cfg.hudRemap); ch = ch or c
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving stick = directional moves)", cfg.chordLocksOn); ch = ch or c
         c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
         c, cfg.formationPin = imgui.checkbox("Pin Swords Formation to Home Style (experimental: breaks DSD Swordmaster)", cfg.formationPin); ch = ch or c

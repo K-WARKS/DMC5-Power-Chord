@@ -166,7 +166,22 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 
 - The style HUD reads the style through `PlayerDante.get_currentStyle` (the getter). Gameplay never
   calls it, so overriding the getter's return changes only the HUD.
-- Style HUD widgets: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
+- Player HUD: the GameObject named `c_pos` that carries `app.ui1015GUI`. Several HUD objects are named
+  `c_pos`, so find it with `scene:findComponents(typeof app.ui1015GUI)`. Find its `via.gui.GUI` with
+  `getComponent`, then call `get_View`.
+- Style diamond: `View/c_all/c_direction/c_StyleChange/` holds four panels.
+
+  | Panel | Style | Position | Letter art offset |
+  |---|---|---|---|
+  | `c_T` | Trickster | (73, 32) | `SC_T` (3, 1) |
+  | `c_R` | Royal Guard | (71, 109) | `SC_R` (3, 12); also holds `c_R_gauge` |
+  | `c_G` | Gunslinger | (52, 62) | `SC_G` (-8, 0) |
+  | `c_S` | Swordmaster | (102, 60) | `SC_S` (0, 0) |
+
+  Each panel also holds `*glass`, `c_shards` and `effect_glass_effect`. Move a letter with
+  `set_Position(Vector3f)` on its `c_*` panel; the children follow.
+- Same HUD: `c_DevilTrigger` (DT/SDT gauges), `c_HP_all_20` (health).
+- Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).
 - The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,
   `triggerPadSE`) and the `PlayerDante.Effect.StyleChange.*` effects.

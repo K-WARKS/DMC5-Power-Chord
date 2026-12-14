@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.15
+-- v0.16
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -174,90 +174,54 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Input seam
+-- Every checkButton call on Dante's pad sees the scheme's button state. Each call checks its own
+-- target pad, so it doesn't depend on update order or threading (the two pad updates are not
+-- reliably nested).
+local PB, PBD, PBU = "<padButton>k__BackingField", "<padButtonDown>k__BackingField", "<padButtonUp>k__BackingField"
 local frameId, lastFrame = 0, -1
-local stack = {}            -- PadInput.update nests; true entries are Dante's pad
-local pendingWrite = false
+local dantePadAddr = nil
 local synth, prevSynth = 0, 0
-local dbg = { raw = 0, synth = 0, lastEv = -1, lastMis = -1 }
+local dbg = { raw = 0, synth = 0, lastEv = -1 }
 
-local function preUpdate(args)
-    if not cfg.enabled or not resolve() then return false end
-    local pad = sdk.to_managed_object(args[2])
+local function refreshDantePad()
+    dantePadAddr = nil
+    if not cfg.enabled or not resolve() then return end
     local d = getDante()
-    if not d or not pad then return false end
-    local p = d:call("get_padInput")
-    if not p or p:get_address() ~= pad:get_address() then return false end
-    C("upd_dante")
-    if frameId ~= lastFrame then
-        lastFrame = frameId
-        pcall(readBinds, pad)
-        local raw = rawPad(pad)
-        updateLatches(raw)
-        prevSynth = synth
-        synth = buildSynth(raw)
-        dbg.raw, dbg.synth = raw, synth
-    end
-    pendingWrite = true
-    return true
+    local p = d and d:call("get_padInput")
+    if p then dantePadAddr = p:get_address() end
 end
 
-sdk.hook(PI:get_method("update"),
-    function(args)
-        local ok, isD = pcall(preUpdate, args)
-        if not ok then L("pre error: " .. tostring(isD)); isD = false end
-        stack[#stack + 1] = isD
-    end,
-    function(retval)
-        local isD = table.remove(stack)
-        if isD then
-            if pendingWrite then C("no_check_this_update") end
-            pendingWrite = false
-            local dd = getDante(); local pp = dd and dd:call("get_padInput")
-            if pp then
-                local pb = pp:get_field("<padButton>k__BackingField")
-                if pb ~= synth then
-                    C("pb_mismatch_at_end")
-                    if cfg.eventLog and dbg.raw ~= dbg.lastMis then
-                        dbg.lastMis = dbg.raw
-                        L(string.format("MISMATCH end padButton=0x%X synth=0x%X raw=0x%X", pb or -1, synth, dbg.raw))
-                    end
-                end
-            end
-            if cfg.eventLog and dbg.raw ~= dbg.lastEv then
-                dbg.lastEv = dbg.raw
-                local d = getDante()
-                local pad = d and d:call("get_padInput")
-                if pad then
-                    L(string.format("EV raw=0x%X synth=0x%X on=0x%X trg=0x%X style=%s override=%s latch=%s,%s,%s,%s",
-                        dbg.raw, dbg.synth, pad:get_field("<buttonOnFlags>k__BackingField") or -1,
-                        pad:get_field("<buttonTriggerFlags>k__BackingField") or -1,
-                        tostring(d:get_field("<currentStyle>k__BackingField")), tostring(override),
-                        tostring(latch[1]), tostring(latch[2]), tostring(latch[3]), tostring(latch[4])))
-                end
-            end
-        end
-        return retval
-    end)
-
--- First binding check on Dante's pad this update: hand the game the scheme's button state.
-local function onCheck(args)
-    if not stack[#stack] then return end
-    if not pendingWrite then
-        local pad = sdk.to_managed_object(args[2])
-        if pad and pad:get_field("<padButton>k__BackingField") ~= synth then C("pb_clobbered_midcheck") end
-        return
+local function newFrame(pad)
+    lastFrame = frameId
+    pcall(readBinds, pad)
+    local raw = rawPad(pad)
+    updateLatches(raw)
+    prevSynth = synth
+    synth = buildSynth(raw)
+    dbg.raw, dbg.synth = raw, synth
+    if cfg.eventLog and raw ~= dbg.lastEv then
+        dbg.lastEv = raw
+        local d = getDante()
+        L(string.format("EV raw=0x%X synth=0x%X style=%s override=%s latch=%s,%s,%s,%s", raw, synth,
+            d and tostring(d:get_field("<currentStyle>k__BackingField")) or "?", tostring(override),
+            tostring(latch[1]), tostring(latch[2]), tostring(latch[3]), tostring(latch[4])))
     end
-    pendingWrite = false
+end
+
+local function onCheck(args)
+    if not dantePadAddr then return end
+    if (sdk.to_int64(args[2]) or 0) ~= dantePadAddr then return end
     local ok, e = pcall(function()
         local pad = sdk.to_managed_object(args[2])
-        pad:set_field("<padButton>k__BackingField", synth)
-        pad:set_field("<padButtonDown>k__BackingField", synth & ~prevSynth)
-        pad:set_field("<padButtonUp>k__BackingField", prevSynth & ~synth)
-        C("synthWrite")
-        local after = pad:get_field("<padButton>k__BackingField")
-        if after ~= synth then C("write_failed") end
+        if frameId ~= lastFrame then newFrame(pad) end
+        if pad:get_field(PB) ~= synth then
+            pad:set_field(PB, synth)
+            pad:set_field(PBD, synth & ~prevSynth)
+            pad:set_field(PBU, prevSynth & ~synth)
+            C("synthWrite")
+        end
     end)
-    if not ok then L("write error: " .. tostring(e)) end
+    if not ok then C("check_error"); L("check error: " .. tostring(e)) end
 end
 for _, m in ipairs(PI:get_methods()) do
     local n = m:get_name()
@@ -301,11 +265,12 @@ for _, m in ipairs(PD:get_methods()) do
         scopedNames[#scopedNames + 1] = n
     end
 end
-L("v0.15 loaded; scoped style hooks: " .. #scopedNames)
+L("v0.16 loaded; scoped style hooks: " .. #scopedNames)
 
 ---------------------------------------------------------------------------------------------------
 re.on_frame(function()
     frameId = frameId + 1
+    refreshDantePad()
     if cfg.eventLog and frameId % 600 == 0 and next(CNT) then
         local parts = {}
         for k, v in pairs(CNT) do parts[#parts + 1] = k .. "=" .. v end

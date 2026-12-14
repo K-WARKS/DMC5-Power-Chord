@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.32
+-- v0.33
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -166,8 +166,11 @@ local function wantsReturnTap()
     return true
 end
 
-local reverseS, reverseL = -1000, -1000   -- frame a previous-weapon press happened
-local hudReverse = { S = -1000, L = -1000 }  -- frame a previous-weapon change was made (for the weapon HUD)
+-- Last weapon-switch press per type: direction and frame. The game's change (changeWeaponS/L) and the
+-- HUD slide (ui1018GUI.Watcher.update) can come later or in either order, so both follow the press.
+local wpPress = { S = { dir = "next", frame = -1000, changed = false, hud = false },
+                  L = { dir = "next", frame = -1000, changed = false, hud = false } }
+local WP_WINDOW = 60
 local prevRawForSynth = 0
 
 local SLOT_OF = {}   -- style -> style-change action flag
@@ -199,10 +202,11 @@ local function buildSynth(R)
     if R & r.swordPrev ~= 0 then S = S | gWS end
     if R & r.gunPrev   ~= 0 then S = S | gWL end
     local downR = R & ~prevRawForSynth
-    if downR & r.swordPrev ~= 0 then reverseS = frameNo end
-    if downR & r.gunPrev   ~= 0 then reverseL = frameNo end
-    if downR & r.sword ~= 0 then reverseS = -1000 end
-    if downR & r.gun   ~= 0 then reverseL = -1000 end
+    local function press(which, dir) wpPress[which] = { dir = dir, frame = frameNo, changed = false, hud = false } end
+    if downR & r.swordPrev ~= 0 then press("S", "prev") end
+    if downR & r.gunPrev   ~= 0 then press("L", "prev") end
+    if downR & r.sword ~= 0 then press("S", "next") end
+    if downR & r.gun   ~= 0 then press("L", "next") end
     prevRawForSynth = R
     for i, f in ipairs(FACES) do
         local Lt = latch[i]
@@ -353,20 +357,28 @@ local function hookWeaponChange(methodName, which)
     if not m then L("method not found: " .. methodName); return end
     sdk.hook(m, function(args)
         if not cfg.enabled then return end
-        local pending = (which == "S") and reverseS or reverseL
-        if frameNo - pending > 20 then return end
         local me = sdk.to_managed_object(args[2])
         local d = getDante()
         if not (me and d and me:get_address() == d:get_address()) then return end
-        local prev = (which == "S") and prevInSlot(d, "<slotWeaponS>k__BackingField", "<currentWeaponS>k__BackingField")
-                                     or prevInSlot(d, "<slotWeaponL>k__BackingField", "<currentWeaponL>k__BackingField")
-        if which == "S" then reverseS = -1000 else reverseL = -1000 end
-        if prev ~= nil then
-            local asked = sdk.to_int64(args[3]) & 0xFFFFFFFF
-            args[3] = sdk.to_ptr(prev)
-            hudReverse[which] = frameNo
-            C("reverse" .. which)
-            if cfg.eventLog then L(string.format("previous weapon %s -> %d (game asked 0x%X)", which, prev, asked)) end
+        local p = wpPress[which]
+        local asked = sdk.to_int64(args[3]) & 0xFFFFFFFF
+        local age = frameNo - p.frame
+        local note = "untouched"
+        if p.dir == "prev" and not p.changed and age <= WP_WINDOW then
+            local prev = (which == "S") and prevInSlot(d, "<slotWeaponS>k__BackingField", "<currentWeaponS>k__BackingField")
+                                         or prevInSlot(d, "<slotWeaponL>k__BackingField", "<currentWeaponL>k__BackingField")
+            p.changed = true
+            if prev ~= nil then
+                args[3] = sdk.to_ptr(prev)
+                note = "-> previous " .. prev
+                C("reverse" .. which)
+            else
+                note = "no previous found"
+            end
+        end
+        if cfg.eventLog then
+            local cur = d:get_field(which == "S" and "<currentWeaponS>k__BackingField" or "<currentWeaponL>k__BackingField")
+            L(string.format("WP change%s asked=0x%X cur=%s press=%s age=%d %s", which, asked, tostring(cur), p.dir, age, note))
         end
     end, function(r) return r end)
 end
@@ -397,19 +409,25 @@ do
         sdk.hook(m, function(args)
             if not cfg.enabled then return end
             local change = sdk.to_int64(args[3]) & 0xFFFFFFFF
-            if change ~= 2 then return end
             local w = sdk.to_managed_object(args[2])
             local t = w and w:get_field("slotType")            -- WL = 0, WS = 1
             local which = (t == 1) and "S" or "L"
-            if frameNo - hudReverse[which] <= 30 then
-                hudReverse[which] = -1000
+            local p = wpPress[which]
+            local age = frameNo - p.frame
+            local note = ""
+            if change == 2 and p.dir == "prev" and not p.hud and age <= WP_WINDOW then
+                p.hud = true
                 args[3] = sdk.to_ptr(3)
+                note = " -> reverse slide"
                 C("hudReverse" .. which)
+            end
+            if cfg.eventLog and change >= 2 then
+                L(string.format("WP hud%s change=%d press=%s age=%d%s", which, change, p.dir, age, note))
             end
         end, function(r) return r end)
     end
 end
-L("v0.32 loaded (perfect-execution mode)")
+L("v0.33 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------

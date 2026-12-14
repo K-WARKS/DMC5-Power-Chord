@@ -180,7 +180,11 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 - `setupWeaponSlide` picks the slide play state from the static `SlideState[change]`, and the sound from
   `ChangeSE` (change 2) or `ReverseChangeSE` (change 3).
 - Dante's `SlotChange` is { None 0, Wait 1, Next 2, Quick 3 }. Vergil's is { ..., Next 2, NextReverse 3,
-  Quick 4 }. The HUD tables look shared with Vergil's layout, so 3 = reverse.
+  Quick 4 }. The HUD tables follow Vergil's layout. Confirmed in game:
+  - `SlideState` = [SLIDE_IN, SLIDE_OUT, SLIDE_IN, SLIDE_OUT], so 3 = `SLIDE_OUT` (reverse);
+  - `ChangeSE` = [SND_DF_UI_WP_CHANGE_GUN, ..._SWORD];
+  - `ReverseChangeSE` = [SND_DF_UI_WP_CHANGE_BACK_GUN, ..._BACK_SWORD].
+- `changeWeaponS/L` receive the already-computed next weapon as `forceWp` (not -1).
 
 ## 5. HUD
 

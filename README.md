@@ -1,48 +1,64 @@
 # DMC5 Power Chord
 
 A unified control scheme for Dante in Devil May Cry 5. Instead of switching styles on the D-pad,
-hold a chord button to turn the face buttons into each style's action, and keep a **Home Style**
-for the plain Style button, Swords Formation and the HUD.
+hold the **Stylish Chord** button to turn the face buttons into each style's action. A **Home Style**
+covers the plain Style button.
 
-Each chord sends what a frame-perfect vanilla player would: the style switch and Style Action in
-the same frame. Cancels, buffers, follow-ups, strings and holds all behave exactly as in vanilla.
+Each chord sends exactly what a frame-perfect vanilla player would: the style switch, then Style
+Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
+because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Status: in development (v0.34). Not yet ready for general use.
+Status: release candidate (v0.35).
 
 ## Controls
 
-Everything is relative to your own key config. Defaults in brackets.
+Defaults in brackets. Melee, Gun, Jump and Style follow your in-game key config.
 
 | Input | Action |
 |---|---|
 | Stylish Chord [LB] + Melee / Gun / Jump / Style | Swordmaster / Gunslinger / Trickster / Royal Guard action |
 | Home Style [RT] + Melee / Gun / Jump / Style | Set Home Style to Swordmaster / Gunslinger / Trickster / Royal Guard |
-| Style [B] | Home Style action (vanilla behaviour) |
+| Style [B] | Home Style action |
 | Devil Trigger [LT] | Devil Trigger (hold for Sin Devil Trigger) |
 | D-pad Right / Left | Next / Previous Sword |
 | D-pad Up / Down | Next / Previous Gun |
 
-Option (on by default): with Ebony & Ivory equipped, the Gunslinger Style Action is Twosome Time
-(Gun + Style) instead of Power Shot. This applies to Stylish Chord + Gun and to plain Style with a
-Gunslinger Home Style.
+Set Stylish Chord, Home Style, Devil Trigger and the four weapon buttons in the mod menu. The mod
+fires vanilla actions through whatever buttons your key config binds them to, so remaps carry over.
 
-Stylish Chord, Home Style, Devil Trigger and the four weapon-switch buttons are set in the mod menu.
-Melee, Gun, Jump and Style follow the game's key config. The mod fires vanilla actions (Devil
-Trigger, weapon and style changes) through whatever buttons the game binds them to, so any
-in-game remap carries over.
+## Options
+
+In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
+
+- **Toggle chord:** tap Stylish Chord to turn the style layer on, tap again to turn it off. For players
+  who would rather not hold a button.
+- **Style letters glow while the chord is on** (default on): the HUD style letters turn yellow while
+  the chord is held or toggled on. The colour is adjustable.
+- **Ebony & Ivory: Gunslinger Style Action = Twosome Time** (default on): Twosome Time instead of
+  Power Shot, both for Stylish Chord + Gun and for plain Style with a Gunslinger Home Style.
+- **Chord also locks on** (default off): holding the chord also locks on. Neutral style moves are
+  unchanged; moving the stick gives the locked-on directional moves, and Trickster dashes toward the
+  target.
+- **Settle frames / Return to Home Style delay:** timing fine-tuning. The defaults should suit everyone.
 
 ## Requirements
 
-- Devil May Cry 5 (Steam, current version)
+- Devil May Cry 5 (Steam, current version), played with a controller
 - [REFramework](https://github.com/praydog/REFramework-nightly/releases) (DMC5 build)
 
 ## Install
 
-- **REFramework script:** copy `reframework/autorun/dante_power_chord.lua` from the release zip into
-  your game folder.
-- **Fluffy Mod Manager:** add the Fluffy zip from the release like any other mod and enable it.
+- **REFramework script:** extract the REFramework zip into your game folder, so that
+  `reframework/autorun/dante_power_chord.lua` sits next to `DevilMayCry5.exe`.
+- **Fluffy Mod Manager:** add the Fluffy zip like any other mod and enable it.
 
-Settings are in the REFramework menu under *Script Generated UI > DMC5 Power Chord*.
+## Compatibility and notes
+
+- Dante only. Nero, V and Vergil are untouched.
+- Controller only. On keyboard and mouse, Dante plays vanilla.
+- A previous-weapon switch plays the forward switch sound. Dante's HUD has no working "switch back"
+  sound.
+- Other mods that rewrite Dante's input may conflict.
 
 ## Building releases
 
@@ -56,7 +72,7 @@ Creates `dist/DMC5-Power-Chord-REFramework-<version>.zip` and
 ## Documentation
 
 - [docs/NATIVE_NOTES.md](docs/NATIVE_NOTES.md): game internals. Style system, input pipeline,
-  DSD, Royal Guard, HUD, offsets and enums.
+  weapons, DSD, Royal Guard, HUD, offsets and enums.
 - [docs/REFRAMEWORK_LESSONS.md](docs/REFRAMEWORK_LESSONS.md): hooking, threading and debugging lessons.
 - [docs/APPROACH_HISTORY.md](docs/APPROACH_HISTORY.md): what was tried and why the current design won.
 - [tools/](tools/): static-analysis scripts (function map, field cross-references, disassembly, AOB check).

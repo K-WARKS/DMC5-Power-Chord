@@ -17,3 +17,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v0.22 | Swords Formation pin (`checkSupportType`) removed by default | That function also sets DSD's sword type; pinning it broke DSD Swordmaster. |
 | v0.24–v0.30 | HUD style letters moved to their chord buttons' face positions | Worked mechanically but never looked right (letter art isn't centred in its panel; moved positions persist across script reloads). Removed in v0.31. |
 | v0.31 | Previous-weapon cycling via the game's own `changeWeaponS/L` with a forced target | Native weapon-change flow; the D-pad becomes next/previous sword and gun. |
+| v0.35 | Release cleanup: toggle chord mode, yellow letter glow as the chord indicator (`via.gui.Control.ColorOffset` on `SC_*`), menu reorganised (Buttons / Options / Debug), debug log off by default | Release candidate. |

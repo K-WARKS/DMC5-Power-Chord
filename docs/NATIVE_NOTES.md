@@ -213,6 +213,8 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   script reset does not reload the HUD, so moved positions persist. Keep the vanilla values as
   constants instead of reading them back.
 - Same HUD: `c_DevilTrigger` (DT/SDT gauges), `c_HP_all_20` (health).
+- Tinting: `via.gui.Control` has `ColorScale` (Float4, multiplies) and `ColorOffset` (Float3, adds).
+  The style letters are red, so the chord indicator adds green through `ColorOffset` on `SC_T/S/G/R`.
 - Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).
 - The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,

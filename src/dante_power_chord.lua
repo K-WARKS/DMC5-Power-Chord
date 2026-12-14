@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.34
+-- v0.35
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -26,13 +26,17 @@
 --           (PlayerDante.changeWeaponS / changeWeaponL take a forced weapon).
 
 local CFG_FILE = "dante_power_chord.json"
-local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
+local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
+              chordGlow = true, glowColor = { 0.0, 0.45, 0.0 }, settleFrames = 1, returnDelay = 0,
               twosomeChord = true, chordLocksOn = false,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
 do
     local c = json.load_file(CFG_FILE)
     if c then
-        for k, v in pairs(c) do if k ~= "roles" and cfg[k] ~= nil then cfg[k] = v end end
+        for k, v in pairs(c) do
+            if k ~= "roles" and k ~= "glowColor" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
+        end
+        if type(c.glowColor) == "table" and #c.glowColor == 3 then cfg.glowColor = c.glowColor end
         if type(c.roles) == "table" then
             for k, v in pairs(c.roles) do cfg.roles[k] = v end
             -- configs from before reverse cycling: Change Gun defaulted to D-pad Left (now Previous Sword)
@@ -102,7 +106,7 @@ local function readBinds(pad)
     end
     if not t[1] then return false end
     bind = t
-    if not bindsLogged then
+    if not bindsLogged and cfg.debugLog then
         bindsLogged = true
         local b = {}
         for i = 0, 16 do b[#b + 1] = string.format("%d:%X", i, t[1 << i] or 0) end
@@ -123,6 +127,8 @@ local actualStyle = nil
 local currentGun = nil      -- app.PlayerDante.WeaponL (Ebony_Ivory = 0)
 local frameNo = 0
 local prevRaw = 0
+local chordOn = false        -- the chord layer is active (held, or toggled on)
+local chordToggled = false   -- toggle mode state
 local lastChordFrame = -100000   -- last frame the chord button was held or a chord latch was live
 local returnTapFrame = -100000   -- last auto-return tap
 local plainLanded = nil   -- frame the Home Style landed after a plain Style press
@@ -131,11 +137,17 @@ local function updateLatches(raw)
     frameNo = frameNo + 1
     local down = raw & ~prevRaw
     prevRaw = raw
+    if cfg.chordToggle then
+        if down & cfg.roles.chord ~= 0 then chordToggled = not chordToggled end
+    else
+        chordToggled = false
+    end
+    chordOn = chordToggled or (not cfg.chordToggle and raw & cfg.roles.chord ~= 0)
     for i, f in ipairs(FACES) do
         local fb = B(f.flag, f.def)
         if latch[i] and raw & fb == 0 then latch[i] = nil end
         if down & fb ~= 0 then
-            if raw & cfg.roles.chord ~= 0 then
+            if chordOn then
                 latch[i] = { kind = "chord", start = frameNo, target = f.style,
                              landed = (actualStyle == f.style) and (frameNo - 1000) or nil }
             elseif raw & cfg.roles.home ~= 0 then
@@ -152,7 +164,7 @@ local function updateLatches(raw)
         if Lt and Lt.kind == "chord" and Lt.landed == nil and actualStyle == Lt.target then Lt.landed = frameNo end
     end
     if plainStyleTap >= 0 and plainLanded == nil and actualStyle == homeStyle then plainLanded = frameNo end
-    local chordLive = raw & cfg.roles.chord ~= 0
+    local chordLive = chordOn
     for i = 1, 4 do if latch[i] and latch[i].kind == "chord" then chordLive = true end end
     if chordLive then lastChordFrame = frameNo end
 end
@@ -194,7 +206,7 @@ local function buildSynth(R)
     for _, f in ipairs(FACES) do faces = faces | B(f.flag, f.def) end
     local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun | r.swordPrev | r.gunPrev)
     S = S & ~((gDT | gWS | gWL | gSlots) & ~faces)
-    if cfg.chordLocksOn and R & r.chord ~= 0 then S = S | B(A.LockOn or 0, GP.RB) end
+    if cfg.chordLocksOn and chordOn then S = S | B(A.LockOn or 0, GP.RB) end
     if R & r.dt    ~= 0 then S = S | gDT end
     if R & r.sword ~= 0 then S = S | gWS end
     if R & r.gun   ~= 0 then S = S | gWL end
@@ -285,7 +297,7 @@ local function refreshDantePad()
     if not cfg.enabled or not resolve() then return end
     local d = getDante()
     local p = d and d:call("get_padInput")
-    if p then dantePadAddr = p:get_address() end
+    if p then dantePadAddr = p:get_address() else chordToggled = false; chordOn = false end
 end
 
 local function newFrame(pad)
@@ -304,7 +316,7 @@ local function newFrame(pad)
     dbg.raw, dbg.synth = raw, synth
     local tracing = false
     for i = 1, 4 do if latch[i] and frameNo - latch[i].start <= 6 then tracing = true end end
-    if cfg.eventLog and (raw ~= dbg.lastEv or tracing) then
+    if cfg.debugLog and (raw ~= dbg.lastEv or tracing) then
         dbg.lastEv = raw
         local d = getDante()
         local function k(x) return x and x.kind or "-" end
@@ -313,6 +325,7 @@ local function newFrame(pad)
     end
 end
 
+local checkWarned = false
 local function onCheck(args)
     if not dantePadAddr then return end
     if (sdk.to_int64(args[2]) or 0) ~= dantePadAddr then return end
@@ -326,7 +339,10 @@ local function onCheck(args)
             C("synthWrite")
         end
     end)
-    if not ok then C("check_error"); L("check error: " .. tostring(e)) end
+    if not ok then
+        C("check_error")
+        if not checkWarned then checkWarned = true; L("input error (reported once): " .. tostring(e)) end
+    end
 end
 for _, m in ipairs(PI:get_methods()) do
     local n = m:get_name()
@@ -376,7 +392,7 @@ local function hookWeaponChange(methodName, which)
                 note = "no previous found"
             end
         end
-        if cfg.eventLog then
+        if cfg.debugLog then
             local cur = d:get_field(which == "S" and "<currentWeaponS>k__BackingField" or "<currentWeaponL>k__BackingField")
             L(string.format("WP change%s asked=0x%X cur=%s press=%s age=%d %s", which, asked, tostring(cur), p.dir, age, note))
         end
@@ -393,7 +409,7 @@ hookWeaponChange("changeWeaponL", "L")
 do
     local WT = sdk.find_type_definition("app.ui1018GUI.Watcher")
     if WT then
-        pcall(function()
+        if cfg.debugLog then pcall(function()
             local function strs(fname)
                 local arr = WT:get_field(fname):get_data(nil)
                 local out = {}
@@ -405,7 +421,7 @@ do
             end
             L("weapon HUD SlideState=[" .. strs("SlideState") .. "] ChangeSE=[" .. strs("ChangeSE") ..
               "] ReverseChangeSE=[" .. strs("ReverseChangeSE") .. "]")
-        end)
+        end) end
         local slideArr, swapped = nil, nil
         pcall(function() slideArr = WT:get_field("SlideState"):get_data(nil) end)
         local m = WT:get_method("update")
@@ -429,7 +445,7 @@ do
                 note = ok and " -> reverse slide" or " -> swap failed"
                 C("hudReverse" .. which)
             end
-            if cfg.eventLog and change >= 2 then
+            if cfg.debugLog and change >= 2 then
                 L(string.format("WP hud%s change=%d press=%s age=%d%s", which, change, p.dir, age, note))
             end
         end, function(r)
@@ -441,16 +457,17 @@ do
         end)
     end
 end
-L("v0.34 loaded (perfect-execution mode)")
+L("v0.35 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
-local restoreHudOnce   -- defined below
+local restoreHudOnce, updateGlow   -- defined below
 re.on_frame(function()
     frameId = frameId + 1
     refreshDantePad()
     if not hudRestored then pcall(restoreHudOnce) end
-    if cfg.eventLog and frameId % 600 == 0 and next(CNT) then
+    updateGlow()
+    if cfg.debugLog and frameId % 600 == 0 and next(CNT) then
         local parts = {}
         for k, v in pairs(CNT) do parts[#parts + 1] = k .. "=" .. v end
         table.sort(parts)
@@ -491,6 +508,60 @@ restoreHudOnce = function()
     hudRestored = true
 end
 
+---------------------------------------------------------------------------------------------------
+-- Chord indicator: tint the HUD style letters (ui1015GUI c_StyleChange/c_X/SC_X) while the chord layer
+-- is on. via.gui.Control.ColorOffset adds to the art's colour (the letters are red, so adding green
+-- turns them yellow).
+local glow = { nodes = nil, on = false, warned = false }
+local function findGlowNodes()
+    glow.nodes = nil
+    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+        sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+    local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
+    if not found or found:get_size() == 0 then return end
+    local gui = found:get_element(0):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
+    local function child(po, name)
+        local c = po and po:call("get_Child")
+        while c do
+            if tostring(c:call("get_Name")) == name then return c end
+            c = c:call("get_Next")
+        end
+    end
+    local po = gui and gui:call("get_View")
+    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do po = child(po, n) end
+    if not po then return end
+    local nodes = {}
+    for _, letter in ipairs({ "T", "S", "G", "R" }) do
+        local sc = child(child(po, "c_" .. letter), "SC_" .. letter)
+        if sc then nodes[#nodes + 1] = sc end
+    end
+    if #nodes > 0 then glow.nodes = nodes end
+end
+local function setGlow(r, g, b)
+    for _, n in ipairs(glow.nodes) do n:call("set_ColorOffset", Vector3f.new(r, g, b)) end
+end
+updateGlow = function()
+    local want = cfg.enabled and cfg.chordGlow and chordOn
+    if not want and not glow.on then return end
+    if glow.nodes then
+        if not pcall(function() glow.nodes[1]:call("get_Name") end) then glow.nodes = nil end
+    end
+    if not glow.nodes then
+        if frameId % 30 ~= 0 then return end
+        pcall(findGlowNodes)
+        if not glow.nodes then return end
+    end
+    local ok, e
+    if want then
+        local c = cfg.glowColor
+        ok, e = pcall(setGlow, c[1], c[2], c[3])      -- every frame: HUD animations may reset it
+    else
+        ok, e = pcall(setGlow, 0, 0, 0)
+    end
+    glow.on = want and ok
+    if not ok and not glow.warned then glow.warned = true; L("chord glow failed: " .. tostring(e)) end
+end
+
 local BUTTON_OPTS = {
     { "LB", 256 }, { "RB", 1024 }, { "LT", 512 }, { "RT", 2048 },
     { "D-pad Up", 1 }, { "D-pad Down", 2 }, { "D-pad Left", 4 }, { "D-pad Right", 8 },
@@ -500,34 +571,56 @@ local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
+local VERSION = "0.35"
+local function buttonCombo(label, key)
+    local idx = 1
+    for i, o in ipairs(BUTTON_OPTS) do if o[2] == cfg.roles[key] then idx = i end end
+    local names = {}
+    for i, o in ipairs(BUTTON_OPTS) do names[i] = o[1] end
+    local changed, ni = imgui.combo(label, idx, names)
+    if changed then cfg.roles[key] = BUTTON_OPTS[ni][2] end
+    return changed
+end
+
 re.on_draw_ui(function()
-    if imgui.tree_node("DMC5 Power Chord") then
-        local ch, c = false, false
-        c, cfg.enabled  = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
-        c, cfg.debug    = imgui.checkbox("Debug readout", cfg.debug); ch = ch or c
-        c, cfg.eventLog = imgui.checkbox("Event log (re2_framework_log.txt)", cfg.eventLog); ch = ch or c
-        local cl, lv = imgui.slider_int("Settle frames after a switch", cfg.settleFrames, 0, 3)
+    if not imgui.tree_node("DMC5 Power Chord v" .. VERSION) then return end
+    local ch, c = false, false
+    c, cfg.enabled = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
+
+    if imgui.tree_node("Buttons") then
+        imgui.text("Melee, Gun, Jump and Style follow the game's key config.")
+        for _, role in ipairs(ROLE_ORDER) do
+            if buttonCombo(role[2], role[1]) then ch = true end
+        end
+        imgui.tree_pop()
+    end
+
+    if imgui.tree_node("Options") then
+        c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Stylish Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
+        c, cfg.chordGlow = imgui.checkbox("Style letters glow while the chord is on", cfg.chordGlow); ch = ch or c
+        if cfg.chordGlow then
+            local cc, col = imgui.color_edit3("Glow colour (added to the red letters)", Vector3f.new(cfg.glowColor[1], cfg.glowColor[2], cfg.glowColor[3]))
+            if cc and col then cfg.glowColor = { col.x, col.y, col.z }; ch = true end
+        end
+        c, cfg.twosomeChord = imgui.checkbox("Ebony & Ivory: Gunslinger Style Action = Twosome Time", cfg.twosomeChord); ch = ch or c
+        c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving the stick gives directional moves)", cfg.chordLocksOn); ch = ch or c
+        local cl, lv = imgui.slider_int("Settle frames after a style switch", cfg.settleFrames, 0, 3)
         if cl then cfg.settleFrames = lv; ch = true end
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
         if cr then cfg.returnDelay = rv; ch = true end
-        c, cfg.twosomeChord = imgui.checkbox("Ebony & Ivory: Gunslinger Style Action = Twosome Time", cfg.twosomeChord); ch = ch or c
-        c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving stick = directional moves)", cfg.chordLocksOn); ch = ch or c
-        imgui.text("Mod buttons")
-        for _, role in ipairs(ROLE_ORDER) do
-            local idx = 1
-            for i, o in ipairs(BUTTON_OPTS) do if o[2] == cfg.roles[role[1]] then idx = i end end
-            local names = {}
-            for i, o in ipairs(BUTTON_OPTS) do names[i] = o[1] end
-            local changed, ni = imgui.combo(role[2], idx, names)
-            if changed then cfg.roles[role[1]] = BUTTON_OPTS[ni][2]; ch = true end
-        end
-        if ch then json.dump_file(CFG_FILE, cfg) end
+        imgui.tree_pop()
+    end
+
+    if imgui.tree_node("Debug") then
+        c, cfg.debug    = imgui.checkbox("Live readout", cfg.debug); ch = ch or c
+        c, cfg.debugLog = imgui.checkbox("Debug log (re2_framework_log.txt)", cfg.debugLog); ch = ch or c
         if cfg.debug then
             local d = getDante()
             if d then
                 local cur = d:get_field("<currentStyle>k__BackingField")
                 imgui.text("Home style: " .. (STYLE_NAME[homeStyle] or "?") ..
-                           "   Dante's style: " .. (STYLE_NAME[cur] or tostring(cur)))
+                           "   Dante's style: " .. (STYLE_NAME[cur] or tostring(cur)) ..
+                           "   Chord: " .. (chordOn and "on" or "off"))
                 imgui.text(string.format("Raw 0x%X  ->  scheme 0x%X", dbg.raw, dbg.synth))
             else
                 imgui.text("Manual player is not Dante.")
@@ -535,4 +628,7 @@ re.on_draw_ui(function()
         end
         imgui.tree_pop()
     end
+
+    if ch then json.dump_file(CFG_FILE, cfg) end
+    imgui.tree_pop()
 end)

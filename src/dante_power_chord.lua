@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.22
+-- v0.23
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -9,6 +9,8 @@
 --   Chord + Melee / Gun / Jump / Style = Swordmaster / Gunslinger / Trickster / Royal Guard action
 --   Home  + Melee / Gun / Jump / Style = set Home Style to that style
 --   Style alone    = Home Style action (vanilla behaviour)
+--   Option (on by default): Chord + Gun with Ebony & Ivory = Twosome Time (Gun + Style) instead of
+--   Power Shot, since Chord + Style is Royal Guard.
 --
 -- How it works: "vanilla with perfect execution". A chord sends exactly what a frame-perfect vanilla
 -- player would: the style-change input for that style, then Style Action once the game reports the new
@@ -24,7 +26,7 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              hudShowsHome = false, formationPin = false,
+              hudShowsHome = false, formationPin = false, twosomeChord = true,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
@@ -113,6 +115,7 @@ local latch = {}            -- face index -> { kind, start, target, landed = fra
 local plainStyleTap = -1    -- frame of a plain Style press that needs a switch back to Home Style
 local homeStyle = nil       -- the mod's Home Style (initialised from Dante's style)
 local actualStyle = nil
+local currentGun = nil      -- app.PlayerDante.WeaponL (Ebony_Ivory = 0)
 local frameNo = 0
 local prevRaw = 0
 local lastChordFrame = -100000   -- last frame the chord button was held or a chord latch was live
@@ -193,6 +196,9 @@ local function buildSynth(R)
                     if age >= 8 then S = S | styleB end                                 -- give up waiting
                 elseif frameNo - Lt.landed >= cfg.settleFrames or Lt.landed < Lt.start then
                     S = S | styleB                                                      -- the action, held with the face
+                    if cfg.twosomeChord and f.flag == A.AttackL and currentGun == 0 then
+                        S = S | B(A.AttackL, GP.X)                                      -- E&I: Gun + Style = Twosome Time
+                    end
                 end
             elseif age == 0 then
                 S = S | slotButton(f.style)                           -- Home Style: switch now
@@ -261,6 +267,7 @@ local function newFrame(pad)
     local d = getDante()
     if d then
         actualStyle = d:get_field("<currentStyle>k__BackingField")
+        currentGun = d:get_field("<currentWeaponL>k__BackingField")
         if homeStyle == nil then homeStyle = actualStyle end
     end
     updateLatches(raw)
@@ -341,7 +348,7 @@ do
         return r
     end)
 end
-L("v0.22 loaded (perfect-execution mode)")
+L("v0.23 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -375,6 +382,7 @@ re.on_draw_ui(function()
         if cl then cfg.settleFrames = lv; ch = true end
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
         if cr then cfg.returnDelay = rv; ch = true end
+        c, cfg.twosomeChord = imgui.checkbox("Chord + Gun with Ebony & Ivory = Twosome Time", cfg.twosomeChord); ch = ch or c
         c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
         c, cfg.formationPin = imgui.checkbox("Pin Swords Formation to Home Style (experimental: breaks DSD Swordmaster)", cfg.formationPin); ch = ch or c
         imgui.text("Mod buttons")

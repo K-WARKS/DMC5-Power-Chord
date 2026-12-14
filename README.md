@@ -7,7 +7,7 @@ for the plain Style button, Swords Formation and the HUD.
 Each chord sends what a frame-perfect vanilla player would: the style switch and Style Action in
 the same frame. Cancels, buffers, follow-ups, strings and holds all behave exactly as in vanilla.
 
-Status: in development (v0.22). Not yet ready for general use.
+Status: in development (v0.23). Not yet ready for general use.
 
 ## Controls
 
@@ -21,6 +21,9 @@ Everything is relative to your own key config. Defaults in brackets.
 | Devil Trigger [LT] | Devil Trigger (hold for Sin Devil Trigger) |
 | D-pad Right / Left | Change Sword / Change Gun |
 | D-pad Up / Down | Free |
+
+Option (on by default): with Ebony & Ivory equipped, Stylish Chord + Gun does Twosome Time (Gun +
+Style) instead of Power Shot, because Stylish Chord + Style is Royal Guard.
 
 Stylish Chord, Home Style, Devil Trigger, Change Sword and Change Gun are set in the mod menu.
 Melee, Gun, Jump and Style follow the game's key config. The mod fires vanilla actions (Devil

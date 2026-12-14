@@ -52,9 +52,13 @@ Settings are in the REFramework menu under *Script Generated UI > DMC5 Power Cho
 Creates `dist/DMC5-Power-Chord-REFramework-<version>.zip` and
 `dist/DMC5-Power-Chord-Fluffy-<version>.zip`.
 
-## How it works
+## Documentation
 
-See [docs/NATIVE_NOTES.md](docs/NATIVE_NOTES.md).
+- [docs/NATIVE_NOTES.md](docs/NATIVE_NOTES.md): game internals. Style system, input pipeline,
+  DSD, Royal Guard, HUD, offsets and enums.
+- [docs/REFRAMEWORK_LESSONS.md](docs/REFRAMEWORK_LESSONS.md): hooking, threading and debugging lessons.
+- [docs/APPROACH_HISTORY.md](docs/APPROACH_HISTORY.md): what was tried and why the current design won.
+- [tools/](tools/): static-analysis scripts (function map, field cross-references, disassembly, AOB check).
 
 ## Credits
 

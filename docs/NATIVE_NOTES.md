@@ -1,77 +1,190 @@
-# Native notes (current Steam build)
+# DMC5 native notes (current Steam build)
 
-Findings from disassembling `DevilMayCry5.exe` and the REFramework IL2CPP dump.
+These notes come from disassembling `DevilMayCry5.exe` and from the REFramework IL2CPP dump
+(`il2cpp_dump.json`, `Enums_Internal.hpp`). Offsets and addresses are for the current Steam build and
+may shift in a future patch. Re-derive them with the scripts in `../tools/`.
 
-## Dante style fields (`app.PlayerDante`)
+Image base `0x140000000`. Methods carry a numeric suffix in the dump (for example
+`checkSpecial0110278`). REFramework's `get_method("checkSpecial0")` finds them by plain name.
 
-| Field | Offset |
-|---|---|
-| `currentStyle` | 0x1888 |
-| `nextStyle` | 0x188C |
-| `currentStyleAction` | 0x1890 |
-| `styleChangeTrigger` | 0x1894 |
+---
+
+## 1. `app.PlayerDante`: style and weapon fields
+
+| Field | Offset | Type / notes |
+|---|---|---|
+| `currentStyle` | 0x1888 | `StyleType`. Gameplay reads this field inline and never calls the getter. |
+| `nextStyle` | 0x188C | `StyleType`. The collab trainer's style-button hook compares the requested style against this. |
+| `currentStyleAction` | 0x1890 | `StyleType`. Written by `updateCurrentStyleAction` / `updateCancelBefore`; read by `checkStyleCombo`. |
+| `styleChangeTrigger` | 0x1894 | `StyleChangeTrigger` { None 0, Some 1, Change 2 } |
+| `styleReserveType` | 0x1A60 | `ActionReserveType` { None 0, AttackS 1, AttackL 2, TrickStar 3, SwordMaster 4, GunSlinger 5, RoyalGuard 6 } |
+| `currentWeaponS` | 0x18B0 | `WeaponS` { Rebellion 0, Spada 1, DevilSword 2, Balrog 3, Cerberus 4, Emperor 5, EmperorRB 6 } |
+| `currentWeaponL` | 0x18D4 | `WeaponL` { Ebony_Ivory 0, CoyoteA 1, KalinaMk1 2, KalinaMk2 3, DoubleKalinaAnn 4, FaustHat 5 } |
+| `weaponBalrog` / `weaponCerberus` | 0x18CC / 0x18D0 | Balrog { Punch 0, Kick 1 }, Cerberus { Nunchaku 0, Pole 1, Triplet 2 } |
+| `slotWeaponS` / `slotWeaponL` | 0x1928 / 0x1930 | `List<WeaponS>` / `List<WeaponL>` (equipped loadout) |
+| pad input pointer | 0xEF0 | `app.PadInput`; the style-change cancels read `[+0xEF0]+0x48` (`buttonTriggerFlags`) |
 
 `StyleType`: Trickster 0, Swordmaster 1, Gunslinger 2, Royal Guard 3.
 
-## Style Action dispatch
+Other offsets from the collab trainer source: `+0x1800` gauntlet, `+0x1AD8` isEmDante.
 
-- `PlayerDante.checkSpecial0`: the Style Action (Special0) check. It reads `currentStyle` once and
-  branches to the per-style handler (Trickster, Swordmaster, Gunslinger, or `checkRoyalGuard`).
-- `PlayerDante.checkCommand`: directional style commands through `checkCommandFP/BP/LP/RP`, which
-  read `currentStyle`.
-- Charge/hold callbacks (`onCharge*`, `onCheckCharge*`, `updateCharge`, `udpatechargeSpecial0`)
-  each compare `currentStyle` (Swordmaster for melee holds, Gunslinger for gun holds).
-- These are reached through virtual calls (there are no direct call sites), so they are hooked at
-  function entry.
-- `DanteCheckStyleCondition.evaluate` and `updateCurrentStyleAction` are not on the
-  Style Action path in normal play.
+---
 
-The mod gives these functions the chorded style only while they run, and restores the real style
-when they return.
+## 2. Input: `app.PadInput`
 
-## Input (`app.PadInput`)
+### Fields
 
-- `update` reads the controller into `padButton` (+0x98), with `padButtonDown` at +0x90 and
-  `padButtonUp` at +0x94. It then calls `checkButton(keyAssignArray[i], 1 << i)` for each
-  `GameAction` i.
-- `checkButton` tests `padButton & button` and sets `buttonOnFlags` (+0x3C),
-  `buttonTriggerFlags` (+0x48) and `buttonReleaseFlags` (+0x44).
-- Action flag = `1 << GameAction` (AttackS 0, AttackL 1, Jump 2, Provoke 3, LockOn 4,
-  ChangeLockOn 5, Dash 6, Avoid 7, ChgStyleTS 8, ChgStyleRG 9, ChgStyleGS 10, ChgStyleSM 11,
-  Special0/Style 12, Special1/Change Sword 13, Special2/Change Gun 14, CameraReset 15,
-  DevilTrigger 16).
-- `PadInput.update` nests: another pad updates inside the player pad's update. Track hook entry and
-  exit with a stack.
-- The mod writes the scheme's button state into `padButton` / `padButtonDown` / `padButtonUp`
-  before the first `checkButton` call. The game then derives every flag, hold and buffer from it
-  using the player's own key assignment.
+| Field | Offset |
+|---|---|
+| `delayCount` (Single[]) | 0x10 |
+| `buttonOnFlags` | 0x3C |
+| `oldButtonOnFlags` | 0x40 |
+| `buttonReleaseFlags` | 0x44 |
+| `buttonTriggerFlags` | 0x48 |
+| `maskedTriggerFlags` | 0x4C |
+| `keyAssign` (`app.pad.KeyAssign`) | 0x78 |
+| `keyAssignArray` (`via.hid.GamePadButton[]`) | 0x88 |
+| `padButtonDown` | 0x90 |
+| `padButtonUp` | 0x94 |
+| `padButton` | 0x98 |
 
-## Other style readers covered by the mod
+### Update flow (`PadInput.update`)
+
+1. Gets the user pad device and reads the controller into `padButton` / `padButtonDown` / `padButtonUp`.
+   Keyboard simulation is merged in through `HIDManager.applySimulatePadFromKeyboard`.
+2. Calls `checkButton(keyAssignArray[i], 1 << i)` 17 times, once per `GameAction` 0..16, as direct calls.
+3. `checkButton(button, flag)`: if `padButton & button`, it sets `flag` in `buttonOnFlags`. Trigger and
+   release come from `padButtonDown`/`padButtonUp` and the old flags.
+
+### Action flags: `flag = 1 << GameAction`
+
+| GameAction | Flag | Default pad |
+|---|---|---|
+| AttackS (melee) 0 | 0x1 | Y |
+| AttackL (gun) 1 | 0x2 | X |
+| Jump 2 | 0x4 | A |
+| Provoke 3 | 0x8 | View |
+| LockOn 4 | 0x10 | RB |
+| ChangeLockOn 5 | 0x20 | L3 |
+| Dash 6 | 0x40 | (unbound for Dante) |
+| Avoid 7 | 0x80 | (unbound for Dante) |
+| ChgStyleTS 8 | 0x100 | D-pad Up |
+| ChgStyleRG 9 | 0x200 | D-pad Down |
+| ChgStyleGS 10 | 0x400 | D-pad Left |
+| ChgStyleSM 11 | 0x800 | D-pad Right |
+| Special0 = Style 12 | 0x1000 | B |
+| Special1 = Change Sword 13 | 0x2000 | RT |
+| Special2 = Change Gun 14 | 0x4000 | LT |
+| CameraReset 15 | 0x8000 | R3 |
+| DevilTrigger 16 | 0x10000 | LB |
+
+The flag constants are static fields of `app.PadInput` (`AttackS`, `Style`, `ChgStyleSM`...).
+The higher bits are shared with delay/buffer flags (`DelayDash`, `DTRecovery`...). Don't force them.
+
+### `via.hid.GamePadButton`
+
+| Button | Bits |
+|---|---|
+| D-pad Up / Down / Left / Right | 0x1 / 0x2 / 0x4 / 0x8 |
+| Y / A / X / B | 0x10 / 0x20 / 0x40 / 0x80 |
+| LB / LT / RB / RT | 0x100 / 0x200 / 0x400 / 0x800 |
+| L3 / R3 | 0x1000 / 0x2000 |
+| View | 0x4000 |
+| Menu | 0x8000 |
+| Decide (confirm, mirrors A) | 0x20000 |
+| Cancel | 0x40000 |
+
+Read raw state with `via.hid.GamePad.getMergedDevice(0):get_Button()`.
+
+### Gotchas
+
+- Two `PadInput` objects update per frame (the player's pad and another one), and they do **not**
+  reliably nest. They likely run on different threads. Never track "which update is running" in global
+  state. Key everything on the object being checked (`args[2]`).
+- The player's key config is `keyAssignArray` on the player's pad. Read it directly. Capturing bindings
+  from `checkButton` calls mixes in the other pad's default bindings.
+- The game ignores late edits to the flags. The reliable seam is `padButton` (plus Down/Up), written
+  before each `checkButton` on the player's pad.
+
+---
+
+## 3. Style action: who reads the style
+
+### Dispatch
+
+- `PlayerDante.checkSpecial0` is the Style Action check. It reads `currentStyle` once and branches:
+  Trickster, Swordmaster, Gunslinger, or `checkRoyalGuard`. There is an early branch: if `[this+0x9B0]==2`,
+  it does `setAction(0x87F)` and skips the switch.
+- `PlayerDante.checkCommand` runs `checkCommandFP/BP/LP/RP` (locked-on directional style moves). These
+  run only with a direction, so neutral locked-on presses go through `checkSpecial0` like unlocked ones.
+- `updateCommand`, `updateCommandType` (writes `currentStyle` on a style change), `updateCharge`,
+  `udpatechargeSpecial0`.
+- No direct call sites: these are reached through virtual or delegate calls. Hook at entry.
+
+### Style-change cancels (why a real switch matters)
+
+`updateStyleChange{TrickStar,SwordMaster,GunSlinger,RoyalGuard}Cancel` are the vanilla "switch style
+mid-move to cancel" mechanic. Each one requires:
+
+- the current action's cancel flag `[action+0x8E]`;
+- that style's style-change trigger flag in `buttonTriggerFlags` (`[PlayerDante+0xEF0]+0x48`; Trickster tests bit 0x100);
+- `styleChangeTrigger == 2`;
+- `currentStyle` == that style.
+
+The game then calls `setAction(...)` (for example 0x85F for Trickster). Faking the style per function
+cannot satisfy these, which is why the mod sends real style-change inputs.
+
+### Other style readers (field `+0x1888`)
 
 - Strings and cancels: `checkStyleCombo`, `updateStyleCancel`, `updateStyleComboCancel`,
   `updateStyleDelayComboCancel`, `updateMirageCommandCancel`, `checkGunCancel`.
-- Royal Guard: `RoyalGuardController.update` checks for Royal Guard every frame and ends the guard
-  otherwise. `guardCheck`, `getParryLevel`, `onCheckDamageCatch`, `setDamageHit` and
-  `setShotGuardAction` handle guard and parry resolution.
-- Devil Sword Dante: `DevilSwordSheathController.update` and `checkRoundTripsReserve` read the style
-  for the DSD style moves. `checkSupportType` and `checkAutoGuard` (Swords Formation type and auto
-  guard) are left alone, so Swords Formation follows the Home Style.
-- Guns: `WeaponEbony`/`WeaponIvory` `onCharge*`, and `WeaponEbonyIvory.doAttackL` and `effectTrigger`
-  (Gunslinger).
-- State machine conditions: `fsm2.player.pl0100.DanteCheckStyleCondition`,
-  `player.DanteStyleCheckCondition`, `player.CheckDanteChargeCondition`.
-- Left alone on purpose: anything in the HUD, and `updateCommandType`, which writes the style when
-  it changes.
+- Charges: `onCharge*` / `onCheckCharge*` (Swordmaster for melee holds, Gunslinger for gun holds).
+  `WeaponEbony` / `WeaponIvory` `onCharge*`, and `WeaponEbonyIvory.doAttackL` / `effectTrigger`.
+- Royal Guard: `player.pl0100.RoyalGuardController.update` checks for Royal Guard every frame and
+  ends the guard otherwise. Hits are resolved by `guardCheck`, `getParryLevel`, `onCheckDamageCatch`,
+  `setDamageHit`, `setShotGuardAction`, and `AutoGuardManager.isRoyalDevilCounter`.
+- Cavaliere: `fsm2.player.pl0100.DanteEmeperorGearChangeAction` (`checkInput` / `update` / `end`).
+- State machine conditions: `fsm2.player.pl0100.DanteCheckStyleCondition.evaluate`,
+  `player.DanteStyleCheckCondition.evaluate` (AI think), `player.CheckDanteChargeCondition.evaluate`.
+- `onAttackHit`, `getShellRelatedToWeapon`, `setDevilTrigger`, `createBackupData` / `restorePlayerData`.
 
-## v0.19 model change
+---
 
-Scoping `currentStyle` per function (v0.13–v0.18) can't reproduce the style-change cancel system:
-`updateStyleChange{TrickStar,SwordMaster,GunSlinger,RoyalGuard}Cancel` require the style-change
-input flag and `styleChangeTrigger` (+0x1894). Since v0.19, chords send the style-change input and
-Style Action through the input seam, and nothing is written into Dante's state. The only pins are:
-- HUD: `PlayerDante.get_currentStyle` returns the Home Style. Gameplay code reads the field inline
-  and never calls the getter.
-- Swords Formation: `DevilSwordSheathController.checkSupportType` / `checkAutoGuard` see the Home
-  Style while they run.
-- The style-switch sound and effect come from `PlayerDante.setStyle` (`GameModel.triggerSE`,
-  `triggerPadSE`) and are not muted yet.
+## 4. Devil Sword Dante: `app.DevilSwordSheathController`
+
+- `update`: reads `currentWeaponS` (compares with `DevilSword`) and checks `currentStyle == Swordmaster`.
+  Under those conditions it moves the sheath into a Swordmaster state (`setAction` on the sheath). To
+  be safe, after switching to Swordmaster give it a frame before pressing Style.
+- `checkSupportType`: switches on `currentStyle` and writes the sword "support type" to `[sheath+0x90]`.
+  This drives Swords Formation's behaviour *and* gates the DSD Swordmaster action. Forcing a different
+  style here breaks DSD Swordmaster.
+- `checkAutoGuard` (Royal Guard) and `checkRoundTripsReserve` also read the style.
+
+---
+
+## 5. HUD
+
+- The style HUD reads the style through `PlayerDante.get_currentStyle` (the getter). Gameplay never
+  calls it, so overriding the getter's return changes only the HUD.
+- Style HUD widgets: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
+  `StyleChangeStateFinished` (ui1015/1016/1027).
+- The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,
+  `triggerPadSE`) and the `PlayerDante.Effect.StyleChange.*` effects.
+
+---
+
+## 6. Weapon / misc enums from `Enums_Internal.hpp`
+
+- `app.PlayerDante.WeaponS`, `WeaponL`: see section 1.
+- `app.menu.TutorialType` includes `StyleAction 45, Trickster 46, Gunslinger 47, SwordMaster 48,
+  RoyalGuard 49`. This could matter for in-game control prompts.
+
+---
+
+## 7. Collab trainer notes (SSSiyan/dmc5_collab_trainer, `tu6-backport`)
+
+- Style-button hook: AOB `44 39 83 8C 18 00 00` = `cmp [rbx+0x188C], r8d` (Trickster). The Swordmaster,
+  Gunslinger and Royal Guard compares follow at -0x22 each (`cmp dword ptr [rbx+0x188C], 1/2/3`).
+  These are the per-style "requested style" checks in the style-change path.
+- `AllStart`: reads `+0x1888 == 3` to allow Royal Guard cancels.
+- Build: CMake, ClangCl (inline asm needs it), MinHook, vendored REFramework SDK.

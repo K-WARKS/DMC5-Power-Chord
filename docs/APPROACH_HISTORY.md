@@ -1,0 +1,17 @@
+# Approach history
+
+How the current design was reached, so nobody repeats the dead ends.
+
+| Version | Approach | Result |
+|---|---|---|
+| v0.1–v0.2 | Rewrite action flags after `PadInput.update`; set `currentStyleAction` for the chord | Chords partly worked; vanilla inputs leaked (DT on LB release, LT gun switch). |
+| v0.3–v0.4 | Remap the button argument of `checkButton` per action, then per physical button | Looked dead. The cause was the nesting bug below. |
+| v0.5 | Synthetic `padButton` written at the first `checkButton` | Never actually ran, because of the same bug. |
+| v0.6–v0.7 | Flag writes plus answering `isButton*` queries | The game never calls those query methods (counted: 0). |
+| v0.8 | Found that two pad updates don't nest; a "Dante update active" flag was cleared on most frames | Writes started landing; LT = DT worked. |
+| v0.9–v0.10 | Swap `currentStyle` for the whole frame during a chord (Option 1) | Worked, but changed the HUD and Swords Formation. |
+| v0.11–v0.12 | Read bindings from `keyAssignArray` and limit to GameActions 0..16 | Fixed bindings flipping between custom and default layouts; forcing high bits broke delay flags. |
+| v0.13–v0.18 | Disassembly-led scoped swap: only style-deciding functions (`checkSpecial0`, `checkCommand`, strings, charges, RG controller, DSD sheath, FSM conditions) see the chord style | Strings, holds, RG and DSD worked. Buffering across styles (for example out of a Trickster dash) and the dash hop could not work, because the game's style-change cancels require a real switch. |
+| v0.14–v0.16 | Input seam rebuilt: synthetic `padButton` on every `checkButton` of Dante's pad, keyed on the target object | No leaks. |
+| v0.19+ | "Vanilla with perfect execution": chord = style-change input + Style Action through the input seam; nothing written into Dante's state | All vanilla tech works. Style Action waits for the switch to land; Dante returns to the Home Style on chord release. |
+| v0.22 | Swords Formation pin (`checkSupportType`) removed by default | That function also sets DSD's sword type; pinning it broke DSD Swordmaster. |

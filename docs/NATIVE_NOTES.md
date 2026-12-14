@@ -1,0 +1,47 @@
+# Native notes (current Steam build)
+
+Findings from disassembling `DevilMayCry5.exe` and the REFramework IL2CPP dump.
+
+## Dante style fields (`app.PlayerDante`)
+
+| Field | Offset |
+|---|---|
+| `currentStyle` | 0x1888 |
+| `nextStyle` | 0x188C |
+| `currentStyleAction` | 0x1890 |
+| `styleChangeTrigger` | 0x1894 |
+
+`StyleType`: Trickster 0, Swordmaster 1, Gunslinger 2, Royal Guard 3.
+
+## Style Action dispatch
+
+- `PlayerDante.checkSpecial0`: the Style Action (Special0) check. It reads `currentStyle` once and
+  branches to the per-style handler (Trickster, Swordmaster, Gunslinger, or `checkRoyalGuard`).
+- `PlayerDante.checkCommand`: directional style commands through `checkCommandFP/BP/LP/RP`, which
+  read `currentStyle`.
+- Charge/hold callbacks (`onCharge*`, `onCheckCharge*`, `updateCharge`, `udpatechargeSpecial0`)
+  each compare `currentStyle` (Swordmaster for melee holds, Gunslinger for gun holds).
+- These are reached through virtual calls (there are no direct call sites), so they are hooked at
+  function entry.
+- `DanteCheckStyleCondition.evaluate` and `updateCurrentStyleAction` are not on the
+  Style Action path in normal play.
+
+The mod gives these functions the chorded style only while they run, and restores the real style
+when they return.
+
+## Input (`app.PadInput`)
+
+- `update` reads the controller into `padButton` (+0x98), with `padButtonDown` at +0x90 and
+  `padButtonUp` at +0x94. It then calls `checkButton(keyAssignArray[i], 1 << i)` for each
+  `GameAction` i.
+- `checkButton` tests `padButton & button` and sets `buttonOnFlags` (+0x3C),
+  `buttonTriggerFlags` (+0x48) and `buttonReleaseFlags` (+0x44).
+- Action flag = `1 << GameAction` (AttackS 0, AttackL 1, Jump 2, Provoke 3, LockOn 4,
+  ChangeLockOn 5, Dash 6, Avoid 7, ChgStyleTS 8, ChgStyleRG 9, ChgStyleGS 10, ChgStyleSM 11,
+  Special0/Style 12, Special1/Change Sword 13, Special2/Change Gun 14, CameraReset 15,
+  DevilTrigger 16).
+- `PadInput.update` nests: another pad updates inside the player pad's update. Track hook entry and
+  exit with a stack.
+- The mod writes the scheme's button state into `padButton` / `padButtonDown` / `padButtonUp`
+  before the first `checkButton` call. The game then derives every flag, hold and buffer from it
+  using the player's own key assignment.

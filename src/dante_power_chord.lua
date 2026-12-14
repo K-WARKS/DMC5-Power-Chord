@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.28
+-- v0.29
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -311,7 +311,7 @@ for _, m in ipairs(PI:get_methods()) do
 end
 
 ---------------------------------------------------------------------------------------------------
-L("v0.28 loaded (perfect-execution mode)")
+L("v0.29 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -398,9 +398,22 @@ updateHud = function()
         hud.applied = false
     end
     if not (cfg.enabled and cfg.hudRemap) or hud.peek then
-        if hud.applied then
-            for letter, o in pairs(hud.orig) do setPanel(letter, o[1], o[2]) end
-            hud.applied = false
+        hud.applied = false
+        -- diagnostic: log the game's own letter positions/scales whenever they change
+        if cfg.eventLog then
+            local parts = {}
+            for _, letter in ipairs({ "T", "S", "G", "R" }) do
+                local pnl = hud.panels[letter]
+                local p, sc = pnl:call("get_Position"), nil
+                pcall(function() sc = pnl:call("get_Scale") end)
+                parts[#parts + 1] = string.format("%s(%.0f,%.0f s%.2f)", letter, p.x, p.y, sc and sc.x or -1)
+            end
+            local line = table.concat(parts, " ")
+            if line ~= hud.lastLog then
+                hud.lastLog = line
+                local d = getDante()
+                L(string.format("HUDPOS f=%d style=%s %s", frameId, d and tostring(d:get_field("<currentStyle>k__BackingField")) or "?", line))
+            end
         end
         return
     end

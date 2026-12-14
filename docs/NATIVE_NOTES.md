@@ -45,3 +45,20 @@ when they return.
 - The mod writes the scheme's button state into `padButton` / `padButtonDown` / `padButtonUp`
   before the first `checkButton` call. The game then derives every flag, hold and buffer from it
   using the player's own key assignment.
+
+## Other style readers covered by the mod
+
+- Strings and cancels: `checkStyleCombo`, `updateStyleCancel`, `updateStyleComboCancel`,
+  `updateStyleDelayComboCancel`, `updateMirageCommandCancel`, `checkGunCancel`.
+- Royal Guard: `RoyalGuardController.update` checks for Royal Guard every frame and ends the guard
+  otherwise. `guardCheck`, `getParryLevel`, `onCheckDamageCatch`, `setDamageHit` and
+  `setShotGuardAction` handle guard and parry resolution.
+- Devil Sword Dante: `DevilSwordSheathController.update` and `checkRoundTripsReserve` read the style
+  for the DSD style moves. `checkSupportType` and `checkAutoGuard` (Swords Formation type and auto
+  guard) are left alone, so Swords Formation follows the Home Style.
+- Guns: `WeaponEbony`/`WeaponIvory` `onCharge*`, and `WeaponEbonyIvory.doAttackL` and `effectTrigger`
+  (Gunslinger).
+- State machine conditions: `fsm2.player.pl0100.DanteCheckStyleCondition`,
+  `player.DanteStyleCheckCondition`, `player.CheckDanteChargeCondition`.
+- Left alone on purpose: anything in the HUD, and `updateCommandType`, which writes the style when
+  it changes.

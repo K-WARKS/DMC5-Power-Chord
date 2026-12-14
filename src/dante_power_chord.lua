@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.17
+-- v0.18
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -288,7 +288,15 @@ local SCOPED = {
             or n == "checkStyleCombo" or n == "updateStyleCancel" or n == "updateStyleComboCancel"
             or n == "updateStyleDelayComboCancel" or n == "updateMirageCommandCancel" or n == "checkGunCancel"
             or n:find("^onCharge") or n:find("^onCheckCharge")
+            -- Royal Guard: block hold, guard/parry resolution
+            or n == "guardCheck" or n == "getParryLevel" or n == "onCheckDamageCatch"
+            or n == "setDamageHit" or n == "setShotGuardAction"
     end },
+    { "app.player.pl0100.RoyalGuardController", false, function(n) return n == "update" end },
+    -- action state machine style conditions (follow-ups such as Trickster's dash into an enemy)
+    { "app.fsm2.player.pl0100.DanteCheckStyleCondition", false, function(n) return n == "evaluate" end },
+    { "app.player.DanteStyleCheckCondition", false, function(n) return n == "evaluate" end },
+    { "app.player.CheckDanteChargeCondition", false, function(n) return n == "evaluate" end },
     { "app.DevilSwordSheathController", false, function(n) return n == "update" or n == "checkRoundTripsReserve" end },
     { "app.WeaponEbony", false, function(n) return n:find("^onCharge") end },
     { "app.WeaponIvory", false, function(n) return n:find("^onCharge") end },
@@ -310,7 +318,7 @@ for _, sc in ipairs(SCOPED) do
         L("type not found: " .. sc[1])
     end
 end
-L("v0.17 loaded; scoped style hooks (" .. #scopedNames .. "): " .. table.concat(scopedNames, ", "))
+L("v0.18 loaded; scoped style hooks (" .. #scopedNames .. "): " .. table.concat(scopedNames, ", "))
 
 ---------------------------------------------------------------------------------------------------
 re.on_frame(function()

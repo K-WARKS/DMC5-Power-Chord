@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.24
+-- v0.25
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -351,7 +351,7 @@ do
         return r
     end)
 end
-L("v0.24 loaded (perfect-execution mode)")
+L("v0.25 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -382,7 +382,7 @@ local function dumpHud()
         return ok and s or tostring(v)
     end
     local function walk(po, depth, path)
-        if not po or depth > 8 or lines > 1500 then return end
+        if not po or depth > 10 or lines > 4000 then return end
         local nm = tostring(po:call("get_Name"))
         local tn = po:get_type_definition():get_full_name()
         local pos = nil
@@ -401,13 +401,32 @@ local function dumpHud()
             child = nxt
         end
     end
+    local guiType = sdk.typeof("via.gui.GUI")
+    -- 1) every GUI object with the script components on its GameObject (to identify the HUD)
     for i = 0, comps:get_size() - 1 do
         local gui = comps:get_element(i)
         local go = gui and gui:call("get_GameObject")
         local gname = go and tostring(go:call("get_Name")) or "?"
-        names[#names + 1] = gname
-        if gname:find("ui10") then
-            L("HUD GUI " .. gname)
+        local ct = {}
+        pcall(function()
+            local arr = go:call("get_Components")
+            for j = 0, arr:get_size() - 1 do
+                local cn = arr:get_element(j):get_type_definition():get_full_name()
+                if not cn:find("^via%.") then ct[#ct + 1] = cn end
+            end
+        end)
+        names[#names + 1] = gname .. (#ct > 0 and ("{" .. table.concat(ct, "|") .. "}") or "")
+    end
+    -- 2) full trees for the style HUD candidates, found by their script component
+    for _, tn in ipairs({ "app.ui1015GUI", "app.ui1016GUI", "app.ui1027GUI" }) do
+        local found = scene:call("findComponents(System.Type)", sdk.typeof(tn))
+        local n = found and found:get_size() or 0
+        L("HUD component " .. tn .. " x" .. n)
+        for i = 0, n - 1 do
+            local comp = found:get_element(i)
+            local go = comp:call("get_GameObject")
+            local gui = go:call("getComponent(System.Type)", guiType)
+            L("HUD GUI " .. tn .. " on " .. tostring(go:call("get_Name")))
             local view = nil
             pcall(function() view = gui:call("get_View") end)
             walk(view, 0, "")

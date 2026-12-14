@@ -162,10 +162,21 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 
 ---
 
+## 4b. Weapon switching
+
+- `PlayerDante.changeWeaponS(WeaponS forceWp, int forceID)` / `changeWeaponL(WeaponL forceWp,
+  int forceSubID)` perform the change. The mod gets previous-weapon cycling by sending the normal
+  change input and overriding `forceWp` with the previous entry of `slotWeaponS` / `slotWeaponL`.
+- The game only cycles forward: `ChangeWeaponS` / `ChangeWeaponL` (Special1 / Special2).
+- Also in this area: `updateWeaponChange`, `setWeaponSID`, `checkWeaponChangeActiveWeaponS/L`, and the
+  `isWeaponS/LChange(Trigger)` flags.
+
 ## 5. HUD
 
 - The style HUD reads the style through `PlayerDante.get_currentStyle` (the getter). Gameplay never
   calls it, so overriding the getter's return changes only the HUD.
+- The mod no longer moves the style letters: the layout couldn't be made to look right. The findings
+  stay here for reference.
 - Player HUD: the GameObject named `c_pos` that carries `app.ui1015GUI`. Several HUD objects are named
   `c_pos`, so find it with `scene:findComponents(typeof app.ui1015GUI)`. Find its `via.gui.GUI` with
   `getComponent`, then call `get_View`.

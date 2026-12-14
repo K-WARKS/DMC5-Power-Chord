@@ -1,16 +1,16 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.30
+-- v0.31
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
 -- changes, style changes) through whatever buttons the game binds them to.
 --   Stylish Chord  [LB]   Home Style [RT]   Devil Trigger [LT]
---   Change Sword   [D-pad Right]            Change Gun    [D-pad Left]
+--   Next / Previous Sword [D-pad Right / Left]   Next / Previous Gun [D-pad Up / Down]
 --   Chord + Melee / Gun / Jump / Style = Swordmaster / Gunslinger / Trickster / Royal Guard action
 --   Home  + Melee / Gun / Jump / Style = set Home Style to that style
 --   Style alone    = Home Style action (vanilla behaviour)
---   Option (on by default): Chord + Gun with Ebony & Ivory = Twosome Time (Gun + Style) instead of
---   Power Shot, since Chord + Style is Royal Guard.
+--   Option (on by default): with Ebony & Ivory, the Gunslinger Style Action is Twosome Time (Gun + Style)
+--   instead of Power Shot, for Chord + Gun and for plain Style with a Gunslinger Home Style.
 --   Option (off by default): holding the chord also locks on. Neutral style moves are unchanged, but any
 --   stick direction then gives the locked-on directional variants, and Trickster dashes toward the target.
 --
@@ -22,21 +22,22 @@
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
 --           checkButton(keyAssignArray[action], actionFlag) per action. Each check on Dante's pad sees
 --           the scheme's button state, built in the player's own bindings.
---   HUD:    the style letters are moved to the face-button slots of their chords (ui1015GUI).
+--   Weapons: previous weapon = the game's own weapon change with its target set to the previous slot
+--           (PlayerDante.changeWeaponS / changeWeaponL take a forced weapon).
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              twosomeChord = true, chordLocksOn = false, hudRemap = true, hudSpread = 1.0,
-              hudNudge = { T = { 0, 0 }, S = { 0, 0 }, G = { 0, 0 }, R = { 0, 0 } },
-              roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
+              twosomeChord = true, chordLocksOn = false,
+              roles = { chord = 256, home = 2048, dt = 512, sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
 do
     local c = json.load_file(CFG_FILE)
     if c then
-        for k, v in pairs(c) do if k ~= "roles" and k ~= "hudNudge" then cfg[k] = v end end
-        if type(c.hudNudge) == "table" then
-            for k, v in pairs(c.hudNudge) do if type(v) == "table" then cfg.hudNudge[k] = { v[1] or 0, v[2] or 0 } end end
+        for k, v in pairs(c) do if k ~= "roles" and cfg[k] ~= nil then cfg[k] = v end end
+        if type(c.roles) == "table" then
+            for k, v in pairs(c.roles) do cfg.roles[k] = v end
+            -- configs from before reverse cycling: Change Gun defaulted to D-pad Left (now Previous Sword)
+            if c.roles.swordPrev == nil and c.roles.gun == 4 then cfg.roles.gun = 1 end
         end
-        if type(c.roles) == "table" then for k, v in pairs(c.roles) do cfg.roles[k] = v end end
     end
 end
 
@@ -165,6 +166,9 @@ local function wantsReturnTap()
     return true
 end
 
+local reverseS, reverseL = -1000, -1000   -- frame a previous-weapon press happened
+local prevRawForSynth = 0
+
 local SLOT_OF = {}   -- style -> style-change action flag
 local function slotButton(style)
     if not SLOT_OF[0] then
@@ -184,12 +188,21 @@ local function buildSynth(R)
     local styleB = B(A.Style, GP.B)
     local faces = 0
     for _, f in ipairs(FACES) do faces = faces | B(f.flag, f.def) end
-    local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun)
+    local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun | r.swordPrev | r.gunPrev)
     S = S & ~((gDT | gWS | gWL | gSlots) & ~faces)
     if cfg.chordLocksOn and R & r.chord ~= 0 then S = S | B(A.LockOn or 0, GP.RB) end
     if R & r.dt    ~= 0 then S = S | gDT end
     if R & r.sword ~= 0 then S = S | gWS end
     if R & r.gun   ~= 0 then S = S | gWL end
+    -- previous weapon: the normal change input; changeWeapon* is pointed at the previous slot
+    if R & r.swordPrev ~= 0 then S = S | gWS end
+    if R & r.gunPrev   ~= 0 then S = S | gWL end
+    local downR = R & ~prevRawForSynth
+    if downR & r.swordPrev ~= 0 then reverseS = frameNo end
+    if downR & r.gunPrev   ~= 0 then reverseL = frameNo end
+    if downR & r.sword ~= 0 then reverseS = -1000 end
+    if downR & r.gun   ~= 0 then reverseL = -1000 end
+    prevRawForSynth = R
     for i, f in ipairs(FACES) do
         local Lt = latch[i]
         if Lt then
@@ -216,6 +229,11 @@ local function buildSynth(R)
     if plainStyleTap >= 0 and frameNo - plainStyleTap < 8 and R & styleB ~= 0 then
         local ready = plainLanded ~= nil and frameNo - plainLanded >= cfg.settleFrames
         if not ready then S = S & ~styleB end                         -- Style once the Home Style has landed
+    end
+    -- E&I Twosome Time for plain Style (Gunslinger Home Style): Gun joins Style once Style is sent
+    if cfg.twosomeChord and currentGun == 0 and homeStyle == 2 and actualStyle == 2 and not latch[4]
+       and R & styleB ~= 0 and S & styleB ~= 0 then
+        S = S | B(A.AttackL, GP.X)
     end
     if wantsReturnTap() then
         returnTapFrame = frameNo
@@ -311,16 +329,56 @@ for _, m in ipairs(PI:get_methods()) do
 end
 
 ---------------------------------------------------------------------------------------------------
-L("v0.30 loaded (perfect-execution mode)")
+-- Previous weapon: when the game runs its own weapon change right after a previous-weapon press,
+-- point it at the previous weapon in the loadout.
+local function prevInSlot(d, listField, curField)
+    local list = d:get_field(listField)
+    if not list then return nil end
+    local n = list:call("get_Count")
+    local items, cur = {}, d:get_field(curField)
+    for i = 0, n - 1 do
+        local v = list:call("get_Item", i)
+        if type(v) ~= "number" then v = v and v:get_field("value__") end
+        if v and v >= 0 then items[#items + 1] = v end
+    end
+    if #items < 2 then return nil end
+    for i, v in ipairs(items) do
+        if v == cur then return items[(i - 2) % #items + 1] end
+    end
+    return nil
+end
+local function hookWeaponChange(methodName, which)
+    local m = PD:get_method(methodName)
+    if not m then L("method not found: " .. methodName); return end
+    sdk.hook(m, function(args)
+        if not cfg.enabled then return end
+        local pending = (which == "S") and reverseS or reverseL
+        if frameNo - pending > 20 then return end
+        local me = sdk.to_managed_object(args[2])
+        local d = getDante()
+        if not (me and d and me:get_address() == d:get_address()) then return end
+        local prev = (which == "S") and prevInSlot(d, "<slotWeaponS>k__BackingField", "<currentWeaponS>k__BackingField")
+                                     or prevInSlot(d, "<slotWeaponL>k__BackingField", "<currentWeaponL>k__BackingField")
+        if which == "S" then reverseS = -1000 else reverseL = -1000 end
+        if prev ~= nil then
+            local asked = sdk.to_int64(args[3]) & 0xFFFFFFFF
+            args[3] = sdk.to_ptr(prev)
+            C("reverse" .. which)
+            if cfg.eventLog then L(string.format("previous weapon %s -> %d (game asked 0x%X)", which, prev, asked)) end
+        end
+    end, function(r) return r end)
+end
+hookWeaponChange("changeWeaponS", "S")
+hookWeaponChange("changeWeaponL", "L")
+L("v0.31 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
-local updateHud   -- defined in the HUD section below
+local restoreHudOnce   -- defined below
 re.on_frame(function()
     frameId = frameId + 1
     refreshDantePad()
-    local okH, eH = pcall(updateHud)
-    if not okH and cfg.eventLog then C("hud_error"); if frameId % 600 == 0 then L("HUD error: " .. tostring(eH)) end end
+    if not hudRestored then pcall(restoreHudOnce) end
     if cfg.eventLog and frameId % 600 == 0 and next(CNT) then
         local parts = {}
         for k, v in pairs(CNT) do parts[#parts + 1] = k .. "=" .. v end
@@ -331,163 +389,35 @@ re.on_frame(function()
 end)
 
 ---------------------------------------------------------------------------------------------------
--- HUD style diamond: move each style letter to the face-button slot of its chord.
--- ui1015GUI: View/c_all/c_direction/c_StyleChange/{c_T,c_R,c_G,c_S}; letter art in SC_{T,R,G,S}.
--- Vanilla slots: top = Trickster, bottom = Royal Guard, left = Gunslinger, right = Swordmaster.
-local HUD_LETTERS = { [0] = "T", [1] = "S", [2] = "G", [3] = "R" }            -- style -> letter
-local SLOT_LETTER = { top = "T", bottom = "R", left = "G", right = "S" }        -- diamond slot -> vanilla letter
-local FACE_SLOT = { [GP.Y] = "top", [GP.A] = "bottom", [GP.X] = "left", [GP.B] = "right" }
--- Vanilla panel positions (from a dump before anything was moved). The game sets these once and never
--- animates them, and a script reset doesn't reload the HUD, so live values can't be trusted as originals.
+-- One-time cleanup: earlier test builds moved the HUD style letters, and the HUD keeps moved positions
+-- until the game restarts. Put them back to vanilla once, then stop.
+local hudRestored = false
 local VANILLA = { T = { 73, 32 }, S = { 102, 60 }, G = { 52, 62 }, R = { 71, 109 } }
-local hud = { panels = nil, orig = nil, art = nil, applied = false, peek = false }
-
-local function findChild(po, name)
-    local c = nil
-    pcall(function() c = po:call("get_Child") end)
-    while c do
-        if tostring(c:call("get_Name")) == name then return c end
-        local n = nil
-        pcall(function() n = c:call("get_Next") end)
-        c = n
-    end
-    return nil
-end
-
-local function locateHud()
-    hud.panels = nil
+restoreHudOnce = function()
+    if hudRestored or frameId % 60 ~= 0 then return end
     local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
         sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
-    if not scene then return end
-    local found = scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
+    local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
     if not found or found:get_size() == 0 then return end
-    local go = found:get_element(0):call("get_GameObject")
-    local gui = go:call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
+    local gui = found:get_element(0):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
+    local function child(po, name)
+        local c = po and po:call("get_Child")
+        while c do
+            if tostring(c:call("get_Name")) == name then return c end
+            c = c:call("get_Next")
+        end
+    end
     local po = gui and gui:call("get_View")
-    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do
-        po = po and findChild(po, n)
-    end
+    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do po = child(po, n) end
     if not po then return end
-    local panels, orig, art = {}, {}, {}
-    for _, letter in pairs(HUD_LETTERS) do
-        local pnl = findChild(po, "c_" .. letter)
-        if not pnl then return end
-        panels[letter] = pnl
-        local pos = pnl:call("get_Position")
-        orig[letter] = { VANILLA[letter][1], VANILLA[letter][2], pos.z }
-        local sc = findChild(pnl, "SC_" .. letter)
-        local ap = sc and sc:call("get_Position")
-        art[letter] = ap and { ap.x, ap.y } or { 0, 0 }
-    end
-    hud.panels, hud.orig, hud.art = panels, orig, art
-    L("HUD style diamond found")
-end
-
-local function setPanel(letter, x, y)
-    local o = hud.orig[letter]
-    hud.panels[letter]:call("set_Position", Vector3f.new(x, y, o[3]))
-end
-
-updateHud = function()
-    if not A then return end
-    if hud.panels then
-        local ok = pcall(function() hud.panels.T:call("get_Name") end)
-        if not ok then hud.panels = nil end
-    end
-    if not hud.panels then
-        if frameId % 60 ~= 0 then return end   -- look for the HUD once a second until it exists
-        pcall(locateHud)
-        if not hud.panels then return end
-        hud.applied = false
-    end
-    if not (cfg.enabled and cfg.hudRemap) or hud.peek then
-        if hud.applied ~= "vanilla" then
-            for letter, o in pairs(hud.orig) do setPanel(letter, o[1], o[2]) end
-            hud.applied = "vanilla"
-        end
-        return
-    end
-    local faceOf = { [1] = B(A.AttackS, GP.Y), [2] = B(A.AttackL, GP.X), [0] = B(A.Jump, GP.A), [3] = B(A.Style, GP.B) }
-    local cx, cy = 0, 0
-    for _, o in pairs(hud.orig) do cx = cx + o[1] / 4; cy = cy + o[2] / 4 end
-    for style, letter in pairs(HUD_LETTERS) do
-        local slot = FACE_SLOT[faceOf[style]]
-        local host = slot and SLOT_LETTER[slot] or letter      -- non-face binding: stay put
-        local ho = hud.orig[host]
-        local nd = cfg.hudNudge[letter] or { 0, 0 }
-        local x = cx + (ho[1] - cx) * cfg.hudSpread + nd[1]
-        local y = cy + (ho[2] - cy) * cfg.hudSpread + nd[2]
-        setPanel(letter, x, y)
-    end
-    hud.applied = "mod"
-end
-
----------------------------------------------------------------------------------------------------
--- HUD diagnostic: dump the GUI tree of the style HUD candidates to the log
-local function dumpHud()
-    local smType = sdk.find_type_definition("via.SceneManager")
-    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"), smType, "get_CurrentScene")
-    if not scene then L("HUD dump: no scene"); return end
-    local comps = scene:call("findComponents(System.Type)", sdk.typeof("via.gui.GUI"))
-    if not comps then L("HUD dump: no GUI components"); return end
-    local names, lines = {}, 0
-    local function v2s(v)
-        if v == nil then return "-" end
-        local ok, s = pcall(function() return string.format("(%.1f,%.1f)", v.x, v.y) end)
-        return ok and s or tostring(v)
-    end
-    local function walk(po, depth, path)
-        if not po or depth > 10 or lines > 4000 then return end
-        local nm = tostring(po:call("get_Name"))
-        local tn = po:get_type_definition():get_full_name()
-        local pos = nil
-        pcall(function() pos = po:call("get_Position") end)
-        local vis = nil
-        pcall(function() vis = po:call("get_Visible") end)
-        local p = path .. "/" .. nm
-        L(string.format("HUD   %s%s [%s] pos=%s vis=%s", string.rep("  ", depth), p, tn:gsub("^via%.gui%.", ""), v2s(pos), tostring(vis)))
-        lines = lines + 1
-        local child = nil
-        pcall(function() child = po:call("get_Child") end)
-        while child do
-            walk(child, depth + 1, p)
-            local nxt = nil
-            pcall(function() nxt = child:call("get_Next") end)
-            child = nxt
+    for letter, v in pairs(VANILLA) do
+        local pnl = child(po, "c_" .. letter)
+        if pnl then
+            local p = pnl:call("get_Position")
+            pnl:call("set_Position", Vector3f.new(v[1], v[2], p.z))
         end
     end
-    local guiType = sdk.typeof("via.gui.GUI")
-    -- 1) every GUI object with the script components on its GameObject (to identify the HUD)
-    for i = 0, comps:get_size() - 1 do
-        local gui = comps:get_element(i)
-        local go = gui and gui:call("get_GameObject")
-        local gname = go and tostring(go:call("get_Name")) or "?"
-        local ct = {}
-        pcall(function()
-            local arr = go:call("get_Components")
-            for j = 0, arr:get_size() - 1 do
-                local cn = arr:get_element(j):get_type_definition():get_full_name()
-                if not cn:find("^via%.") then ct[#ct + 1] = cn end
-            end
-        end)
-        names[#names + 1] = gname .. (#ct > 0 and ("{" .. table.concat(ct, "|") .. "}") or "")
-    end
-    -- 2) full trees for the style HUD candidates, found by their script component
-    for _, tn in ipairs({ "app.ui1015GUI", "app.ui1016GUI", "app.ui1027GUI" }) do
-        local found = scene:call("findComponents(System.Type)", sdk.typeof(tn))
-        local n = found and found:get_size() or 0
-        L("HUD component " .. tn .. " x" .. n)
-        for i = 0, n - 1 do
-            local comp = found:get_element(i)
-            local go = comp:call("get_GameObject")
-            local gui = go:call("getComponent(System.Type)", guiType)
-            L("HUD GUI " .. tn .. " on " .. tostring(go:call("get_Name")))
-            local view = nil
-            pcall(function() view = gui:call("get_View") end)
-            walk(view, 0, "")
-        end
-    end
-    L("HUD all GUI objects: " .. table.concat(names, ", "))
+    hudRestored = true
 end
 
 local BUTTON_OPTS = {
@@ -496,7 +426,8 @@ local BUTTON_OPTS = {
     { "L3", 4096 }, { "R3", 8192 }, { "View / Back", 16384 },
 }
 local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "dt", "Devil Trigger" },
-                     { "sword", "Change Sword" }, { "gun", "Change Gun" } }
+                     { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
+                     { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
 re.on_draw_ui(function()
     if imgui.tree_node("DMC5 Power Chord") then
@@ -508,31 +439,8 @@ re.on_draw_ui(function()
         if cl then cfg.settleFrames = lv; ch = true end
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
         if cr then cfg.returnDelay = rv; ch = true end
-        c, cfg.twosomeChord = imgui.checkbox("Chord + Gun with Ebony & Ivory = Twosome Time", cfg.twosomeChord); ch = ch or c
-        c, cfg.hudRemap = imgui.checkbox("HUD style letters follow chord buttons", cfg.hudRemap); ch = ch or c
-        if cfg.hudRemap and imgui.tree_node("HUD letter layout") then
-            local _, pk = imgui.checkbox("Preview vanilla layout", hud.peek)
-            hud.peek = pk
-            local cs, sv = imgui.slider_float("Spread", cfg.hudSpread, 0.5, 3.0)
-            if cs then cfg.hudSpread = sv; ch = true end
-            for _, lt in ipairs({ { "T", "Trickster" }, { "S", "Swordmaster" }, { "G", "Gunslinger" }, { "R", "Royal Guard" } }) do
-                local nd = cfg.hudNudge[lt[1]]
-                local cxn, xv = imgui.slider_int(lt[2] .. " X", nd[1], -120, 120)
-                local cyn, yv = imgui.slider_int(lt[2] .. " Y", nd[2], -120, 120)
-                if cxn or cyn then nd[1], nd[2] = xv, yv; ch = true end
-            end
-            if imgui.button("Reset layout") then
-                cfg.hudSpread = 1.0
-                for _, nd in pairs(cfg.hudNudge) do nd[1], nd[2] = 0, 0 end
-                ch = true
-            end
-            imgui.tree_pop()
-        end
+        c, cfg.twosomeChord = imgui.checkbox("Ebony & Ivory: Gunslinger Style Action = Twosome Time", cfg.twosomeChord); ch = ch or c
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving stick = directional moves)", cfg.chordLocksOn); ch = ch or c
-        if imgui.button("Dump HUD layout to log") then
-            local ok, e = pcall(dumpHud)
-            if not ok then L("HUD dump error: " .. tostring(e)) end
-        end
         imgui.text("Mod buttons")
         for _, role in ipairs(ROLE_ORDER) do
             local idx = 1

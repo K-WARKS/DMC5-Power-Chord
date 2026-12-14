@@ -15,3 +15,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v0.14–v0.16 | Input seam rebuilt: synthetic `padButton` on every `checkButton` of Dante's pad, keyed on the target object | No leaks. |
 | v0.19+ | "Vanilla with perfect execution": chord = style-change input + Style Action through the input seam; nothing written into Dante's state | All vanilla tech works. Style Action waits for the switch to land; Dante returns to the Home Style on chord release. |
 | v0.22 | Swords Formation pin (`checkSupportType`) removed by default | That function also sets DSD's sword type; pinning it broke DSD Swordmaster. |
+| v0.24–v0.30 | HUD style letters moved to their chord buttons' face positions | Worked mechanically but never looked right (letter art isn't centred in its panel; moved positions persist across script reloads). Removed in v0.31. |
+| v0.31 | Previous-weapon cycling via the game's own `changeWeaponS/L` with a forced target | Native weapon-change flow; the D-pad becomes next/previous sword and gun. |

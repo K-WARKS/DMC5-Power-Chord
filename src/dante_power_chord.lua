@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.33
+-- v0.34
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -386,9 +386,10 @@ hookWeaponChange("changeWeaponS", "S")
 hookWeaponChange("changeWeaponL", "L")
 
 -- Weapon HUD (app.ui1018GUI.Watcher.update(SlotChange change, int index)): the slide animation and
--- switch sound are picked from static tables indexed by the change type. Index 3 carries the reverse
--- slide / ReverseChangeSE (the table is shared with Vergil's NextReverse = 3). For a previous-weapon
--- change, hand the HUD 3 instead of Next (2).
+-- switch sound are picked from static tables indexed by the change type: SlideState = [SLIDE_IN,
+-- SLIDE_OUT, SLIDE_IN, SLIDE_OUT], 3 = reverse. But Dante's HUD sound container doesn't play the
+-- reverse sounds (ReverseChangeSE), so for a previous-weapon change keep Next (2), with its working
+-- sound, and point SlideState[2] at SLIDE_OUT for that one call.
 do
     local WT = sdk.find_type_definition("app.ui1018GUI.Watcher")
     if WT then
@@ -405,8 +406,11 @@ do
             L("weapon HUD SlideState=[" .. strs("SlideState") .. "] ChangeSE=[" .. strs("ChangeSE") ..
               "] ReverseChangeSE=[" .. strs("ReverseChangeSE") .. "]")
         end)
+        local slideArr, swapped = nil, nil
+        pcall(function() slideArr = WT:get_field("SlideState"):get_data(nil) end)
         local m = WT:get_method("update")
         sdk.hook(m, function(args)
+            swapped = nil
             if not cfg.enabled then return end
             local change = sdk.to_int64(args[3]) & 0xFFFFFFFF
             local w = sdk.to_managed_object(args[2])
@@ -415,19 +419,29 @@ do
             local p = wpPress[which]
             local age = frameNo - p.frame
             local note = ""
-            if change == 2 and p.dir == "prev" and not p.hud and age <= WP_WINDOW then
+            if change == 2 and p.dir == "prev" and not p.hud and age <= WP_WINDOW and slideArr then
                 p.hud = true
-                args[3] = sdk.to_ptr(3)
-                note = " -> reverse slide"
+                local ok = pcall(function()
+                    local inState, outState = slideArr:get_element(2), slideArr:get_element(3)
+                    slideArr:call("SetValue(System.Object, System.Int32)", outState, 2)
+                    swapped = inState
+                end)
+                note = ok and " -> reverse slide" or " -> swap failed"
                 C("hudReverse" .. which)
             end
             if cfg.eventLog and change >= 2 then
                 L(string.format("WP hud%s change=%d press=%s age=%d%s", which, change, p.dir, age, note))
             end
-        end, function(r) return r end)
+        end, function(r)
+            if swapped ~= nil then
+                pcall(function() slideArr:call("SetValue(System.Object, System.Int32)", swapped, 2) end)
+                swapped = nil
+            end
+            return r
+        end)
     end
 end
-L("v0.33 loaded (perfect-execution mode)")
+L("v0.34 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------

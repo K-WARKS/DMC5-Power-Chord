@@ -185,6 +185,9 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   - `ChangeSE` = [SND_DF_UI_WP_CHANGE_GUN, ..._SWORD];
   - `ReverseChangeSE` = [SND_DF_UI_WP_CHANGE_BACK_GUN, ..._BACK_SWORD].
 - `changeWeaponS/L` receive the already-computed next weapon as `forceWp` (not -1).
+- Dante's HUD sound container plays nothing for change 3 (`ReverseChangeSE`), probably because those
+  events aren't in his bank. The mod keeps change 2, which has a working sound, and swaps
+  `SlideState[2]` to `SLIDE_OUT` for that one `update` call.
 
 ## 5. HUD
 

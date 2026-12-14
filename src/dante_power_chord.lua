@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.27
+-- v0.28
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -22,13 +22,11 @@
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
 --           checkButton(keyAssignArray[action], actionFlag) per action. Each check on Dante's pad sees
 --           the scheme's button state, built in the player's own bindings.
---   Pins:   optional, off by default. HUD (PlayerDante.get_currentStyle, which gameplay never calls);
---           Swords Formation (DevilSwordSheathController.checkSupportType / checkAutoGuard). The latter
---           also sets DSD's sword type, so pinning it blocks DSD's Swordmaster action.
+--   HUD:    the style letters are moved to the face-button slots of their chords (ui1015GUI).
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              hudShowsHome = false, formationPin = false, twosomeChord = true, chordLocksOn = false, hudRemap = true, hudSpread = 1.0,
+              twosomeChord = true, chordLocksOn = false, hudRemap = true, hudSpread = 1.0,
               hudNudge = { T = { 0, 0 }, S = { 0, 0 }, G = { 0, 0 }, R = { 0, 0 } },
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
@@ -313,49 +311,7 @@ for _, m in ipairs(PI:get_methods()) do
 end
 
 ---------------------------------------------------------------------------------------------------
--- Pins: the HUD and Swords Formation report the Home Style
-local CS = "<currentStyle>k__BackingField"
-local function hookPinned(typeName, methodNames, enabledKey)
-    local td = sdk.find_type_definition(typeName)
-    if not td then L("type not found: " .. typeName); return end
-    for _, m in ipairs(td:get_methods()) do
-        local mname = m:get_name()
-        if methodNames[mname] then
-            local saved = {}
-            sdk.hook(m, function(args)
-                local entry = false
-                if cfg.enabled and cfg[enabledKey] and homeStyle ~= nil then
-                    local d = getDante()
-                    if d then
-                        local cur = d:get_field(CS)
-                        if cur ~= homeStyle then d:set_field(CS, homeStyle); entry = { d, cur }; C("pin_" .. mname) end
-                    end
-                end
-                saved[#saved + 1] = entry
-            end, function(r)
-                local e = table.remove(saved)
-                if e then e[1]:set_field(CS, e[2]) end
-                return r
-            end)
-        end
-    end
-end
-hookPinned("app.DevilSwordSheathController", { checkSupportType = true, checkAutoGuard = true }, "formationPin")
-
--- HUD: gameplay code reads the field directly; the getter is used by the UI
-do
-    local m = PD:get_method("get_currentStyle")
-    local me = nil
-    sdk.hook(m, function(args) me = sdk.to_managed_object(args[2]) end, function(r)
-        local x = me; me = nil
-        if cfg.enabled and cfg.hudShowsHome and homeStyle ~= nil and x then
-            local d = getDante()
-            if d and d:get_address() == x:get_address() then C("pin_hud"); return sdk.to_ptr(homeStyle) end
-        end
-        return r
-    end)
-end
-L("v0.27 loaded (perfect-execution mode)")
+L("v0.28 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -381,7 +337,7 @@ end)
 local HUD_LETTERS = { [0] = "T", [1] = "S", [2] = "G", [3] = "R" }            -- style -> letter
 local SLOT_LETTER = { top = "T", bottom = "R", left = "G", right = "S" }        -- diamond slot -> vanilla letter
 local FACE_SLOT = { [GP.Y] = "top", [GP.A] = "bottom", [GP.X] = "left", [GP.B] = "right" }
-local hud = { panels = nil, orig = nil, art = nil, applied = false }
+local hud = { panels = nil, orig = nil, art = nil, applied = false, peek = false }
 
 local function findChild(po, name)
     local c = nil
@@ -441,7 +397,7 @@ updateHud = function()
         if not hud.panels then return end
         hud.applied = false
     end
-    if not (cfg.enabled and cfg.hudRemap) then
+    if not (cfg.enabled and cfg.hudRemap) or hud.peek then
         if hud.applied then
             for letter, o in pairs(hud.orig) do setPanel(letter, o[1], o[2]) end
             hud.applied = false
@@ -552,6 +508,8 @@ re.on_draw_ui(function()
         c, cfg.twosomeChord = imgui.checkbox("Chord + Gun with Ebony & Ivory = Twosome Time", cfg.twosomeChord); ch = ch or c
         c, cfg.hudRemap = imgui.checkbox("HUD style letters follow chord buttons", cfg.hudRemap); ch = ch or c
         if cfg.hudRemap and imgui.tree_node("HUD letter layout") then
+            local _, pk = imgui.checkbox("Preview vanilla layout", hud.peek)
+            hud.peek = pk
             local cs, sv = imgui.slider_float("Spread", cfg.hudSpread, 0.5, 3.0)
             if cs then cfg.hudSpread = sv; ch = true end
             for _, lt in ipairs({ { "T", "Trickster" }, { "S", "Swordmaster" }, { "G", "Gunslinger" }, { "R", "Royal Guard" } }) do
@@ -568,8 +526,6 @@ re.on_draw_ui(function()
             imgui.tree_pop()
         end
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving stick = directional moves)", cfg.chordLocksOn); ch = ch or c
-        c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
-        c, cfg.formationPin = imgui.checkbox("Pin Swords Formation to Home Style (experimental: breaks DSD Swordmaster)", cfg.formationPin); ch = ch or c
         if imgui.button("Dump HUD layout to log") then
             local ok, e = pcall(dumpHud)
             if not ok then L("HUD dump error: " .. tostring(e)) end
@@ -587,7 +543,7 @@ re.on_draw_ui(function()
         if cfg.debug then
             local d = getDante()
             if d then
-                local cur = d:get_field(CS)
+                local cur = d:get_field("<currentStyle>k__BackingField")
                 imgui.text("Home style: " .. (STYLE_NAME[homeStyle] or "?") ..
                            "   Dante's style: " .. (STYLE_NAME[cur] or tostring(cur)))
                 imgui.text(string.format("Raw 0x%X  ->  scheme 0x%X", dbg.raw, dbg.synth))

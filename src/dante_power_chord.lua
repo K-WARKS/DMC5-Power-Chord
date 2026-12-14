@@ -1,12 +1,11 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.14
+-- v0.15
 --
--- Controls (relative to the player's own key config; defaults in brackets):
---   Stylish Chord  = the button bound to Devil Trigger            [LB]
---   Devil Trigger  = the button bound to Change Gun               [LT]
---   Home Style     = the button bound to Change Sword             [RT]
---   Change Sword   = the button bound to Swordmaster style        [D-pad Right]
---   Change Gun     = the button bound to Gunslinger style         [D-pad Left]
+-- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
+-- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
+-- changes, style changes) through whatever buttons the game binds them to.
+--   Stylish Chord  [LB]   Home Style [RT]   Devil Trigger [LT]
+--   Change Sword   [D-pad Right]            Change Gun    [D-pad Left]
 --   Chord + Melee / Gun / Jump / Style = Swordmaster / Gunslinger / Trickster / Royal Guard action
 --   Home  + Melee / Gun / Jump / Style = set Home Style to that style
 --   Style alone    = Home Style action (vanilla behaviour)
@@ -22,8 +21,15 @@
 --           functions alone see the chorded style, only for the duration of the call.
 
 local CFG_FILE = "dante_power_chord.json"
-local cfg = { enabled = true, debug = false, eventLog = true }
-do local c = json.load_file(CFG_FILE); if c then for k, v in pairs(c) do cfg[k] = v end end end
+local cfg = { enabled = true, debug = false, eventLog = true,
+              roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
+do
+    local c = json.load_file(CFG_FILE)
+    if c then
+        for k, v in pairs(c) do if k ~= "roles" then cfg[k] = v end end
+        if type(c.roles) == "table" then for k, v in pairs(c.roles) do cfg.roles[k] = v end end
+    end
+end
 
 local function L(msg) log.info("[PowerChord] " .. msg) end
 local CNT = {}
@@ -114,21 +120,27 @@ local function updateLatches(raw)
             latch[i] = nil
         end
         if down & fb ~= 0 then
-            if raw & B(A.DevilTrigger, GP.LB) ~= 0 then latch[i] = "chord"; override = f.style; clearNext = false
-            elseif raw & B(A.ChangeWeaponS, GP.RT) ~= 0 then latch[i] = "home" end
+            if raw & cfg.roles.chord ~= 0 then latch[i] = "chord"; override = f.style; clearNext = false
+            elseif raw & cfg.roles.home ~= 0 then latch[i] = "home" end
         end
     end
 end
 
--- Physical controller state the scheme means, expressed in the player's own bindings.
+-- Physical controller state the scheme means, expressed in the game's own bindings:
+--   the mod's buttons are removed; their vanilla actions are fired through the buttons the game
+--   binds them to; buttons the game binds to Devil Trigger, weapon changes and style changes only
+--   fire when the mod asks for them (face buttons excepted).
 local function buildSynth(R)
-    local chordB, dtB, homeB = B(A.DevilTrigger, GP.LB), B(A.ChangeWeaponL, GP.LT), B(A.ChangeWeaponS, GP.RT)
-    local swB, gnB = B(A.ChgStyleSM, GP.DR), B(A.ChgStyleGS, GP.DL)
-    local tsB, rgB = B(A.ChgStyleTS, GP.DU), B(A.ChgStyleRG, GP.DD)
-    local S = R & ~(chordB | dtB | homeB | swB | gnB | tsB | rgB)
-    if R & dtB ~= 0 then S = S | chordB end   -- Devil Trigger button reads as the DT binding
-    if R & swB ~= 0 then S = S | homeB end    -- Change Sword button reads as the Change Sword binding
-    if R & gnB ~= 0 then S = S | dtB end      -- Change Gun button reads as the Change Gun binding
+    local r = cfg.roles
+    local gDT, gWS, gWL = B(A.DevilTrigger, 0), B(A.ChangeWeaponS, 0), B(A.ChangeWeaponL, 0)
+    local gSlots = B(A.ChgStyleTS, 0) | B(A.ChgStyleSM, 0) | B(A.ChgStyleGS, 0) | B(A.ChgStyleRG, 0)
+    local faces = 0
+    for _, f in ipairs(FACES) do faces = faces | B(f.flag, f.def) end
+    local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun)
+    S = S & ~((gDT | gWS | gWL | gSlots) & ~faces)
+    if R & r.dt    ~= 0 then S = S | gDT end
+    if R & r.sword ~= 0 then S = S | gWS end
+    if R & r.gun   ~= 0 then S = S | gWL end
     for i, f in ipairs(FACES) do
         local Lt = latch[i]
         if Lt then
@@ -166,7 +178,7 @@ local frameId, lastFrame = 0, -1
 local stack = {}            -- PadInput.update nests; true entries are Dante's pad
 local pendingWrite = false
 local synth, prevSynth = 0, 0
-local dbg = { raw = 0, synth = 0, lastEv = -1 }
+local dbg = { raw = 0, synth = 0, lastEv = -1, lastMis = -1 }
 
 local function preUpdate(args)
     if not cfg.enabled or not resolve() then return false end
@@ -198,7 +210,19 @@ sdk.hook(PI:get_method("update"),
     function(retval)
         local isD = table.remove(stack)
         if isD then
+            if pendingWrite then C("no_check_this_update") end
             pendingWrite = false
+            local dd = getDante(); local pp = dd and dd:call("get_padInput")
+            if pp then
+                local pb = pp:get_field("<padButton>k__BackingField")
+                if pb ~= synth then
+                    C("pb_mismatch_at_end")
+                    if cfg.eventLog and dbg.raw ~= dbg.lastMis then
+                        dbg.lastMis = dbg.raw
+                        L(string.format("MISMATCH end padButton=0x%X synth=0x%X raw=0x%X", pb or -1, synth, dbg.raw))
+                    end
+                end
+            end
             if cfg.eventLog and dbg.raw ~= dbg.lastEv then
                 dbg.lastEv = dbg.raw
                 local d = getDante()
@@ -217,7 +241,12 @@ sdk.hook(PI:get_method("update"),
 
 -- First binding check on Dante's pad this update: hand the game the scheme's button state.
 local function onCheck(args)
-    if not pendingWrite or not stack[#stack] then return end
+    if not stack[#stack] then return end
+    if not pendingWrite then
+        local pad = sdk.to_managed_object(args[2])
+        if pad and pad:get_field("<padButton>k__BackingField") ~= synth then C("pb_clobbered_midcheck") end
+        return
+    end
     pendingWrite = false
     local ok, e = pcall(function()
         local pad = sdk.to_managed_object(args[2])
@@ -225,6 +254,8 @@ local function onCheck(args)
         pad:set_field("<padButtonDown>k__BackingField", synth & ~prevSynth)
         pad:set_field("<padButtonUp>k__BackingField", prevSynth & ~synth)
         C("synthWrite")
+        local after = pad:get_field("<padButton>k__BackingField")
+        if after ~= synth then C("write_failed") end
     end)
     if not ok then L("write error: " .. tostring(e)) end
 end
@@ -270,7 +301,7 @@ for _, m in ipairs(PD:get_methods()) do
         scopedNames[#scopedNames + 1] = n
     end
 end
-L("v0.14 loaded; scoped style hooks: " .. #scopedNames)
+L("v0.15 loaded; scoped style hooks: " .. #scopedNames)
 
 ---------------------------------------------------------------------------------------------------
 re.on_frame(function()
@@ -284,12 +315,29 @@ re.on_frame(function()
     end
 end)
 
+local BUTTON_OPTS = {
+    { "LB", 256 }, { "RB", 1024 }, { "LT", 512 }, { "RT", 2048 },
+    { "D-pad Up", 1 }, { "D-pad Down", 2 }, { "D-pad Left", 4 }, { "D-pad Right", 8 },
+    { "L3", 4096 }, { "R3", 8192 }, { "View / Back", 16384 },
+}
+local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "dt", "Devil Trigger" },
+                     { "sword", "Change Sword" }, { "gun", "Change Gun" } }
+
 re.on_draw_ui(function()
     if imgui.tree_node("DMC5 Power Chord") then
         local ch, c = false, false
         c, cfg.enabled  = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
         c, cfg.debug    = imgui.checkbox("Debug readout", cfg.debug); ch = ch or c
         c, cfg.eventLog = imgui.checkbox("Event log (re2_framework_log.txt)", cfg.eventLog); ch = ch or c
+        imgui.text("Mod buttons")
+        for _, role in ipairs(ROLE_ORDER) do
+            local idx = 1
+            for i, o in ipairs(BUTTON_OPTS) do if o[2] == cfg.roles[role[1]] then idx = i end end
+            local names = {}
+            for i, o in ipairs(BUTTON_OPTS) do names[i] = o[1] end
+            local changed, ni = imgui.combo(role[2], idx, names)
+            if changed then cfg.roles[role[1]] = BUTTON_OPTS[ni][2]; ch = true end
+        end
         if ch then json.dump_file(CFG_FILE, cfg) end
         if cfg.debug then
             local d = getDante()

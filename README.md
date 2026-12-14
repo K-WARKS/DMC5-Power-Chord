@@ -4,7 +4,7 @@ A unified control scheme for Dante in Devil May Cry 5. Instead of switching styl
 hold a chord button to turn the face buttons into each style's action, and keep a **Home Style**
 for the plain Style button, Swords Formation and the HUD.
 
-Status: in development (v0.14). Not yet ready for general use.
+Status: in development (v0.15). Not yet ready for general use.
 
 ## Controls
 
@@ -19,10 +19,10 @@ Everything is relative to your own key config. Defaults in brackets.
 | D-pad Right / Left | Change Sword / Change Gun |
 | D-pad Up / Down | Free |
 
-The mod reads your bindings from the game, so remapped face buttons and triggers carry over.
-Inside the game's key config: Stylish Chord uses the Devil Trigger slot, Devil Trigger uses the
-Change Gun slot, Home Style uses the Change Sword slot, and Change Sword / Change Gun use the
-Swordmaster / Gunslinger style slots.
+Stylish Chord, Home Style, Devil Trigger, Change Sword and Change Gun are set in the mod menu.
+Melee, Gun, Jump and Style follow the game's key config. The mod fires vanilla actions (Devil
+Trigger, weapon and style changes) through whatever buttons the game binds them to, so any
+in-game remap carries over.
 
 ## Requirements
 

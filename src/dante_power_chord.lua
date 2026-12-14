@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.26
+-- v0.27
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -28,12 +28,16 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, eventLog = true, settleFrames = 1, returnDelay = 0,
-              hudShowsHome = false, formationPin = false, twosomeChord = true, chordLocksOn = false, hudRemap = true,
+              hudShowsHome = false, formationPin = false, twosomeChord = true, chordLocksOn = false, hudRemap = true, hudSpread = 1.0,
+              hudNudge = { T = { 0, 0 }, S = { 0, 0 }, G = { 0, 0 }, R = { 0, 0 } },
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, gun = 4 } }
 do
     local c = json.load_file(CFG_FILE)
     if c then
-        for k, v in pairs(c) do if k ~= "roles" then cfg[k] = v end end
+        for k, v in pairs(c) do if k ~= "roles" and k ~= "hudNudge" then cfg[k] = v end end
+        if type(c.hudNudge) == "table" then
+            for k, v in pairs(c.hudNudge) do if type(v) == "table" then cfg.hudNudge[k] = { v[1] or 0, v[2] or 0 } end end
+        end
         if type(c.roles) == "table" then for k, v in pairs(c.roles) do cfg.roles[k] = v end end
     end
 end
@@ -351,7 +355,7 @@ do
         return r
     end)
 end
-L("v0.26 loaded (perfect-execution mode)")
+L("v0.27 loaded (perfect-execution mode)")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -445,12 +449,16 @@ updateHud = function()
         return
     end
     local faceOf = { [1] = B(A.AttackS, GP.Y), [2] = B(A.AttackL, GP.X), [0] = B(A.Jump, GP.A), [3] = B(A.Style, GP.B) }
+    local cx, cy = 0, 0
+    for _, o in pairs(hud.orig) do cx = cx + o[1] / 4; cy = cy + o[2] / 4 end
     for style, letter in pairs(HUD_LETTERS) do
         local slot = FACE_SLOT[faceOf[style]]
         local host = slot and SLOT_LETTER[slot] or letter      -- non-face binding: stay put
-        -- put this letter's art where the host letter's art sits in vanilla
-        local ho, ha, ma = hud.orig[host], hud.art[host], hud.art[letter]
-        setPanel(letter, ho[1] + ha[1] - ma[1], ho[2] + ha[2] - ma[2])
+        local ho = hud.orig[host]
+        local nd = cfg.hudNudge[letter] or { 0, 0 }
+        local x = cx + (ho[1] - cx) * cfg.hudSpread + nd[1]
+        local y = cy + (ho[2] - cy) * cfg.hudSpread + nd[2]
+        setPanel(letter, x, y)
     end
     hud.applied = true
 end
@@ -543,6 +551,22 @@ re.on_draw_ui(function()
         if cr then cfg.returnDelay = rv; ch = true end
         c, cfg.twosomeChord = imgui.checkbox("Chord + Gun with Ebony & Ivory = Twosome Time", cfg.twosomeChord); ch = ch or c
         c, cfg.hudRemap = imgui.checkbox("HUD style letters follow chord buttons", cfg.hudRemap); ch = ch or c
+        if cfg.hudRemap and imgui.tree_node("HUD letter layout") then
+            local cs, sv = imgui.slider_float("Spread", cfg.hudSpread, 0.5, 3.0)
+            if cs then cfg.hudSpread = sv; ch = true end
+            for _, lt in ipairs({ { "T", "Trickster" }, { "S", "Swordmaster" }, { "G", "Gunslinger" }, { "R", "Royal Guard" } }) do
+                local nd = cfg.hudNudge[lt[1]]
+                local cxn, xv = imgui.slider_int(lt[2] .. " X", nd[1], -120, 120)
+                local cyn, yv = imgui.slider_int(lt[2] .. " Y", nd[2], -120, 120)
+                if cxn or cyn then nd[1], nd[2] = xv, yv; ch = true end
+            end
+            if imgui.button("Reset layout") then
+                cfg.hudSpread = 1.0
+                for _, nd in pairs(cfg.hudNudge) do nd[1], nd[2] = 0, 0 end
+                ch = true
+            end
+            imgui.tree_pop()
+        end
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving stick = directional moves)", cfg.chordLocksOn); ch = ch or c
         c, cfg.hudShowsHome = imgui.checkbox("HUD always shows Home Style", cfg.hudShowsHome); ch = ch or c
         c, cfg.formationPin = imgui.checkbox("Pin Swords Formation to Home Style (experimental: breaks DSD Swordmaster)", cfg.formationPin); ch = ch or c

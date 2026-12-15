@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.37
+-- v0.38
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -27,16 +27,15 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
-              chordGlow = true, letterColor = { 1.0, 0.85, 0.1 }, settleFrames = 1, returnDelay = 0,
+              indGlass = true, indGrow = true, indGrowScale = 1.15, indTint = false, settleFrames = 1, returnDelay = 0,
               twosomeChord = true, chordLocksOn = false,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
 do
     local c = json.load_file(CFG_FILE)
     if c then
         for k, v in pairs(c) do
-            if k ~= "roles" and k ~= "letterColor" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
+            if k ~= "roles" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
         end
-        if type(c.letterColor) == "table" and #c.letterColor == 3 then cfg.letterColor = c.letterColor end
         if type(c.roles) == "table" then
             for k, v in pairs(c.roles) do cfg.roles[k] = v end
             -- configs from before reverse cycling: Change Gun defaulted to D-pad Left (now Previous Sword)
@@ -294,7 +293,7 @@ local dbg = { raw = 0, synth = 0, lastEv = -1 }
 
 local function refreshDantePad()
     dantePadAddr = nil
-    if not cfg.enabled or not resolve() then return end
+    if not (cfg.enabled or cfg.twosomeChord) or not resolve() then return end
     local d = getDante()
     local p = d and d:call("get_padInput")
     if p then dantePadAddr = p:get_address() else chordToggled = false; chordOn = false end
@@ -310,17 +309,28 @@ local function newFrame(pad)
         currentGun = d:get_field("<currentWeaponL>k__BackingField")
         if homeStyle == nil then homeStyle = actualStyle end
     end
-    updateLatches(raw)
-    prevSynth = synth
-    synth = buildSynth(raw)
-    dbg.raw, dbg.synth = raw, synth
+    prevSynth = synth or raw
+    if cfg.enabled then
+        updateLatches(raw)
+        synth = buildSynth(raw)
+    else
+        -- Power Chord controls off: leave input alone, except Twosome Time (Gun + Style) for E&I
+        latch = {}; chordOn = false; chordToggled = false
+        local styleB = B(A.Style, GP.B)
+        if cfg.twosomeChord and currentGun == 0 and actualStyle == 2 and raw & styleB ~= 0 then
+            synth = raw | B(A.AttackL, GP.X)
+        else
+            synth = nil                                   -- nothing to change: don't touch the pad
+        end
+    end
+    dbg.raw, dbg.synth = raw, synth or raw
     local tracing = false
     for i = 1, 4 do if latch[i] and frameNo - latch[i].start <= 6 then tracing = true end end
     if cfg.debugLog and (raw ~= dbg.lastEv or tracing) then
         dbg.lastEv = raw
         local d = getDante()
         local function k(x) return x and x.kind or "-" end
-        L(string.format("EV f=%d raw=0x%X synth=0x%X style=%s home=%s latch=%s,%s,%s,%s", frameNo, raw, synth,
+        L(string.format("EV f=%d raw=0x%X synth=0x%X style=%s home=%s latch=%s,%s,%s,%s", frameNo, raw, synth or raw,
             tostring(actualStyle), tostring(homeStyle), k(latch[1]), k(latch[2]), k(latch[3]), k(latch[4])))
     end
 end
@@ -332,7 +342,7 @@ local function onCheck(args)
     local ok, e = pcall(function()
         local pad = sdk.to_managed_object(args[2])
         if frameId ~= lastFrame then newFrame(pad) end
-        if pad:get_field(PB) ~= synth then
+        if synth ~= nil and pad:get_field(PB) ~= synth then
             pad:set_field(PB, synth)
             pad:set_field(PBD, synth & ~prevSynth)
             pad:set_field(PBU, prevSynth & ~synth)
@@ -457,7 +467,7 @@ do
         end)
     end
 end
-L("v0.37 loaded")
+L("v0.38 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -509,46 +519,19 @@ restoreHudOnce = function()
 end
 
 ---------------------------------------------------------------------------------------------------
--- Chord indicator: recolour the HUD style letters while the chord layer is on.
--- The letters are via.gui.Mesh (ui1015GUI c_StyleChange/c_X/SC_X/mesh_SC_X). Meshes aren't Controls (no
--- ColorOffset); their colour lives in material parameters: getMaterialParam(i) -> MaterialName,
--- VariableName, Type, ValueF; setMaterialValueF(material, variable, Float4). Colour parameters are the
--- Float4 ones that read red or are named like a colour. Originals are kept and restored.
-local MPtd = sdk.find_type_definition("via.render.MaterialParam")
-local MESHtd = sdk.find_type_definition("via.gui.Mesh")
-local function findMethod(td, name, ret, param3)
-    for _, m in ipairs(td:get_methods()) do
-        if m:get_name() == name then
-            local rt = m:get_return_type()
-            local ps = m:get_param_types()
-            if (not ret or (rt and rt:get_full_name() == ret)) and (not param3 or (ps[3] and ps[3]:get_full_name() == param3)) then
-                return m
-            end
-        end
-    end
-end
-local function methodList(td, name)
-    local out = {}
-    if not td then return out end
-    for _, m in ipairs(td:get_methods()) do
-        if m:get_name() == name then
-            local ps, rt = {}, m:get_return_type()
-            for _, p in ipairs(m:get_param_types() or {}) do ps[#ps + 1] = p:get_full_name() end
-            out[#out + 1] = string.format("%s(%s)->%s", name, table.concat(ps, ","), rt and rt:get_full_name() or "?")
-        end
-    end
-    return out
-end
-local mGetF4, mSetF4 = nil, nil
-pcall(function() mGetF4 = MPtd and findMethod(MPtd, "get_ValueF", "via.Float4") end)
-pcall(function() mSetF4 = MESHtd and findMethod(MESHtd, "setMaterialValueF", nil, "via.Float4") end)
-
-local glow = { meshes = nil, params = nil, on = false, warned = false, colorKey = "" }
-local function letterMeshes()
+-- Chord indicator on the HUD style letters (ui1015GUI c_StyleChange/c_X). The letter art (mesh_SC_X) has no
+-- material parameters, so it can't be recoloured from a script. Instead, while the chord is on:
+--   glass: show every letter's glass panel (Xglass; vanilla shows it only behind the active style)
+--   grow:  scale the letters up a little
+--   tint:  experimental ColorOffset on the letter panels
+local ind = { nodes = nil, on = false, key = "" }
+local LETTER_OF_STYLE = { [0] = "T", [1] = "S", [2] = "G", [3] = "R" }
+local function findIndicatorNodes()
+    ind.nodes = nil
     local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
         sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
     local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
-    if not found or found:get_size() == 0 then return nil end
+    if not found or found:get_size() == 0 then return end
     local gui = found:get_element(0):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
     local function child(po, name)
         local c = po and po:call("get_Child")
@@ -559,95 +542,44 @@ local function letterMeshes()
     end
     local po = gui and gui:call("get_View")
     for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do po = child(po, n) end
-    if not po then return nil end
-    local meshes = {}
+    if not po then return end
+    local nodes = {}
     for _, letter in ipairs({ "T", "S", "G", "R" }) do
-        local m = child(child(child(po, "c_" .. letter), "SC_" .. letter), "mesh_SC_" .. letter)
-        if m then meshes[#meshes + 1] = { letter = letter, mesh = m } end
-    end
-    return #meshes > 0 and meshes or nil
-end
-
--- every material parameter of the letter meshes: { mesh, letter, mat, var, type, value(Vector4f|nil) }
-local function letterParams(meshes)
-    local out = {}
-    for _, e in ipairs(meshes) do
-        local n = e.mesh:call("get_MaterialParamCount") or 0
-        for i = 0, n - 1 do
-            local p = e.mesh:call("getMaterialParam", i)
-            if p then
-                local v = nil
-                pcall(function() v = mGetF4:call(p) end)
-                out[#out + 1] = { mesh = e.mesh, letter = e.letter, mat = p:call("get_MaterialName"),
-                                  var = p:call("get_VariableName"), type = p:call("get_Type"), value = v }
-            end
+        local panel = child(po, "c_" .. letter)
+        if panel then
+            nodes[letter] = { panel = panel, glass = child(panel, letter .. "glass"), art = child(panel, "SC_" .. letter) }
         end
     end
-    return out
+    if next(nodes) then ind.nodes = nodes end
 end
 
-local function isColourParam(p)
-    if not p.value then return false end
-    local nm = tostring(p.var):lower()
-    local v = p.value
-    if nm:find("colo") then return true end
-    return v.x > 0.3 and v.x > v.y + 0.25 and v.x > v.z + 0.25      -- reads red
-end
-
-local function logLetterMaterials()
-    L("letter materials: MaterialParam type " .. tostring(MPtd ~= nil) .. ", Mesh type " .. tostring(MESHtd ~= nil))
-    L("letter materials: get_ValueF overloads: " .. table.concat(methodList(MPtd, "get_ValueF"), " | "))
-    L("letter materials: setMaterialValueF overloads: " .. table.concat(methodList(MESHtd, "setMaterialValueF"), " | "))
-    L("letter materials: chosen get=" .. tostring(mGetF4 ~= nil) .. " set=" .. tostring(mSetF4 ~= nil))
-    local meshes = letterMeshes()
-    if not meshes then L("letter materials: HUD not found"); return end
-    for _, e in ipairs(meshes) do
-        L(string.format("letter materials: mesh_SC_%s params=%s", e.letter, tostring(e.mesh:call("get_MaterialParamCount"))))
-    end
-    for _, p in ipairs(letterParams(meshes)) do
-        local v = p.value
-        L(string.format("letter %s  mat=%s var=%s type=%s value=%s%s", p.letter, tostring(p.mat), tostring(p.var),
-            tostring(p.type), v and string.format("(%.2f,%.2f,%.2f,%.2f)", v.x, v.y, v.z, v.w) or "-",
-            isColourParam(p) and "  <- recoloured" or ""))
-    end
-end
-
-local function setLetters(useChord)
-    local c = cfg.letterColor
-    for _, p in ipairs(glow.params) do
-        local v = useChord and Vector4f.new(c[1], c[2], c[3], p.orig.w) or Vector4f.new(p.orig.x, p.orig.y, p.orig.z, p.orig.w)
-        mSetF4:call(p.mesh, p.mat, p.var, v)
+local function applyIndicator(on)
+    for letter, n in pairs(ind.nodes) do
+        local isActive = LETTER_OF_STYLE[actualStyle or -1] == letter
+        if n.glass then n.glass:call("set_Visible", (on and cfg.indGlass) or isActive) end
+        local sc = (on and cfg.indGrow) and cfg.indGrowScale or 1.0
+        n.panel:call("set_Scale", Vector3f.new(sc, sc, 1.0))
+        if n.art then
+            local t = (on and cfg.indTint) and 0.5 or 0.0
+            pcall(function() n.art:call("set_ColorOffset", Vector3f.new(t * 0.6, t, 0.0)) end)
+            pcall(function() n.panel:call("set_ColorOffset", Vector3f.new(t * 0.6, t, 0.0)) end)
+        end
     end
 end
 
 updateGlow = function()
-    local want = cfg.enabled and cfg.chordGlow and chordOn
-    if not want and not glow.on then return end
-    if not (mGetF4 and mSetF4) then
-        if not glow.warned then glow.warned = true; L("letter recolour unavailable: material methods not found") end
-        return
-    end
-    if glow.meshes and not pcall(function() glow.meshes[1].mesh:call("get_Name") end) then glow.meshes = nil end
-    if not glow.meshes then
+    local want = cfg.enabled and chordOn and (cfg.indGlass or cfg.indGrow or cfg.indTint)
+    if not want and not ind.on then return end
+    if ind.nodes and not pcall(function() local _, n = next(ind.nodes); n.panel:call("get_Name") end) then ind.nodes = nil end
+    if not ind.nodes then
         if frameId % 30 ~= 0 then return end
-        local ok, meshes = pcall(letterMeshes)
-        if not ok or not meshes then return end
-        glow.meshes = meshes
-        glow.params = {}
-        for _, p in ipairs(letterParams(meshes)) do
-            if isColourParam(p) then p.orig = p.value; glow.params[#glow.params + 1] = p end
-        end
-        if #glow.params == 0 and not glow.warned then
-            glow.warned = true
-            L("letter recolour: no colour parameters found (use Debug > Log letter materials)")
-        end
+        pcall(findIndicatorNodes)
+        if not ind.nodes then return end
     end
-    local key = string.format("%s%.3f%.3f%.3f", tostring(want), cfg.letterColor[1], cfg.letterColor[2], cfg.letterColor[3])
-    if key == glow.colorKey and frameId % 30 ~= 0 then return end     -- re-apply periodically, or on change
-    glow.colorKey = key
-    local ok, e = pcall(setLetters, want)
-    glow.on = want and ok
-    if not ok and not glow.warned then glow.warned = true; L("letter recolour failed: " .. tostring(e)) end
+    -- re-apply every frame while on: the game's style-change animation sets glass visibility itself
+    local ok, e = pcall(applyIndicator, want)
+    ind.on = want and ok
+    if not ok and cfg.debugLog then L("chord indicator failed: " .. tostring(e)) end
 end
 
 local BUTTON_OPTS = {
@@ -673,7 +605,8 @@ end
 re.on_draw_ui(function()
     if not imgui.tree_node("DMC5 Power Chord v" .. VERSION) then return end
     local ch, c = false, false
-    c, cfg.enabled = imgui.checkbox("Enabled", cfg.enabled); ch = ch or c
+    c, cfg.enabled = imgui.checkbox("Power Chord controls", cfg.enabled); ch = ch or c
+    c, cfg.twosomeChord = imgui.checkbox("Ebony & Ivory: Gunslinger Style Action = Twosome Time", cfg.twosomeChord); ch = ch or c
 
     if imgui.tree_node("Buttons") then
         imgui.text("Melee, Gun, Jump and Style follow the game's key config.")
@@ -685,12 +618,14 @@ re.on_draw_ui(function()
 
     if imgui.tree_node("Options") then
         c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Stylish Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
-        c, cfg.chordGlow = imgui.checkbox("Recolour the style letters while the chord is on", cfg.chordGlow); ch = ch or c
-        if cfg.chordGlow then
-            local cc, col = imgui.color_edit3("Chord letter colour", Vector3f.new(cfg.letterColor[1], cfg.letterColor[2], cfg.letterColor[3]))
-            if cc and col then cfg.letterColor = { col.x, col.y, col.z }; ch = true end
+        imgui.text("Chord indicator on the HUD style letters:")
+        c, cfg.indGlass = imgui.checkbox("Glass behind every letter", cfg.indGlass); ch = ch or c
+        c, cfg.indGrow = imgui.checkbox("Letters grow", cfg.indGrow); ch = ch or c
+        if cfg.indGrow then
+            local cg, gv = imgui.slider_float("Grow scale", cfg.indGrowScale, 1.0, 1.5)
+            if cg then cfg.indGrowScale = gv; ch = true end
         end
-        c, cfg.twosomeChord = imgui.checkbox("Ebony & Ivory: Gunslinger Style Action = Twosome Time", cfg.twosomeChord); ch = ch or c
+        c, cfg.indTint = imgui.checkbox("Tint (experimental)", cfg.indTint); ch = ch or c
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving the stick gives directional moves)", cfg.chordLocksOn); ch = ch or c
         local cl, lv = imgui.slider_int("Settle frames after a style switch", cfg.settleFrames, 0, 3)
         if cl then cfg.settleFrames = lv; ch = true end
@@ -702,10 +637,6 @@ re.on_draw_ui(function()
     if imgui.tree_node("Debug") then
         c, cfg.debug    = imgui.checkbox("Live readout", cfg.debug); ch = ch or c
         c, cfg.debugLog = imgui.checkbox("Debug log (re2_framework_log.txt)", cfg.debugLog); ch = ch or c
-        if imgui.button("Log letter materials") then
-            local ok, e = pcall(logLetterMaterials)
-            if not ok then L("letter materials error: " .. tostring(e)) end
-        end
         if cfg.debug then
             local d = getDante()
             if d then

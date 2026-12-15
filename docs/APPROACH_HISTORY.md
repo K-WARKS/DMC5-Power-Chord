@@ -18,3 +18,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v0.24–v0.30 | HUD style letters moved to their chord buttons' face positions | Worked mechanically but never looked right (letter art isn't centred in its panel; moved positions persist across script reloads). Removed in v0.31. |
 | v0.31 | Previous-weapon cycling via the game's own `changeWeaponS/L` with a forced target | Native weapon-change flow; the D-pad becomes next/previous sword and gun. |
 | v0.35 | Release cleanup: toggle chord mode, yellow letter glow as the chord indicator (`via.gui.Control.ColorOffset` on `SC_*`), menu reorganised (Buttons / Options / Debug), debug log off by default | Release candidate. |
+| v0.36–v0.38 | Chord indicator: material recolour attempted (letter meshes have no material params) → replaced by native HUD elements (all glass panels + slight grow, optional tint); Twosome Time made independent of the controls toggle | Release candidate. |

@@ -218,7 +218,11 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 - The letter art is `mesh_SC_*`, a `via.gui.Mesh` (DrawableElement, not a Control). Its colour is in
   material parameters: `get_MaterialParamCount`, `getMaterialParam(i)` -> `via.render.MaterialParam`
   (`MaterialName`, `VariableName`, `Type`, `ValueF` as Single or Float4), and
-  `setMaterialValueF(material, variable, Float4)`.
+  `setMaterialValueF(material, variable, Float4)`. In this build REFramework only exposes the
+  `Single` overloads of `get_ValueF` / `setMaterialValueF`, and the letter meshes report **0 material
+  parameters**, so the red is baked into the asset and can't be recoloured from a script.
+- Each letter panel `c_X` has a glass panel `Xglass` that the game shows only for the active style. The
+  chord indicator shows all four glass panels and scales `c_X`.
 - Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).
 - The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,

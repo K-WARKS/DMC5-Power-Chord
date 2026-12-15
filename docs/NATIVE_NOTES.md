@@ -213,8 +213,12 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   script reset does not reload the HUD, so moved positions persist. Keep the vanilla values as
   constants instead of reading them back.
 - Same HUD: `c_DevilTrigger` (DT/SDT gauges), `c_HP_all_20` (health).
-- Tinting: `via.gui.Control` has `ColorScale` (Float4, multiplies) and `ColorOffset` (Float3, adds).
-  The style letters are red, so the chord indicator adds green through `ColorOffset` on `SC_T/S/G/R`.
+- Colour: `via.gui.Control` (Panel etc.) has `ColorScale` (Float4) and `ColorOffset` (Float3). Setting
+  them on the `SC_*` panels has no visible effect on the letters.
+- The letter art is `mesh_SC_*`, a `via.gui.Mesh` (DrawableElement, not a Control). Its colour is in
+  material parameters: `get_MaterialParamCount`, `getMaterialParam(i)` -> `via.render.MaterialParam`
+  (`MaterialName`, `VariableName`, `Type`, `ValueF` as Single or Float4), and
+  `setMaterialValueF(material, variable, Float4)`.
 - Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).
 - The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,

@@ -8,7 +8,7 @@ Each chord sends exactly what a frame-perfect vanilla player would: the style sw
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Status: release candidate (v0.35).
+Status: release candidate (v0.36).
 
 ## Controls
 
@@ -32,8 +32,8 @@ In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 - **Toggle chord:** tap Stylish Chord to turn the style layer on, tap again to turn it off. For players
   who would rather not hold a button.
-- **Style letters glow while the chord is on** (default on): the HUD style letters turn yellow while
-  the chord is held or toggled on. The colour is adjustable.
+- **Recolour the style letters while the chord is on** (default on): the HUD style letters turn yellow
+  while the chord is held or toggled on. The colour is adjustable.
 - **Ebony & Ivory: Gunslinger Style Action = Twosome Time** (default on): Twosome Time instead of
   Power Shot, both for Stylish Chord + Gun and for plain Style with a Gunslinger Home Style.
 - **Chord also locks on** (default off): holding the chord also locks on. Neutral style moves are

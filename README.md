@@ -8,7 +8,7 @@ Each chord sends exactly what a frame-perfect vanilla player would: the style sw
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Status: release candidate (v0.40).
+Status: release candidate (v0.41).
 
 ## Controls
 
@@ -35,6 +35,8 @@ changed in the mod menu. Every other key follows the game's keyboard config.
 In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 - **Power Chord controls** (default on): the control scheme itself.
+- **Chord indicator** (default on): while the chord is on, the style letters turn yellow. Colour,
+  brightness (above 1 glows) and an option to colour the glass too are in the menu.
 - **Twosome Time Streamline** (default on): with Ebony & Ivory in Gunslinger, tapping Style is still
   Power Shot and mashing it gives Twosome Time, without holding Gun. This also covers Stylish Chord + Gun.
   It works on its own too: with the controls off, it's the only thing the mod changes.
@@ -83,3 +85,5 @@ Creates `dist/DMC5-Power-Chord-REFramework-<version>.zip` and
 ## Credits
 
 K
+
+Thanks to SheriffSnake82 (Dante Style HUD Colors) for showing how the style letters can be recoloured.

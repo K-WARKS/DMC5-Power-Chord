@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.40
+-- v0.41
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -28,6 +28,7 @@
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
               settleFrames = 1, returnDelay = 0, mashWindow = 20,
+              indicator = true, indColor = { 1.0, 0.8, 0.1 }, indBright = 1.5, indGlass = false,
               -- keyboard keys are via.hid.KeyboardKey values (Windows virtual-key codes): 17 = Ctrl, 18 = Alt
               kbm = { chord = 17, home = 18, scrollTarget = true },
               twosomeChord = true, chordLocksOn = false,
@@ -36,8 +37,9 @@ do
     local c = json.load_file(CFG_FILE)
     if c then
         for k, v in pairs(c) do
-            if k ~= "roles" and k ~= "kbm" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
+            if k ~= "roles" and k ~= "kbm" and k ~= "indColor" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
         end
+        if type(c.indColor) == "table" and #c.indColor == 3 then cfg.indColor = c.indColor end
         if type(c.kbm) == "table" then for k, v in pairs(c.kbm) do if cfg.kbm[k] ~= nil then cfg.kbm[k] = v end end end
         if type(c.roles) == "table" then
             for k, v in pairs(c.roles) do cfg.roles[k] = v end
@@ -537,7 +539,7 @@ do
         end)
     end
 end
-L("v0.40 loaded")
+L("v0.41 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -587,6 +589,88 @@ restoreHudOnce = function()
     hudRestored = true
 end
 
+---------------------------------------------------------------------------------------------------
+-- Chord indicator: while the chord is on, the style letters turn yellow.
+-- The letter colour is the ColorScale of the letter control SC_X (the letter texture is white; the
+-- game's red is that ColorScale). It has to be set after the game has updated the HUD for the frame
+-- (LateUpdateBehavior), or the game puts its own colour back. Optionally the glass panels too: their
+-- material colour (mesh_T_Glass, material "phong1", GlassColor_Surface).
+-- Technique learned from SheriffSnake82's "Dante Style HUD Colors".
+local IND = { letters = nil, glass = nil, t = -100, orig = {}, glassOrig = {}, painted = false }
+local function indFind()
+    IND.letters, IND.glass = nil, nil
+    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
+        sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+    local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
+    if not found or found:get_size() == 0 then return end
+    local gui = found:get_element(0):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
+    local function child(po, name)
+        local c = po and po:call("get_Child")
+        while c do
+            if tostring(c:call("get_Name")) == name then return c end
+            c = c:call("get_Next")
+        end
+    end
+    local po = gui and gui:call("get_View")
+    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do po = child(po, n) end
+    if not po then return end
+    local letters, glass = {}, {}
+    for _, x in ipairs({ "T", "S", "G", "R" }) do
+        local pnl = child(po, "c_" .. x)
+        local sc = child(pnl, "SC_" .. x)
+        if sc then sc:add_ref(); letters[x] = sc end
+        local g = child(child(child(pnl, x .. "glass"), "c_glass"), "mesh_T_Glass")
+        if g then g:add_ref(); glass[x] = g end
+    end
+    if next(letters) then IND.letters, IND.glass = letters, glass end
+    L("indicator: letters " .. (IND.letters and "found" or "not found"))
+end
+local function indPaint(on)
+    for x, ctl in pairs(IND.letters) do
+        pcall(function()
+            if on then
+                if not IND.orig[x] then local c = ctl:call("get_ColorScale"); IND.orig[x] = { c.x, c.y, c.z, c.w } end
+                local k, col = cfg.indBright, cfg.indColor
+                ctl:call("set_ColorScale", Vector4f.new(col[1] * k, col[2] * k, col[3] * k, IND.orig[x][4]))
+            elseif IND.orig[x] then
+                local o = IND.orig[x]
+                ctl:call("set_ColorScale", Vector4f.new(o[1], o[2], o[3], o[4]))
+                IND.orig[x] = nil
+            end
+        end)
+    end
+    for x, mesh in pairs(IND.glass or {}) do
+        pcall(function()
+            if on and cfg.indGlass then
+                if not IND.glassOrig[x] then
+                    local v = mesh:call("getMaterialValueF4", "phong1", "GlassColor_Surface")
+                    IND.glassOrig[x] = { v.x, v.y, v.z, v.w }
+                end
+                local col = cfg.indColor
+                mesh:call("setMaterialValueF4", "phong1", "GlassColor_Surface", Vector4f.new(col[1] * 3, col[2] * 3, col[3] * 3, 1.0))
+            elseif IND.glassOrig[x] then
+                local o = IND.glassOrig[x]
+                mesh:call("setMaterialValueF4", "phong1", "GlassColor_Surface", Vector4f.new(o[1], o[2], o[3], o[4]))
+                IND.glassOrig[x] = nil
+            end
+        end)
+    end
+end
+re.on_pre_application_entry("LateUpdateBehavior", function()
+    pcall(function()
+        if not getDante() then IND.letters, IND.glass, IND.orig, IND.glassOrig, IND.painted = nil, nil, {}, {}, false; return end
+        if not IND.letters then
+            if os.clock() - IND.t < 2 then return end
+            IND.t = os.clock()
+            indFind()
+            if not IND.letters then return end
+        end
+        local on = cfg.enabled and cfg.indicator and chordOn
+        if on or IND.painted then indPaint(on) end
+        IND.painted = on
+    end)
+end)
+
 local BUTTON_OPTS = {
     { "LB", 256 }, { "RB", 1024 }, { "LT", 512 }, { "RT", 2048 },
     { "D-pad Up", 1 }, { "D-pad Down", 2 }, { "D-pad Left", 4 }, { "D-pad Right", 8 },
@@ -596,7 +680,7 @@ local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
-local VERSION = "0.40"
+local VERSION = "0.41"
 local KEY_OPTS = {
     { "Ctrl", 17 }, { "Alt", 18 }, { "Shift", 16 }, { "Caps Lock", 20 }, { "Tab", 9 }, { "Space", 32 },
     { "Q", 81 }, { "E", 69 }, { "R", 82 }, { "F", 70 }, { "C", 67 }, { "V", 86 }, { "X", 88 }, { "Z", 90 },
@@ -647,6 +731,14 @@ re.on_draw_ui(function()
     if imgui.tree_node("Options") then
         c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Stylish Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving the stick gives directional moves)", cfg.chordLocksOn); ch = ch or c
+        c, cfg.indicator = imgui.checkbox("Chord indicator: style letters change colour while the chord is on", cfg.indicator); ch = ch or c
+        if cfg.indicator then
+            local cc, nc = imgui.color_edit3("  Letter colour", Vector3f.new(cfg.indColor[1], cfg.indColor[2], cfg.indColor[3]))
+            if cc then cfg.indColor = { nc.x, nc.y, nc.z }; ch = true end
+            local cb, nb = imgui.slider_float("  Brightness (above 1 glows)", cfg.indBright, 0.5, 4.0, "%.2f")
+            if cb then cfg.indBright = nb; ch = true end
+            c, cfg.indGlass = imgui.checkbox("  Also colour the glass", cfg.indGlass); ch = ch or c
+        end
         local cl, lv = imgui.slider_int("Settle frames after a style switch", cfg.settleFrames, 0, 3)
         if cl then cfg.settleFrames = lv; ch = true end
         local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)

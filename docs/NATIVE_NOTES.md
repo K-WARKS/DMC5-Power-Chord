@@ -233,8 +233,14 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   parameters**, so the red is baked into the asset and can't be recoloured from a script.
 - Each letter panel `c_X` has a glass panel `Xglass` that the game shows only for the active style.
   Showing all four, scaling the letters and `ColorOffset` tints were tried as a chord indicator and
-  rejected (ugly, wrong spacing, no effect). A real yellow needs either a yellow copy of the letter
-  material/texture swapped in with `Mesh.set_Material`, or an overlay drawn by the script.
+  rejected (ugly, wrong spacing, no effect).
+- **Recolouring the letters works** (learned from SheriffSnake82's "Dante Style HUD Colors"): the letter
+  texture is white and the red is the `ColorScale` of the letter control `c_X/SC_X`. Set it in
+  `re.on_pre_application_entry("LateUpdateBehavior", ...)`, after the game has updated the HUD; set
+  earlier, the game puts its own colour back. Values above 1 glow. Keep the original alpha.
+- Glass colour: `c_X/Xglass/c_glass/mesh_T_Glass`, `getMaterialValueF4` / `setMaterialValueF4("phong1",
+  "GlassColor_Surface", Vector4f)`; vanilla is 0.392 grey. (The letter mesh has no material parameters;
+  the glass mesh does.)
 - Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).
 - The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,

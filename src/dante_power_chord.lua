@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.36
+-- v0.37
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -457,7 +457,7 @@ do
         end)
     end
 end
-L("v0.36 loaded")
+L("v0.37 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -527,8 +527,21 @@ local function findMethod(td, name, ret, param3)
         end
     end
 end
-local mGetF4 = MPtd and findMethod(MPtd, "get_ValueF", "via.Float4")
-local mSetF4 = MESHtd and findMethod(MESHtd, "setMaterialValueF", nil, "via.Float4")
+local function methodList(td, name)
+    local out = {}
+    if not td then return out end
+    for _, m in ipairs(td:get_methods()) do
+        if m:get_name() == name then
+            local ps, rt = {}, m:get_return_type()
+            for _, p in ipairs(m:get_param_types() or {}) do ps[#ps + 1] = p:get_full_name() end
+            out[#out + 1] = string.format("%s(%s)->%s", name, table.concat(ps, ","), rt and rt:get_full_name() or "?")
+        end
+    end
+    return out
+end
+local mGetF4, mSetF4 = nil, nil
+pcall(function() mGetF4 = MPtd and findMethod(MPtd, "get_ValueF", "via.Float4") end)
+pcall(function() mSetF4 = MESHtd and findMethod(MESHtd, "setMaterialValueF", nil, "via.Float4") end)
 
 local glow = { meshes = nil, params = nil, on = false, warned = false, colorKey = "" }
 local function letterMeshes()
@@ -582,8 +595,15 @@ local function isColourParam(p)
 end
 
 local function logLetterMaterials()
+    L("letter materials: MaterialParam type " .. tostring(MPtd ~= nil) .. ", Mesh type " .. tostring(MESHtd ~= nil))
+    L("letter materials: get_ValueF overloads: " .. table.concat(methodList(MPtd, "get_ValueF"), " | "))
+    L("letter materials: setMaterialValueF overloads: " .. table.concat(methodList(MESHtd, "setMaterialValueF"), " | "))
+    L("letter materials: chosen get=" .. tostring(mGetF4 ~= nil) .. " set=" .. tostring(mSetF4 ~= nil))
     local meshes = letterMeshes()
     if not meshes then L("letter materials: HUD not found"); return end
+    for _, e in ipairs(meshes) do
+        L(string.format("letter materials: mesh_SC_%s params=%s", e.letter, tostring(e.mesh:call("get_MaterialParamCount"))))
+    end
     for _, p in ipairs(letterParams(meshes)) do
         local v = p.value
         L(string.format("letter %s  mat=%s var=%s type=%s value=%s%s", p.letter, tostring(p.mat), tostring(p.var),

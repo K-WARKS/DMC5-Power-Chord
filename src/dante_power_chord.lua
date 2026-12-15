@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.39
+-- v0.40
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -27,8 +27,9 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
-              mashWindow = 20,
-              kbm = { chord = 17, home = 18, scrollTarget = true },   -- Ctrl, Alt (via.hid.KeyboardKey = VK codes) settleFrames = 1, returnDelay = 0,
+              settleFrames = 1, returnDelay = 0, mashWindow = 20,
+              -- keyboard keys are via.hid.KeyboardKey values (Windows virtual-key codes): 17 = Ctrl, 18 = Alt
+              kbm = { chord = 17, home = 18, scrollTarget = true },
               twosomeChord = true, chordLocksOn = false,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
 do
@@ -329,6 +330,7 @@ local function readKbm(merged, hid)
     local K = merged & ~hid
     local newBits = K & ~kbm.prevKb
     kbm.prevKb = K
+    for _, f in ipairs(FACES) do newBits = newBits & ~B(f.flag, f.def) end   -- a face pressed together with the key stays
     local chordKey, homeKey = keyDown(cfg.kbm.chord), keyDown(cfg.kbm.home)
     if chordKey and not kbm.chordWas then kbm.ownChord = newBits elseif not chordKey then kbm.ownChord = 0 end
     if homeKey and not kbm.homeWas then kbm.ownHome = newBits elseif not homeKey then kbm.ownHome = 0 end
@@ -418,6 +420,7 @@ local function onCheck(args)
     end)
     if not ok then
         C("check_error")
+        synth = nil; latch = {}                -- on any error, the game gets its own input this frame
         if not checkWarned then checkWarned = true; L("input error (reported once): " .. tostring(e)) end
     end
 end
@@ -534,7 +537,7 @@ do
         end)
     end
 end
-L("v0.39 loaded")
+L("v0.40 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -593,7 +596,7 @@ local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
-local VERSION = "0.39"
+local VERSION = "0.40"
 local KEY_OPTS = {
     { "Ctrl", 17 }, { "Alt", 18 }, { "Shift", 16 }, { "Caps Lock", 20 }, { "Tab", 9 }, { "Space", 32 },
     { "Q", 81 }, { "E", 69 }, { "R", 82 }, { "F", 70 }, { "C", 67 }, { "V", 86 }, { "X", 88 }, { "Z", 90 },

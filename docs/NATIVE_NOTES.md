@@ -96,6 +96,16 @@ The higher bits are shared with delay/buffer flags (`DelayDash`, `DTRecovery`...
 
 Read raw state with `via.hid.GamePad.getMergedDevice(0):get_Button()`.
 
+### Keyboard & mouse
+
+- `PadInput.update` calls `HIDManager.applySimulatePadFromKeyboard(pad, &on, &down, &up)` and ORs the
+  results into `padButton` / `padButtonDown` / `padButtonUp` (+0x98 / +0x90 / +0x94) just before the
+  binding checks. Each keyboard key (`app.config.KeyLink`: `Key`, `Default`, `GameAction`) becomes the
+  **pad button bound to that action**. So keyboard input is visible as `padButton & ~controller bits`.
+- `via.hid.Keyboard.get_MergedDevice():isDown(KeyboardKey)`, where `KeyboardKey` = Windows virtual-key
+  codes (Shift 16, Control 17, Alt/Menu 18).
+- `via.hid.Mouse.get_MergedDevice():get_WheelDelta()`.
+
 ### Gotchas
 
 - Two `PadInput` objects update per frame (the player's pad and another one), and they do **not**
@@ -221,8 +231,10 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   `setMaterialValueF(material, variable, Float4)`. In this build REFramework only exposes the
   `Single` overloads of `get_ValueF` / `setMaterialValueF`, and the letter meshes report **0 material
   parameters**, so the red is baked into the asset and can't be recoloured from a script.
-- Each letter panel `c_X` has a glass panel `Xglass` that the game shows only for the active style. The
-  chord indicator shows all four glass panels and scales `c_X`.
+- Each letter panel `c_X` has a glass panel `Xglass` that the game shows only for the active style.
+  Showing all four, scaling the letters and `ColorOffset` tints were tried as a chord indicator and
+  rejected (ugly, wrong spacing, no effect). A real yellow needs either a yellow copy of the letter
+  material/texture swapped in with `Mesh.set_Material`, or an overlay drawn by the script.
 - Other style HUD code: `app.ui1015GUI.updateBattleStyle`, `app.ui1027GUI.updateBattleStyle`,
   `StyleChangeStateFinished` (ui1015/1016/1027).
 - The style-switch sound and voice come from `PlayerDante.setStyle` (`GameModel.triggerSE`,

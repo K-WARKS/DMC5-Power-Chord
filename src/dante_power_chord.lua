@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.38
+-- v0.39
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -27,15 +27,17 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
-              indGlass = true, indGrow = true, indGrowScale = 1.15, indTint = false, settleFrames = 1, returnDelay = 0,
+              mashWindow = 20,
+              kbm = { chord = 17, home = 18, scrollTarget = true },   -- Ctrl, Alt (via.hid.KeyboardKey = VK codes) settleFrames = 1, returnDelay = 0,
               twosomeChord = true, chordLocksOn = false,
               roles = { chord = 256, home = 2048, dt = 512, sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
 do
     local c = json.load_file(CFG_FILE)
     if c then
         for k, v in pairs(c) do
-            if k ~= "roles" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
+            if k ~= "roles" and k ~= "kbm" and cfg[k] ~= nil and type(v) == type(cfg[k]) then cfg[k] = v end
         end
+        if type(c.kbm) == "table" then for k, v in pairs(c.kbm) do if cfg.kbm[k] ~= nil then cfg.kbm[k] = v end end end
         if type(c.roles) == "table" then
             for k, v in pairs(c.roles) do cfg.roles[k] = v end
             -- configs from before reverse cycling: Change Gun defaulted to D-pad Left (now Previous Sword)
@@ -52,7 +54,7 @@ local PI  = sdk.find_type_definition("app.PadInput")
 local PD  = sdk.find_type_definition("app.PlayerDante")
 local HID = sdk.find_type_definition("via.hid.GamePad")
 
-local GP = { DU = 1, DD = 2, DL = 4, DR = 8, Y = 16, A = 32, X = 64, B = 128, LB = 256, LT = 512, RB = 1024, RT = 2048 }
+local GP = { DU = 1, DD = 2, DL = 4, DR = 8, Y = 16, A = 32, X = 64, B = 128, LB = 256, LT = 512, RB = 1024, RT = 2048, L3 = 4096 }
 local STYLE_NAME = { [0] = "Trickster", "Swordmaster", "Gunslinger", "Royal Guard" }
 
 ---------------------------------------------------------------------------------------------------
@@ -62,7 +64,7 @@ local function resolve()
     if A then return true end
     local t = {}
     for _, n in ipairs({ "AttackS", "AttackL", "Jump", "Style", "DevilTrigger", "ChangeWeaponS",
-                         "ChangeWeaponL", "ChgStyleTS", "ChgStyleSM", "ChgStyleGS", "ChgStyleRG", "LockOn" }) do
+                         "ChangeWeaponL", "ChgStyleTS", "ChgStyleSM", "ChgStyleGS", "ChgStyleRG", "LockOn", "ChangeLockOn" }) do
         local ok, v = pcall(function() return PI:get_field(n):get_data(nil) end)
         if not ok or v == nil then return false end
         t[n] = v
@@ -132,16 +134,30 @@ local lastChordFrame = -100000   -- last frame the chord button was held or a ch
 local returnTapFrame = -100000   -- last auto-return tap
 local plainLanded = nil   -- frame the Home Style landed after a plain Style press
 
-local function updateLatches(raw)
+-- Twosome Time Streamline (E&I in Gunslinger, plain Style): a single tap stays Power Shot; a second press
+-- within cfg.mashWindow frames (mashing) adds Gun, which makes it Twosome Time.
+local ts = { lastDown = -1000, mash = false, prevHeld = false }
+local function twosomeGun(styleHeld)
+    if styleHeld and not ts.prevHeld then
+        ts.mash = (frameNo - ts.lastDown) <= cfg.mashWindow
+        ts.lastDown = frameNo
+    end
+    ts.prevHeld = styleHeld
+    return styleHeld and ts.mash and cfg.twosomeChord and currentGun == 0 and actualStyle == 2
+end
+
+local prevChordHeld = false
+local function updateLatches(raw, chordHeld, homeHeld)
     frameNo = frameNo + 1
     local down = raw & ~prevRaw
     prevRaw = raw
     if cfg.chordToggle then
-        if down & cfg.roles.chord ~= 0 then chordToggled = not chordToggled end
+        if chordHeld and not prevChordHeld then chordToggled = not chordToggled end
     else
         chordToggled = false
     end
-    chordOn = chordToggled or (not cfg.chordToggle and raw & cfg.roles.chord ~= 0)
+    prevChordHeld = chordHeld
+    chordOn = chordToggled or (not cfg.chordToggle and chordHeld)
     for i, f in ipairs(FACES) do
         local fb = B(f.flag, f.def)
         if latch[i] and raw & fb == 0 then latch[i] = nil end
@@ -149,7 +165,7 @@ local function updateLatches(raw)
             if chordOn then
                 latch[i] = { kind = "chord", start = frameNo, target = f.style,
                              landed = (actualStyle == f.style) and (frameNo - 1000) or nil }
-            elseif raw & cfg.roles.home ~= 0 then
+            elseif homeHeld then
                 latch[i] = { kind = "home", start = frameNo }
                 homeStyle = f.style
             elseif f.flag == A.Style and homeStyle ~= nil and actualStyle ~= homeStyle then
@@ -196,7 +212,7 @@ end
 --   the mod's buttons are removed; their vanilla actions are fired through the buttons the game binds
 --   them to; buttons bound to Devil Trigger, weapon changes and style changes only fire when the mod
 --   asks for them (face buttons excepted).
-local function buildSynth(R)
+local function buildSynth(R, K, scrollTap)
     local r = cfg.roles
     local gDT, gWS, gWL = B(A.DevilTrigger, 0), B(A.ChangeWeaponS, 0), B(A.ChangeWeaponL, 0)
     local gSlots = slotButton(0) | slotButton(1) | slotButton(2) | slotButton(3)
@@ -219,6 +235,8 @@ local function buildSynth(R)
     if downR & r.sword ~= 0 then press("S", "next") end
     if downR & r.gun   ~= 0 then press("L", "next") end
     prevRawForSynth = R
+    S = S | K                                                  -- keyboard actions pass through
+    if scrollTap then S = S | B(A.ChangeLockOn, GP.L3) end     -- KBM: scroll wheel = Change Target
     for i, f in ipairs(FACES) do
         local Lt = latch[i]
         if Lt then
@@ -242,13 +260,13 @@ local function buildSynth(R)
     if plainStyleTap == frameNo and homeStyle ~= nil then
         S = S | slotButton(homeStyle)
     end
-    if plainStyleTap >= 0 and frameNo - plainStyleTap < 8 and R & styleB ~= 0 then
+    local RK = R | K
+    if plainStyleTap >= 0 and frameNo - plainStyleTap < 8 and RK & styleB ~= 0 then
         local ready = plainLanded ~= nil and frameNo - plainLanded >= cfg.settleFrames
         if not ready then S = S & ~styleB end                         -- Style once the Home Style has landed
     end
-    -- E&I Twosome Time for plain Style (Gunslinger Home Style): Gun joins Style once Style is sent
-    if cfg.twosomeChord and currentGun == 0 and homeStyle == 2 and actualStyle == 2 and not latch[4]
-       and R & styleB ~= 0 and S & styleB ~= 0 then
+    -- Twosome Time Streamline for plain Style: Gun joins Style when mashing
+    if not latch[4] and twosomeGun(RK & styleB ~= 0 and S & styleB ~= 0) then
         S = S | B(A.AttackL, GP.X)
     end
     if wantsReturnTap() then
@@ -281,6 +299,50 @@ local function rawPad(pad)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Keyboard & mouse. The game turns each keyboard key into the pad button bound to the same action
+-- (HIDManager.applySimulatePadFromKeyboard, app.config.KeyLink) and ORs those bits into padButton right
+-- before the binding checks. So: keyboard bits = padButton & ~controller bits; they pass through as
+-- actions. The mod's KBM keys (Stylish Chord / Home Style) are read directly; while one is held, the
+-- action bits it triggered when pressed are removed (its vanilla action, e.g. Ctrl = Change Target,
+-- Alt = Reset Camera, is unbound). The scroll wheel taps Change Target.
+local KBtd, MOUSEtd = sdk.find_type_definition("via.hid.Keyboard"), sdk.find_type_definition("via.hid.Mouse")
+local kbm = { prevKb = 0, ownChord = 0, ownHome = 0, chordWas = false, homeWas = false, lastScroll = -1000 }
+local function keyDown(key)
+    local s = sdk.get_native_singleton("via.hid.Keyboard")
+    if not (s and KBtd and key and key > 0) then return false end
+    local ok, r = pcall(function()
+        local dev = sdk.call_native_func(s, KBtd, "get_MergedDevice")
+        return dev and dev:call("isDown", key)
+    end)
+    return ok and r == true
+end
+local function wheelDelta()
+    local s = sdk.get_native_singleton("via.hid.Mouse")
+    if not (s and MOUSEtd) then return 0 end
+    local ok, r = pcall(function()
+        local dev = sdk.call_native_func(s, MOUSEtd, "get_MergedDevice")
+        return dev and dev:call("get_WheelDelta")
+    end)
+    return (ok and type(r) == "number") and r or 0
+end
+local function readKbm(merged, hid)
+    local K = merged & ~hid
+    local newBits = K & ~kbm.prevKb
+    kbm.prevKb = K
+    local chordKey, homeKey = keyDown(cfg.kbm.chord), keyDown(cfg.kbm.home)
+    if chordKey and not kbm.chordWas then kbm.ownChord = newBits elseif not chordKey then kbm.ownChord = 0 end
+    if homeKey and not kbm.homeWas then kbm.ownHome = newBits elseif not homeKey then kbm.ownHome = 0 end
+    kbm.chordWas, kbm.homeWas = chordKey, homeKey
+    K = K & ~(kbm.ownChord | kbm.ownHome)
+    local scrollTap = false
+    if cfg.kbm.scrollTarget and wheelDelta() ~= 0 and frameNo - kbm.lastScroll >= 4 then
+        scrollTap = true
+        kbm.lastScroll = frameNo
+    end
+    return K, chordKey, homeKey, scrollTap
+end
+
+---------------------------------------------------------------------------------------------------
 -- Input seam
 -- Every checkButton call on Dante's pad sees the scheme's button state. Each call checks its own
 -- target pad, so it doesn't depend on update order or threading (the two pad updates are not
@@ -309,16 +371,21 @@ local function newFrame(pad)
         currentGun = d:get_field("<currentWeaponL>k__BackingField")
         if homeStyle == nil then homeStyle = actualStyle end
     end
-    prevSynth = synth or raw
+    local merged = pad:get_field(PB) or raw         -- controller + keyboard, as the game built it
+    prevSynth = synth or merged
     if cfg.enabled then
-        updateLatches(raw)
-        synth = buildSynth(raw)
+        local K, chordKey, homeKey, scrollTap = readKbm(merged, raw)
+        local chordHeld = (raw & cfg.roles.chord ~= 0) or chordKey
+        local homeHeld = (raw & cfg.roles.home ~= 0) or homeKey
+        updateLatches(raw | K, chordHeld, homeHeld)
+        synth = buildSynth(raw, K, scrollTap)
     else
-        -- Power Chord controls off: leave input alone, except Twosome Time (Gun + Style) for E&I
+        -- Power Chord controls off: leave input alone, except the Twosome Time Streamline
         latch = {}; chordOn = false; chordToggled = false
+        frameNo = frameNo + 1
         local styleB = B(A.Style, GP.B)
-        if cfg.twosomeChord and currentGun == 0 and actualStyle == 2 and raw & styleB ~= 0 then
-            synth = raw | B(A.AttackL, GP.X)
+        if twosomeGun(merged & styleB ~= 0) then
+            synth = merged | B(A.AttackL, GP.X)
         else
             synth = nil                                   -- nothing to change: don't touch the pad
         end
@@ -467,16 +534,15 @@ do
         end)
     end
 end
-L("v0.38 loaded")
+L("v0.39 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
-local restoreHudOnce, updateGlow   -- defined below
+local restoreHudOnce   -- defined below
 re.on_frame(function()
     frameId = frameId + 1
     refreshDantePad()
     if not hudRestored then pcall(restoreHudOnce) end
-    updateGlow()
     if cfg.debugLog and frameId % 600 == 0 and next(CNT) then
         local parts = {}
         for k, v in pairs(CNT) do parts[#parts + 1] = k .. "=" .. v end
@@ -518,70 +584,6 @@ restoreHudOnce = function()
     hudRestored = true
 end
 
----------------------------------------------------------------------------------------------------
--- Chord indicator on the HUD style letters (ui1015GUI c_StyleChange/c_X). The letter art (mesh_SC_X) has no
--- material parameters, so it can't be recoloured from a script. Instead, while the chord is on:
---   glass: show every letter's glass panel (Xglass; vanilla shows it only behind the active style)
---   grow:  scale the letters up a little
---   tint:  experimental ColorOffset on the letter panels
-local ind = { nodes = nil, on = false, key = "" }
-local LETTER_OF_STYLE = { [0] = "T", [1] = "S", [2] = "G", [3] = "R" }
-local function findIndicatorNodes()
-    ind.nodes = nil
-    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
-        sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
-    local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
-    if not found or found:get_size() == 0 then return end
-    local gui = found:get_element(0):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
-    local function child(po, name)
-        local c = po and po:call("get_Child")
-        while c do
-            if tostring(c:call("get_Name")) == name then return c end
-            c = c:call("get_Next")
-        end
-    end
-    local po = gui and gui:call("get_View")
-    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do po = child(po, n) end
-    if not po then return end
-    local nodes = {}
-    for _, letter in ipairs({ "T", "S", "G", "R" }) do
-        local panel = child(po, "c_" .. letter)
-        if panel then
-            nodes[letter] = { panel = panel, glass = child(panel, letter .. "glass"), art = child(panel, "SC_" .. letter) }
-        end
-    end
-    if next(nodes) then ind.nodes = nodes end
-end
-
-local function applyIndicator(on)
-    for letter, n in pairs(ind.nodes) do
-        local isActive = LETTER_OF_STYLE[actualStyle or -1] == letter
-        if n.glass then n.glass:call("set_Visible", (on and cfg.indGlass) or isActive) end
-        local sc = (on and cfg.indGrow) and cfg.indGrowScale or 1.0
-        n.panel:call("set_Scale", Vector3f.new(sc, sc, 1.0))
-        if n.art then
-            local t = (on and cfg.indTint) and 0.5 or 0.0
-            pcall(function() n.art:call("set_ColorOffset", Vector3f.new(t * 0.6, t, 0.0)) end)
-            pcall(function() n.panel:call("set_ColorOffset", Vector3f.new(t * 0.6, t, 0.0)) end)
-        end
-    end
-end
-
-updateGlow = function()
-    local want = cfg.enabled and chordOn and (cfg.indGlass or cfg.indGrow or cfg.indTint)
-    if not want and not ind.on then return end
-    if ind.nodes and not pcall(function() local _, n = next(ind.nodes); n.panel:call("get_Name") end) then ind.nodes = nil end
-    if not ind.nodes then
-        if frameId % 30 ~= 0 then return end
-        pcall(findIndicatorNodes)
-        if not ind.nodes then return end
-    end
-    -- re-apply every frame while on: the game's style-change animation sets glass visibility itself
-    local ok, e = pcall(applyIndicator, want)
-    ind.on = want and ok
-    if not ok and cfg.debugLog then L("chord indicator failed: " .. tostring(e)) end
-end
-
 local BUTTON_OPTS = {
     { "LB", 256 }, { "RB", 1024 }, { "LT", 512 }, { "RT", 2048 },
     { "D-pad Up", 1 }, { "D-pad Down", 2 }, { "D-pad Left", 4 }, { "D-pad Right", 8 },
@@ -591,7 +593,21 @@ local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
-local VERSION = "0.35"
+local VERSION = "0.39"
+local KEY_OPTS = {
+    { "Ctrl", 17 }, { "Alt", 18 }, { "Shift", 16 }, { "Caps Lock", 20 }, { "Tab", 9 }, { "Space", 32 },
+    { "Q", 81 }, { "E", 69 }, { "R", 82 }, { "F", 70 }, { "C", 67 }, { "V", 86 }, { "X", 88 }, { "Z", 90 },
+    { "Mouse 4", 5 }, { "Mouse 5", 6 }, { "Middle mouse", 4 },
+}
+local function keyCombo(label, key)
+    local idx = 1
+    for i, o in ipairs(KEY_OPTS) do if o[2] == cfg.kbm[key] then idx = i end end
+    local names = {}
+    for i, o in ipairs(KEY_OPTS) do names[i] = o[1] end
+    local changed, ni = imgui.combo(label, idx, names)
+    if changed then cfg.kbm[key] = KEY_OPTS[ni][2] end
+    return changed
+end
 local function buttonCombo(label, key)
     local idx = 1
     for i, o in ipairs(BUTTON_OPTS) do if o[2] == cfg.roles[key] then idx = i end end
@@ -606,26 +622,27 @@ re.on_draw_ui(function()
     if not imgui.tree_node("DMC5 Power Chord v" .. VERSION) then return end
     local ch, c = false, false
     c, cfg.enabled = imgui.checkbox("Power Chord controls", cfg.enabled); ch = ch or c
-    c, cfg.twosomeChord = imgui.checkbox("Ebony & Ivory: Gunslinger Style Action = Twosome Time", cfg.twosomeChord); ch = ch or c
+    c, cfg.twosomeChord = imgui.checkbox("Twosome Time Streamline", cfg.twosomeChord); ch = ch or c
+    if cfg.twosomeChord then
+        imgui.text("  Ebony & Ivory in Gunslinger: tap Style = Power Shot, mash Style = Twosome Time")
+        local cm, mv = imgui.slider_int("  Mash window (frames)", cfg.mashWindow, 5, 40)
+        if cm then cfg.mashWindow = mv; ch = true end
+    end
 
     if imgui.tree_node("Buttons") then
         imgui.text("Melee, Gun, Jump and Style follow the game's key config.")
         for _, role in ipairs(ROLE_ORDER) do
             if buttonCombo(role[2], role[1]) then ch = true end
         end
+        imgui.text("Keyboard & mouse (other keys follow the game's keyboard config):")
+        if keyCombo("Stylish Chord key", "chord") then ch = true end
+        if keyCombo("Home Style key (replaces its vanilla action)", "home") then ch = true end
+        c, cfg.kbm.scrollTarget = imgui.checkbox("Scroll wheel = Change Target", cfg.kbm.scrollTarget); ch = ch or c
         imgui.tree_pop()
     end
 
     if imgui.tree_node("Options") then
         c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Stylish Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
-        imgui.text("Chord indicator on the HUD style letters:")
-        c, cfg.indGlass = imgui.checkbox("Glass behind every letter", cfg.indGlass); ch = ch or c
-        c, cfg.indGrow = imgui.checkbox("Letters grow", cfg.indGrow); ch = ch or c
-        if cfg.indGrow then
-            local cg, gv = imgui.slider_float("Grow scale", cfg.indGrowScale, 1.0, 1.5)
-            if cg then cfg.indGrowScale = gv; ch = true end
-        end
-        c, cfg.indTint = imgui.checkbox("Tint (experimental)", cfg.indTint); ch = ch or c
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving the stick gives directional moves)", cfg.chordLocksOn); ch = ch or c
         local cl, lv = imgui.slider_int("Settle frames after a style switch", cfg.settleFrames, 0, 3)
         if cl then cfg.settleFrames = lv; ch = true end

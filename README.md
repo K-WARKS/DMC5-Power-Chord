@@ -8,7 +8,7 @@ Each chord sends exactly what a frame-perfect vanilla player would: the style sw
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Status: release candidate (v0.38).
+Status: release candidate (v0.39).
 
 ## Controls
 
@@ -26,19 +26,20 @@ Defaults in brackets. Melee, Gun, Jump and Style follow your in-game key config.
 Set Stylish Chord, Home Style, Devil Trigger and the four weapon buttons in the mod menu. The mod
 fires vanilla actions through whatever buttons your key config binds them to, so remaps carry over.
 
+**Keyboard & mouse:** Stylish Chord = **Ctrl**, Home Style = **Alt** (its vanilla action, Reset Camera, is
+unbound while the mod is on), **scroll wheel** = Change Target (Ctrl's vanilla action). Both keys can be
+changed in the mod menu. Every other key follows the game's keyboard config.
+
 ## Options
 
 In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 - **Power Chord controls** (default on): the control scheme itself.
-- **Ebony & Ivory: Gunslinger Style Action = Twosome Time** (default on): Twosome Time instead of
-  Power Shot. Works on its own too: with the controls off, plain Style in Gunslinger with E&I gives
-  Twosome Time and nothing else changes.
+- **Twosome Time Streamline** (default on): with Ebony & Ivory in Gunslinger, tapping Style is still
+  Power Shot and mashing it gives Twosome Time, without holding Gun. This also covers Stylish Chord + Gun.
+  It works on its own too: with the controls off, it's the only thing the mod changes.
 - **Toggle chord:** tap Stylish Chord to turn the style layer on, tap again to turn it off. For players
   who would rather not hold a button.
-- **Chord indicator** (default: glass + grow): while the chord is held or toggled on, every HUD style
-  letter shows its glass backing and grows slightly. Each part can be switched off; the grow size is
-  adjustable.
 - **Chord also locks on** (default off): holding the chord also locks on. Neutral style moves are
   unchanged; moving the stick gives the locked-on directional moves, and Trickster dashes toward the
   target.
@@ -46,7 +47,7 @@ In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 ## Requirements
 
-- Devil May Cry 5 (Steam, current version), played with a controller
+- Devil May Cry 5 (Steam, current version), with a controller or keyboard & mouse
 - [REFramework](https://github.com/praydog/REFramework-nightly/releases) (DMC5 build)
 
 ## Install
@@ -58,7 +59,6 @@ In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 ## Compatibility and notes
 
 - Dante only. Nero, V and Vergil are untouched.
-- Controller only. On keyboard and mouse, Dante plays vanilla.
 - A previous-weapon switch plays the forward switch sound. Dante's HUD has no working "switch back"
   sound.
 - Other mods that rewrite Dante's input may conflict.

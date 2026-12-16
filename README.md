@@ -8,7 +8,7 @@ Each chord sends exactly what a frame-perfect vanilla player would: the style sw
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Status: release candidate (v0.41).
+Status: release candidate (v0.42).
 
 ## Controls
 
@@ -16,14 +16,16 @@ Defaults in brackets. Melee, Gun, Jump and Style follow your in-game key config.
 
 | Input | Action |
 |---|---|
-| Stylish Chord [LB] + Melee / Gun / Jump / Style | Swordmaster / Gunslinger / Trickster / Royal Guard action |
-| Home Style [RT] + Melee / Gun / Jump / Style | Set Home Style to Swordmaster / Gunslinger / Trickster / Royal Guard |
+| Stylish Chord [LT] + Melee / Gun / Jump / Style | Swordmaster / Gunslinger / Trickster / Royal Guard action |
+| Home Style [RB] + Melee / Gun / Jump / Style | Set Home Style to Swordmaster / Gunslinger / Trickster / Royal Guard |
 | Style [B] | Home Style action |
-| Devil Trigger [LT] | Devil Trigger (hold for Sin Devil Trigger) |
+| Devil Trigger [LB] | Devil Trigger (hold for Sin Devil Trigger) |
+| Lock-On [RT] | Lock-On |
 | D-pad Right / Left | Next / Previous Sword |
 | D-pad Up / Down | Next / Previous Gun |
 
-Set Stylish Chord, Home Style, Devil Trigger and the four weapon buttons in the mod menu. The mod
+Set Stylish Chord, Home Style, Devil Trigger, Lock-On and the four weapon buttons in the mod menu
+(Lock-On can be set to "None" to leave it on the game's own button). The mod
 fires vanilla actions through whatever buttons your key config binds them to, so remaps carry over.
 
 **Keyboard & mouse:** Stylish Chord = **Ctrl**, Home Style = **Alt** (its vanilla action, Reset Camera, is
@@ -35,8 +37,8 @@ changed in the mod menu. Every other key follows the game's keyboard config.
 In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 - **Power Chord controls** (default on): the control scheme itself.
-- **Chord indicator** (default on): while the chord is on, the style letters turn yellow. Colour,
-  brightness (above 1 glows) and an option to colour the glass too are in the menu.
+- **Chord indicator** (default on): while the chord is on, the style letters and their glass turn red.
+  Letter colour, brightness (above 1 glows) and whether the glass is coloured too are in the menu.
 - **Twosome Time Streamline** (default on): with Ebony & Ivory in Gunslinger, tapping Style is still
   Power Shot and mashing it gives Twosome Time, without holding Gun. This also covers Stylish Chord + Gun.
   It works on its own too: with the controls off, it's the only thing the mod changes.

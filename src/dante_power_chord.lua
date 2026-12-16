@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.41
+-- v0.42
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -27,12 +27,14 @@
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
-              settleFrames = 1, returnDelay = 0, mashWindow = 20,
-              indicator = true, indColor = { 1.0, 0.8, 0.1 }, indBright = 1.5, indGlass = false,
+              settleFrames = 0, returnDelay = 0, mashWindow = 14,
+              indicator = true, indColor = { 0.427, 0.082, 0.082 }, indBright = 1.0, indGlass = true,
               -- keyboard keys are via.hid.KeyboardKey values (Windows virtual-key codes): 17 = Ctrl, 18 = Alt
               kbm = { chord = 17, home = 18, scrollTarget = true },
               twosomeChord = true, chordLocksOn = false,
-              roles = { chord = 256, home = 2048, dt = 512, sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
+              -- pad buttons (via.hid.GamePadButton): LB 256, LT 512, RB 1024, RT 2048, D-pad U/D/L/R 1/2/4/8
+              roles = { chord = 512, home = 1024, dt = 256, lockOn = 2048,
+                        sword = 8, swordPrev = 4, gun = 1, gunPrev = 2 } }
 do
     local c = json.load_file(CFG_FILE)
     if c then
@@ -45,6 +47,8 @@ do
             for k, v in pairs(c.roles) do cfg.roles[k] = v end
             -- configs from before reverse cycling: Change Gun defaulted to D-pad Left (now Previous Sword)
             if c.roles.swordPrev == nil and c.roles.gun == 4 then cfg.roles.gun = 1 end
+            -- configs from before the Lock-On role: keep their layout; Lock-On stays where the game has it
+            if c.roles.lockOn == nil then cfg.roles.lockOn = 0 end
         end
     end
 end
@@ -222,10 +226,12 @@ local function buildSynth(R, K, scrollTap)
     local styleB = B(A.Style, GP.B)
     local faces = 0
     for _, f in ipairs(FACES) do faces = faces | B(f.flag, f.def) end
-    local S = R & ~(r.chord | r.home | r.dt | r.sword | r.gun | r.swordPrev | r.gunPrev)
-    S = S & ~((gDT | gWS | gWL | gSlots) & ~faces)
+    local gLock = (r.lockOn ~= 0) and B(A.LockOn, GP.RB) or 0   -- Lock-On role off: the game's own Lock-On button stays
+    local S = R & ~(r.chord | r.home | r.dt | r.lockOn | r.sword | r.gun | r.swordPrev | r.gunPrev)
+    S = S & ~((gDT | gWS | gWL | gSlots | gLock) & ~faces)
     if cfg.chordLocksOn and chordOn then S = S | B(A.LockOn or 0, GP.RB) end
     if R & r.dt    ~= 0 then S = S | gDT end
+    if r.lockOn ~= 0 and R & r.lockOn ~= 0 then S = S | gLock end
     if R & r.sword ~= 0 then S = S | gWS end
     if R & r.gun   ~= 0 then S = S | gWL end
     -- previous weapon: the normal change input; changeWeapon* is pointed at the previous slot
@@ -539,7 +545,7 @@ do
         end)
     end
 end
-L("v0.41 loaded")
+L("v0.42 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -674,13 +680,13 @@ end)
 local BUTTON_OPTS = {
     { "LB", 256 }, { "RB", 1024 }, { "LT", 512 }, { "RT", 2048 },
     { "D-pad Up", 1 }, { "D-pad Down", 2 }, { "D-pad Left", 4 }, { "D-pad Right", 8 },
-    { "L3", 4096 }, { "R3", 8192 }, { "View / Back", 16384 },
+    { "L3", 4096 }, { "R3", 8192 }, { "View / Back", 16384 }, { "None (game's own button)", 0 },
 }
-local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "dt", "Devil Trigger" },
+local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "dt", "Devil Trigger" }, { "lockOn", "Lock-On" },
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
-local VERSION = "0.41"
+local VERSION = "0.42"
 local KEY_OPTS = {
     { "Ctrl", 17 }, { "Alt", 18 }, { "Shift", 16 }, { "Caps Lock", 20 }, { "Tab", 9 }, { "Space", 32 },
     { "Q", 81 }, { "E", 69 }, { "R", 82 }, { "F", 70 }, { "C", 67 }, { "V", 86 }, { "X", 88 }, { "Z", 90 },

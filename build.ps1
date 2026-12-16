@@ -21,12 +21,11 @@ $modDir = Join-Path $stage "fluffy/DMC5 Power Chord"
 $fluffyAutorun = Join-Path $modDir "reframework/autorun"
 New-Item -ItemType Directory -Force -Path $fluffyAutorun | Out-Null
 Copy-Item $src $fluffyAutorun
-@"
-name=DMC5 Power Chord
-version=$version
-description=Unified Dante control scheme: hold a chord button for each style's action, with a Home Style. Requires REFramework.
-author=K
-"@ | Set-Content -Path (Join-Path $modDir "modinfo.ini") -Encoding UTF8
+$shot = Join-Path $root "docs/screenshot.png"
+$modinfo = "name=DMC5 Power Chord`r`nversion=$version`r`ndescription=Unified Dante control scheme: hold a chord button for each style's action, with a Home Style. Requires REFramework.`r`nauthor=K`r`n"
+if (Test-Path $shot) { Copy-Item $shot (Join-Path $modDir "screenshot.png"); $modinfo += "screenshot=screenshot.png`r`n" }
+# no BOM: Fluffy Mod Manager reads modinfo.ini as plain text
+[System.IO.File]::WriteAllText((Join-Path $modDir "modinfo.ini"), $modinfo, (New-Object System.Text.UTF8Encoding $false))
 Compress-Archive -Path (Join-Path $stage "fluffy/*") -DestinationPath (Join-Path $dist "DMC5-Power-Chord-Fluffy-$version.zip") -Force
 
 Remove-Item $stage -Recurse -Force

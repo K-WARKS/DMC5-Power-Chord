@@ -23,3 +23,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v0.40 | Fix: settleFrames/returnDelay defaults had been swallowed by a comment in v0.39 (nil compare on the first chord froze input). Errors now fall back to vanilla input for the frame. Added tools/lint/check_script.py (syntax + config-key check). | Pending test. |
 | v0.41 | Chord indicator: SC_X ColorScale set in LateUpdateBehavior (yellow, brightness >1 glows); optional glass material colour | Pending test. |
 | v0.42 | Lock-On role (default RT); new defaults: Chord LT, Home RB, DT LB, Lock-On RT, red letters + glass indicator, settle 0, mash window 14 | Pending test. |
+| v1.0.0 | Release. Same code as v0.42. | Released. |

@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v0.42
+-- v1.0.0
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -545,7 +545,7 @@ do
         end)
     end
 end
-L("v0.42 loaded")
+L("v1.0.0 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -686,7 +686,7 @@ local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
-local VERSION = "0.42"
+local VERSION = "1.0.0"
 local KEY_OPTS = {
     { "Ctrl", 17 }, { "Alt", 18 }, { "Shift", 16 }, { "Caps Lock", 20 }, { "Tab", 9 }, { "Space", 32 },
     { "Q", 81 }, { "E", 69 }, { "R", 82 }, { "F", 70 }, { "C", 67 }, { "V", 86 }, { "X", 88 }, { "Z", 90 },

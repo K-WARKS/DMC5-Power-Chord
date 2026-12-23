@@ -1,4 +1,4 @@
--- moves 2
+-- moves 3
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -36,6 +36,16 @@ local function yawOf(c) local z = c:call("get_GameObject"):call("get_Transform")
 local function turn(c, yaw) local a = math.rad(yaw) / 2.0; c:call("set_rotation", Quaternion.new(math.cos(a), 0.0, math.sin(a), 0.0)) end
 local function joint(c, n) local j = c:call("get_GameObject"):call("get_Transform"):call("getJointByName", n); return j and j:call("get_Position") or error("no joint " .. n) end
 local function lies(e) local n = node(e); return n:find("DownLoopFace", 1, true) ~= nil or n:find("DamageDownFace", 1, true) ~= nil end
+-- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for up to 1.3 s in the same motion. From which frame on, by motion (hip, stomach and chest under 0.3 m for good; em0000_damage.motlist)
+local LANDS, FLAT = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "CollapseFace", "DamageSlam", "DamageWall", "DamageStraightBlown" },
+    { [202] = 59, [205] = 50, [212] = 67, [215] = 35, [232] = 27, [251] = 50, [252] = 55, [303] = 22, [402] = 19, [403] = 34, [500] = 57, [600] = 89 }
+local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
+-- true: it lies there; false: it is about to, and how far it is; nil: neither
+local function down(e)
+    if lies(e) then return true end
+    if not lands(e) then return nil end
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id, f = l:call("get_MotionID"), l:call("get_Frame"); local flat = FLAT[id]; return flat ~= nil and f >= flat, string.format("motion %d at %.0f", id, f)
+end
 
 local s = nil                                            -- the stomp: { d, e, phase, ... }
 
@@ -47,14 +57,16 @@ local function locked(d)
 end
 local function each(f) local l = sdk.get_managed_singleton("app.EnemyManager"):call("getAliveEnemyList"); for i = 0, (l and l:call("get_Count") or 0) - 1 do local e = l:call("get_Item", i); if e then f(e) end end end
 
--- Does it lie there for him? how far, how many degrees off; else nil, why not, how far (only for a demon that lies)
+local settling = false                                    -- one within reach is about to lie: a mashed button isn't Twosome Time then
+-- Does it lie there for him? how far, how many degrees off; else nil, why not, how far
 local function near(d, e)
-    local kind = e:get_type_definition():get_full_name(); if not lies(e) then return nil end
-    local p, q = d:call("get_position"), e:call("get_position")
+    local kind = e:get_type_definition():get_full_name(); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
+    if flat == nil then return nil, "it is in " .. (node(e):match("[^%.]*$") or "?"), math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2) end      -- TEMPORARY: told, to find what else gives him Power Shot
     -- to its body, not to its root: the nearest place between hip and chest
     local h, c = joint(e, "Hip"), joint(e, "Chest"); local x, z = c.x - h.x, c.z - h.z; local k = math.max(0.0, math.min(1.0, ((p.x - h.x) * x + (p.z - h.z) * z) / math.max(x * x + z * z, 0.0001)))
     local far = math.sqrt((h.x + x * k - p.x) ^ 2 + (h.z + z * k - p.z) ^ 2); if far > tune.reach then return nil, string.format("%.2f m away", far), far end
     if not DEMONS[kind] then return nil, kind .. " isn't one of its demons yet", far end
+    if not flat then settling = true; return nil, "not down yet, " .. how, far end
     if math.abs(p.y - q.y) > HEIGHT then return nil, string.format("%.2f m higher or lower", p.y - q.y), far end
     local m = joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0 - p.x, (c.z + m.z) / 2.0 - p.z; local off = wrap(math.deg(math.atan(mx, mz)) - yawOf(d))
     if far > 0.3 and math.abs(off) > ANGLE then return nil, string.format("%.0f degrees to the side", off), far end
@@ -63,7 +75,7 @@ end
 -- the demon for the stomp, how far, how many degrees off; else nil and why not
 local function foe(d)
     if not tune.stomp or d:get_field(b("currentWeaponL")) ~= 0 or num(d:get_field(b("_currentDevilTrigger"))) == 2 or not d:call("isGround") then return nil end
-    local best, far, off, why, whyFar = nil, 99.0, nil, nil, 3.0
+    local best, far, off, why, whyFar = nil, 99.0, nil, nil, 3.0; settling = false
     local function look(e) local f, o, w = near(d, e); if f then if f < far then best, far, off = e, f, o end elseif o and w < whyFar then why, whyFar = o, w end end
     if d:call("get_isLockOn") then local e = locked(d); if e then look(e) end else each(look) end
     if best then return best, far, off end
@@ -107,6 +119,14 @@ local function heavy(d)
     for k, x in pairs(HEAVY) do local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
 end
 
+-- TEMPORARY: how the kicked body flies, to compare with DMC3 (metres every 6 frames until it lies)
+local flight
+local function measure()
+    local w = flight; w.n = w.n + 1; local q, n = w.e:call("get_position"), node(w.e):match("[^%.]*$"); if n ~= w.last then w.last = n; w.out[#w.out + 1] = n end
+    if w.n % 6 == 0 then w.out[#w.out + 1] = string.format("%d: %.2f/%.2f", w.n, math.sqrt((q.x - w.x) ^ 2 + (q.z - w.z) ^ 2), q.y - w.y) end
+    if w.n >= 150 or lies(w.e) then flight = nil; say("flight, frame: metres/height, %.2f s: %s", os.clock() - w.t, table.concat(w.out, " ")) end
+end
+
 local function finish(why)
     local x = s; s = nil; if not x then return end
     putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
@@ -123,7 +143,7 @@ local function start(d, e, far, off)
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     truce(d, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s", e:get_type_definition():get_full_name(), far, off, s.hp, node(d))
+    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s", e:get_type_definition():get_full_name(), far, off, s.hp, node(d), select(2, down(e)) or "lies")
 end
 
 local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
@@ -172,7 +192,7 @@ local function step()
     if s.phase == "ask" then if s.t > 12 then finish("the state never came: " .. node(d)) end return end
     if bk ~= BANK then finish("he went on: " .. node(d)); return end
     if id ~= (s.phase == "foot" and FOOT or s.phase == "shot" and SHOT or KICK) then finish("motion " .. id); return end
-    local down = lies(s.e)
+    local down = lies(s.e) or s.phase ~= "kick" and lands(s.e)      -- from the end of the landing it goes over into lying by itself
     if s.phase ~= "kick" then
         if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & A.Style ~= 0 then s.pressed = true; s.presses = s.presses + 1 end
         local gone = not down and "it lies no more: " .. n or not hold() and "thrown away" or s.phase == "shot" and s.e:call("get_hp") <= 1.5 and "the rest is the kick's"
@@ -183,6 +203,7 @@ local function step()
             if s.fired and s.pressed and f >= SOONEST then s.pressed = false; play(l, SHOT) elseif f >= LAST then kick(d, l) end
         end
     else
+        if not down and not s.measured then s.measured = true; local q = s.e:call("get_position"); flight = { e = s.e, x = s.root[1], y = q.y, z = s.root[2], n = 0, t = os.clock(), out = {} } end
         if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
@@ -190,6 +211,7 @@ local function step()
 end
 
 re.on_pre_application_entry("UpdateMotion", function()
+    if flight and not pcall(measure) then flight = nil end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
@@ -221,7 +243,7 @@ re.on_script_reset(function() if s then finish("script reset") end; putBack() en
 
 return {
     -- a press now is the stomp's: the scheme leaves out the Gun button, which would make it Twosome Time
-    wants = function() if s then return s.phase ~= "kick" end return guarded("wants", function() local d = getDante(); return d ~= nil and (foe(d)) ~= nil end) == true end,
+    wants = function() if s then return s.phase ~= "kick" end return guarded("wants", function() local d = getDante(); return d ~= nil and ((foe(d)) ~= nil or settling) end) == true end,
     menu = function()
         if not imgui.tree_node("DMC3 moves") then return end
         local ch, c = false, false

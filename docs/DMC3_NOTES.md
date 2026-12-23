@@ -21,6 +21,8 @@ First worked out for the PS2 version by others: `luismateusvargas/dmc-model-extr
 - **Shots:** a press from 4 frames after a shot on counts, the next shot comes at 9 at the earliest (6.7 a second); without a press he waits for the motion's end, 16 (3.75 a second).
 - **How long: a Crazy Combo.** At every shot the game asks whether he is mashing enough, more strictly every 40 frames: more than 6 presses no further apart than 13 frames, later more than 3 no further apart than 11, 9; the last step can't be met. So it is over after 80 frames at the style ranks 0 to 3, 160 at 4 and 5, 200 at 6 and 7 (0x596b04, `0x61ae78`), or as soon as he stops: **then the kick.**
 - **Enemy dead, up or moved more than 24 to 28 cm:** the kick at once.
+- **The kick's hit** (record at 0x5a6600, chosen by the motion's script; 64 bytes): damage 150, stun 60, **thrown at 20 cm a frame (12 m/s), 10 degrees up** (+0x38, +0x10), reaction 3, stop 5 frames.
+- **How a Hell flies from it** (`CComEm000`, blown states 2 and 3, 0x36d980 / 0x36db30 and 0x36e280): that speed, gravity 0.54 cm a frame per frame, no drag; from the ground it touches down after 12 frames and 2.4 m; then it slides on at 20 cm a frame, losing 1/14 a frame: 3.7 m after 22 frames, 4.4 after 32, 4.9 m in the end. The numbers are worked out from the code, not watched. Not followed: which of its states a hit on a *lying* Hell ends in; the thrown speed is used by the blown ones only.
 - 8-35 (foot off without a kick) isn't played.
 
 The heel is planted, the boot tilted 32 degrees up. The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick there.

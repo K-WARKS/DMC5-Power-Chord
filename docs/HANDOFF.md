@@ -19,7 +19,7 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
   If the shots would kill: also a projectile. Solved: shots leave it 1 HP, and a demon killed by the kick flies first and dies where it lands; that is the game's own way (log of the first test).
   Ordinary demons have no hits "for enemies" of their own (same place), so it needs one of ours that goes with the body.
 - *Code:* the script for the moves goes into this repo, never the motions; the public build leaves it out. The private zips stay on K's PC and take the public version's place, never both.
-- *Aim (K, simpler since the first test):* the kick goes straight on; while the leg goes back (17 frames) he turns to the demon he is locked on to by then, else to the nearest, if it is within 45 degrees. Built in private.2, waits for his test.
+- *Aim (K, simpler since the first test):* the kick goes straight on; while the leg goes back (17 frames) he turns to the demon he is locked on to by then, else to the nearest, if it is within 45 degrees. Built; straight on works (K), turning to a second demon is untested.
   **Option "Straight Shot", off by default:** the body goes exactly where he looks, no aiming. It may become the rule if the aimed kick isn't good.
 - **DMC3's rules are read (PS2 code): `DMC3_NOTES.md`; that is the reference for all numbers.** Free Ride's missing attack is 8-55.
 - **Third round, settled (2026-12-23), the design is complete:**
@@ -46,11 +46,12 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 ### Steps
 1. **Done:** the motions out of DMC3, its rules, the design with K (three rounds, above).
 2. **Done, K accepted the film (2026-12-23):** Wild Stomp on Dante's model, `tools/dante_film.py`. The boot stands heel down, toes 32 degrees up: DMC3's pose, K keeps it. Nothing of it to be changed, the kick's weight is DMC3's.
-3. **Wild Stomp in the game: first test done by K (2026-12-23, v1.1.4-private.1), second build waits for his test (private.2).** `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section.
+3. **Wild Stomp in the game: two tests done by K (2026-12-23), "almost there"; private.3 waits for his third.** `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section.
    - *Works (K):* he steps on, the demon stays down, the kick throws it, dash, jump and guard get him out, the boot's height is good.
    - *His complaints, and what private.2 does:* the right gun fired, too (the shots were Ivory's, which is the right one: now Ebony's) · kicked at once though tapping (the demon was pushed along the floor, mostly when he began closer than 0.7 m: now held where it lay; early presses were lost: now every press counts, and the kick waits 26 frames instead of DMC3's 16)
      · the body flew off sideways ("away from him" went by the roots: now where he looks) · shot dead it burst under the boot (now shots leave it 1 HP and the kick follows at once) · refused though close (reach 1.5 m instead of 1.1, slider).
-   - *Not known:* **what** pushed the demon although the two leave each other alone. The log line `held back` says how much and how fast it still tries.
+   - *private.3:* Power Shot or Twosome Time came before the stomp: the demon lies flat for up to 1.9 s before its state says so (`NATIVE_NOTES.md`). If it still happens, the log says why (`stomp: no:`).
+   - *Force of the kick:* DMC3 throws faster and shorter (12 m/s, 4.9 m; `DMC3_NOTES.md`), ours goes 5.7 to 6.2 m. The log line `flight` gives our speed; then K decides whether to change it. **Then take out the lines marked TEMPORARY in `src/moves.lua`.**
 4. **Then:** the body as a projectile, time limit by style, a sound for the kick's swing. Then other demons, one by one.
 5. **Then Free Ride** (8-55 to be raised by 26 cm), last other guns in the ride.
 6. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.

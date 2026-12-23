@@ -1,4 +1,4 @@
--- moves 3
+-- moves 4
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -15,6 +15,7 @@ local HEIGHT, ANGLE, REACH = 0.3, 90.0, 1.5              -- where he may begin; 
 local AIM, FLIES = 45.0, 10.0                            -- the kick: degrees to either side, metres
 local SOLE = { -0.102, 0.347 }                           -- the sole of his boot as seen from his root: right, ahead
 local BLEND, THERE = 6.0, 12.0                           -- frames into each motion; frames of the first one in which he gets to his place
+local SINKS = 10.0                                       -- frames in which a demon that still bounces goes flat; less than THERE
 local PLANTED, FIRES, SOONEST, LAST = 20.0, 3.0, 9.0, 26.0     -- foot on; in a shot: the bullet, the next shot at the soonest, no press came: the kick. DMC3 kicks at 16 and hears a press only from 4 on: too easily lost (K); here every press counts, also while the foot goes up
 local SLIPS = 0.26                                       -- metres in one frame: something else has thrown the demon from under the boot
 local EBONY = 58                                         -- app.ShellID.EI_TwosomeTime_Ebony: the left gun is Ebony (its prefab has the model of his left hand)
@@ -36,15 +37,21 @@ local function yawOf(c) local z = c:call("get_GameObject"):call("get_Transform")
 local function turn(c, yaw) local a = math.rad(yaw) / 2.0; c:call("set_rotation", Quaternion.new(math.cos(a), 0.0, math.sin(a), 0.0)) end
 local function joint(c, n) local j = c:call("get_GameObject"):call("get_Transform"):call("getJointByName", n); return j and j:call("get_Position") or error("no joint " .. n) end
 local function lies(e) local n = node(e); return n:find("DownLoopFace", 1, true) ~= nil or n:find("DamageDownFace", 1, true) ~= nil end
--- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for up to 1.3 s in the same motion. From which frame on, by motion (hip, stomach and chest under 0.3 m for good; em0000_damage.motlist)
+-- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for a while in the same motion. By motion (em0000_damage.motlist): from which frame on the boot can take it (under 0.7 m, slower than about 3 m/s), and from which on it is flat (hip, stomach and chest under 0.3 m for good). In between the boot presses it down
 local LANDS, FLAT = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "CollapseFace", "DamageSlam", "DamageWall", "DamageStraightBlown" },
-    { [202] = 59, [205] = 50, [212] = 67, [215] = 35, [232] = 27, [251] = 50, [252] = 55, [303] = 22, [402] = 19, [403] = 34, [500] = 57, [600] = 89 }
+    { [202] = { 20, 59 }, [205] = { 30, 50 }, [212] = { 0, 67 }, [215] = { 32, 35 }, [232] = { 5, 27 }, [251] = { 30, 50 }, [252] = { 57, 57 }, [303] = { 0, 22 }, [402] = { 5, 19 }, [403] = { 5, 34 }, [500] = { 53, 57 }, [600] = { 83, 89 } }
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
--- true: it lies there; false: it is about to, and how far it is; nil: neither
+-- true: the boot can take it; false: not yet, and how far it is; nil: neither
 local function down(e)
     if lies(e) then return true end
     if not lands(e) then return nil end
-    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id, f = l:call("get_MotionID"), l:call("get_Frame"); local flat = FLAT[id]; return flat ~= nil and f >= flat, string.format("motion %d at %.0f", id, f)
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id, f = l:call("get_MotionID"), l:call("get_Frame"); local flat = FLAT[id]; return flat ~= nil and f >= flat[1], string.format("motion %d at %.0f", id, f)
+end
+-- still bouncing: over into the flat part of its landing while the foot comes down
+local function sink(e)
+    if lies(e) then return false end
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id = l:call("get_MotionID"); local flat = FLAT[id]; if not flat or l:call("get_Frame") >= flat[2] then return false end
+    l:call("changeMotion", l:call("get_MotionBankID"), id, flat[2] + 0.0, SINKS, 2, 1); return true
 end
 
 local s = nil                                            -- the stomp: { d, e, phase, ... }
@@ -61,7 +68,7 @@ local settling = false                                    -- one within reach is
 -- Does it lie there for him? how far, how many degrees off; else nil, why not, how far
 local function near(d, e)
     local kind = e:get_type_definition():get_full_name(); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
-    if flat == nil then return nil, "it is in " .. (node(e):match("[^%.]*$") or "?"), math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2) end      -- TEMPORARY: told, to find what else gives him Power Shot
+    if flat == nil then return nil end
     -- to its body, not to its root: the nearest place between hip and chest
     local h, c = joint(e, "Hip"), joint(e, "Chest"); local x, z = c.x - h.x, c.z - h.z; local k = math.max(0.0, math.min(1.0, ((p.x - h.x) * x + (p.z - h.z) * z) / math.max(x * x + z * z, 0.0001)))
     local far = math.sqrt((h.x + x * k - p.x) ^ 2 + (h.z + z * k - p.z) ^ 2); if far > tune.reach then return nil, string.format("%.2f m away", far), far end
@@ -119,14 +126,6 @@ local function heavy(d)
     for k, x in pairs(HEAVY) do local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
 end
 
--- TEMPORARY: how the kicked body flies, to compare with DMC3 (metres every 6 frames until it lies)
-local flight
-local function measure()
-    local w = flight; w.n = w.n + 1; local q, n = w.e:call("get_position"), node(w.e):match("[^%.]*$"); if n ~= w.last then w.last = n; w.out[#w.out + 1] = n end
-    if w.n % 6 == 0 then w.out[#w.out + 1] = string.format("%d: %.2f/%.2f", w.n, math.sqrt((q.x - w.x) ^ 2 + (q.z - w.z) ^ 2), q.y - w.y) end
-    if w.n >= 150 or lies(w.e) then flight = nil; say("flight, frame: metres/height, %.2f s: %s", os.clock() - w.t, table.concat(w.out, " ")) end
-end
-
 local function finish(why)
     local x = s; s = nil; if not x then return end
     putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
@@ -138,12 +137,12 @@ local function start(d, e, far, off)
     e:add_ref(); d:add_ref()
     local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
     local yaw, now = math.deg(math.atan(mx - p.x, mz - p.z)), yawOf(d); if (mx - p.x) ^ 2 + (mz - p.z) ^ 2 < 0.0025 then yaw = now end
-    local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a)
+    local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); local how = select(2, down(e)) or "lies"
     s = { d = d, e = e, at = e:get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
-          from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
-    truce(d, e)
+          from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
+    truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s", e:get_type_definition():get_full_name(), far, off, s.hp, node(d), select(2, down(e)) or "lies")
+    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s", e:get_type_definition():get_full_name(), far, off, s.hp, node(d), how)
 end
 
 local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
@@ -175,6 +174,7 @@ local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.
 local function place(f)
     local p = s.d:call("get_position")
     if s.phase == "kick" then s.stay = s.stay or { p.x, p.z }; s.d:call("set_position", Vector3f.new(s.stay[1], p.y, s.stay[2])); if f <= HITS + 2.0 then turn(s.d, s.kickYaw + s.kickTurn * smooth(f / HITS)) end return end
+    if s.sinks and s.phase == "foot" and f <= THERE then local c, m, q = joint(s.e, "Chest"), joint(s.e, "Stomach"), s.e:call("get_position"); s.to[1], s.to[2] = (c.x + m.x) / 2.0 - s.sole[1] - q.x, (c.z + m.z) / 2.0 - s.sole[2] - q.z end      -- the body moves while it goes flat
     local k = s.phase == "foot" and smooth(f / THERE) or 1.0; local x, z = s.root[1] + s.to[1], s.root[2] + s.to[2]
     s.d:call("set_position", Vector3f.new(s.from[1] + (x - s.from[1]) * k, p.y, s.from[2] + (z - s.from[2]) * k)); if s.phase == "foot" then turn(s.d, s.from[3] + s.to[3] * k) end
 end
@@ -203,7 +203,6 @@ local function step()
             if s.fired and s.pressed and f >= SOONEST then s.pressed = false; play(l, SHOT) elseif f >= LAST then kick(d, l) end
         end
     else
-        if not down and not s.measured then s.measured = true; local q = s.e:call("get_position"); flight = { e = s.e, x = s.root[1], y = q.y, z = s.root[2], n = 0, t = os.clock(), out = {} } end
         if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
@@ -211,7 +210,6 @@ local function step()
 end
 
 re.on_pre_application_entry("UpdateMotion", function()
-    if flight and not pcall(measure) then flight = nil end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)

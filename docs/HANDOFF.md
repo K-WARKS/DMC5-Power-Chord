@@ -46,12 +46,13 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 ### Steps
 1. **Done:** the motions out of DMC3, its rules, the design with K (three rounds, above).
 2. **Done, K accepted the film (2026-12-23):** Wild Stomp on Dante's model, `tools/dante_film.py`. The boot stands heel down, toes 32 degrees up: DMC3's pose, K keeps it. Nothing of it to be changed, the kick's weight is DMC3's.
-3. **Wild Stomp in the game: two tests done by K (2026-12-23), "almost there"; private.3 waits for his third.** `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section.
+3. **Wild Stomp in the game: three tests done by K (2026-12-23); private.4 waits for his fourth, only the bounce is new.** `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section.
    - *Works (K):* he steps on, the demon stays down, the kick throws it, dash, jump and guard get him out, the boot's height is good.
    - *His complaints, and what private.2 does:* the right gun fired, too (the shots were Ivory's, which is the right one: now Ebony's) · kicked at once though tapping (the demon was pushed along the floor, mostly when he began closer than 0.7 m: now held where it lay; early presses were lost: now every press counts, and the kick waits 26 frames instead of DMC3's 16)
      · the body flew off sideways ("away from him" went by the roots: now where he looks) · shot dead it burst under the boot (now shots leave it 1 HP and the kick follows at once) · refused though close (reach 1.5 m instead of 1.1, slider).
-   - *private.3:* Power Shot or Twosome Time came before the stomp: the demon lies flat for up to 1.9 s before its state says so (`NATIVE_NOTES.md`). If it still happens, the log says why (`stomp: no:`).
-   - *Force of the kick:* DMC3 throws faster and shorter (12 m/s, 4.9 m; `DMC3_NOTES.md`), ours goes 5.7 to 6.2 m. The log line `flight` gives our speed; then K decides whether to change it. **Then take out the lines marked TEMPORARY in `src/moves.lua`.**
+   - *Power Shot or Twosome Time before the stomp:* the demon lies or bounces for a while before its state says so (`NATIVE_NOTES.md`). private.3 took it once flat (K: works), private.4 also while it bounces, and presses it flat. The log says why a press near a landing demon was refused (`stomp: no:`).
+   - *Untested:* turning the kick to a second demon. The void has only one; wait until more demons can be stomped (K).
+   - *Force of the kick:* leaves as fast as DMC3's (12 m/s), but flies higher and further: 8.6 m instead of 4.9 (`NATIVE_NOTES.md`, `DMC3_NOTES.md`). Left as it is unless K wants it shorter.
 4. **Then:** the body as a projectile, time limit by style, a sound for the kick's swing. Then other demons, one by one.
 5. **Then Free Ride** (8-55 to be raised by 26 cm), last other guns in the ride.
 6. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.

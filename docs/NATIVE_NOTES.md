@@ -174,11 +174,21 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 
 ## 4b. Weapon switching
 
-- `PlayerDante.changeWeaponS(WeaponS forceWp, int forceID)` / `changeWeaponL(WeaponL forceWp,
-  int forceSubID)` perform the change. The mod gets previous-weapon cycling by sending the normal
-  change input and overriding `forceWp` with the previous entry of `slotWeaponS` / `slotWeaponL`.
-- The game only cycles forward: `ChangeWeaponS` / `ChangeWeaponL` (Special1 / Special2).
-- Also in this area: `updateWeaponChange`, `setWeaponSID`, `checkWeaponChangeActiveWeaponS/L`, and the
+- `PlayerDante.updateWeaponChange` (0x1419c9c60, called once per update from `doBeforeCharacterUpdateCommon`) does it in two parts:
+  1. **At the press** (trigger flag 0x2000 / 0x4000, pad `isEnable`, count >= static `SlotChangeMinimum`, not in Sin Devil
+     Trigger = `[this+0x9B0] == 2`): `slotChangeWS/WL` = Next (2) for this one update, and `currentSlotWSID` (+0x1940) /
+     `currentSlotWLID` (+0x1944) = (slot + 1) % count.
+  2. **When Dante is free:** `get_isWeaponS/LChange` is true as long as `get_nextWeaponS/L` (= list[slot]) isn't the current
+     weapon; then `changeWeaponS/L(next)`. Guns wait for more than swords do (tag 0x5868345e on layers 0 and 2, status
+     0x800), so their change often comes many frames after the press. `updateGunCancel`, `updateStyleCancel`,
+     `updateCommand`, `gunCheck`, `setDevilTrigger` make the same call.
+- `changeWeaponS/L` sets the current weapon and puts the slot index on it (`setSlotWeaponS/L`); it does nothing if the weapon
+  is the current one.
+- The game only cycles forward. **Previous weapon (v1.0.1):** in a pre-hook on `updateWeaponChange` the slot index goes two
+  back before the game adds its one. v1.0.0 changed the argument of the first `changeWeapon` call within 60 rendered frames
+  of the press instead, while the slot stood on the next weapon: a change that came later, or after a second press, went
+  to the next one.
+- Also in this area: `setWeaponSID`, `checkWeaponChangeActiveWeaponS/L`, and the
   `isWeaponS/LChange(Trigger)` flags.
 
 ### Weapon HUD (`app.ui1018GUI`)
@@ -194,7 +204,6 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   - `SlideState` = [SLIDE_IN, SLIDE_OUT, SLIDE_IN, SLIDE_OUT], so 3 = `SLIDE_OUT` (reverse);
   - `ChangeSE` = [SND_DF_UI_WP_CHANGE_GUN, ..._SWORD];
   - `ReverseChangeSE` = [SND_DF_UI_WP_CHANGE_BACK_GUN, ..._BACK_SWORD].
-- `changeWeaponS/L` receive the already-computed next weapon as `forceWp` (not -1).
 - Dante's HUD sound container plays nothing for change 3 (`ReverseChangeSE`), probably because those
   events aren't in his bank. The mod keeps change 2, which has a working sound, and swaps
   `SlideState[2]` to `SLIDE_OUT` for that one `update` call.

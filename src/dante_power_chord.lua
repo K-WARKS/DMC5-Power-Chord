@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v1.0.0
+-- v1.0.1
 --
 -- Controls. The mod's own buttons are set in the mod menu (defaults in brackets); Melee, Gun, Jump
 -- and Style follow the game's key config, and the mod fires vanilla actions (Devil Trigger, weapon
@@ -22,8 +22,8 @@
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
 --           checkButton(keyAssignArray[action], actionFlag) per action. Each check on Dante's pad sees
 --           the scheme's button state, built in the player's own bindings.
---   Weapons: previous weapon = the game's own weapon change with its target set to the previous slot
---           (PlayerDante.changeWeaponS / changeWeaponL take a forced weapon).
+--   Weapons: a press moves the game's slot index one forward at once, and the weapon follows when Dante is
+--           free to change (PlayerDante.updateWeaponChange). For a previous-weapon press the index goes one back.
 
 local CFG_FILE = "dante_power_chord.json"
 local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
@@ -200,12 +200,9 @@ local function wantsReturnTap()
     return true
 end
 
--- Last weapon-switch press per type: direction and frame. The game's change (changeWeaponS/L) and the
--- HUD slide (ui1018GUI.Watcher.update) can come later or in either order, so both follow the press.
-local wpPress = { S = { dir = "next", frame = -1000, changed = false, hud = false },
-                  L = { dir = "next", frame = -1000, changed = false, hud = false } }
-local WP_WINDOW = 60
-local prevRawForSynth = 0
+-- Direction of the last weapon-change press per type (S = sword, L = gun), read when the game takes the press
+local wpDir = { S = "next", L = "next" }
+local prevRawForSynth, prevKeysForSynth = 0, 0
 
 local SLOT_OF = {}   -- style -> style-change action flag
 local function slotButton(style)
@@ -234,16 +231,15 @@ local function buildSynth(R, K, scrollTap)
     if r.lockOn ~= 0 and R & r.lockOn ~= 0 then S = S | gLock end
     if R & r.sword ~= 0 then S = S | gWS end
     if R & r.gun   ~= 0 then S = S | gWL end
-    -- previous weapon: the normal change input; changeWeapon* is pointed at the previous slot
+    -- previous weapon: the normal change input; the slot index then goes back instead of forward
     if R & r.swordPrev ~= 0 then S = S | gWS end
     if R & r.gunPrev   ~= 0 then S = S | gWL end
-    local downR = R & ~prevRawForSynth
-    local function press(which, dir) wpPress[which] = { dir = dir, frame = frameNo, changed = false, hud = false } end
-    if downR & r.swordPrev ~= 0 then press("S", "prev") end
-    if downR & r.gunPrev   ~= 0 then press("L", "prev") end
-    if downR & r.sword ~= 0 then press("S", "next") end
-    if downR & r.gun   ~= 0 then press("L", "next") end
-    prevRawForSynth = R
+    local downR, downK = R & ~prevRawForSynth, K & ~prevKeysForSynth
+    prevRawForSynth, prevKeysForSynth = R, K
+    if downR & r.swordPrev ~= 0 then wpDir.S = "prev" end
+    if downR & r.gunPrev   ~= 0 then wpDir.L = "prev" end
+    if downR & r.sword ~= 0 or downK & gWS ~= 0 then wpDir.S = "next" end
+    if downR & r.gun   ~= 0 or downK & gWL ~= 0 then wpDir.L = "next" end
     S = S | K                                                  -- keyboard actions pass through
     if scrollTap then S = S | B(A.ChangeLockOn, GP.L3) end     -- KBM: scroll wheel = Change Target
     for i, f in ipairs(FACES) do
@@ -438,56 +434,49 @@ for _, m in ipairs(PI:get_methods()) do
 end
 
 ---------------------------------------------------------------------------------------------------
--- Previous weapon: when the game runs its own weapon change right after a previous-weapon press,
--- point it at the previous weapon in the loadout.
-local function prevInSlot(d, listField, curField)
-    local list = d:get_field(listField)
-    if not list then return nil end
-    local n = list:call("get_Count")
-    local items, cur = {}, d:get_field(curField)
-    for i = 0, n - 1 do
-        local v = list:call("get_Item", i)
-        if type(v) ~= "number" then v = v and v:get_field("value__") end
-        if v and v >= 0 then items[#items + 1] = v end
-    end
-    if #items < 2 then return nil end
-    for i, v in ipairs(items) do
-        if v == cur then return items[(i - 2) % #items + 1] end
-    end
-    return nil
-end
-local function hookWeaponChange(methodName, which)
-    local m = PD:get_method(methodName)
-    if not m then L("method not found: " .. methodName); return end
-    sdk.hook(m, function(args)
-        if not cfg.enabled then return end
-        local me = sdk.to_managed_object(args[2])
-        local d = getDante()
-        if not (me and d and me:get_address() == d:get_address()) then return end
-        local p = wpPress[which]
-        local asked = sdk.to_int64(args[3]) & 0xFFFFFFFF
-        local age = frameNo - p.frame
-        local note = "untouched"
-        if p.dir == "prev" and not p.changed and age <= WP_WINDOW then
-            local prev = (which == "S") and prevInSlot(d, "<slotWeaponS>k__BackingField", "<currentWeaponS>k__BackingField")
-                                         or prevInSlot(d, "<slotWeaponL>k__BackingField", "<currentWeaponL>k__BackingField")
-            p.changed = true
-            if prev ~= nil then
-                args[3] = sdk.to_ptr(prev)
-                note = "-> previous " .. prev
-                C("reverse" .. which)
-            else
-                note = "no previous found"
+-- Previous weapon. PlayerDante.updateWeaponChange moves the slot index forward in the frame of the press
+-- (slot = (slot + 1) % count, slotChange = Next); the change itself comes when Dante is free, for guns often
+-- much later, and always goes to the weapon in that slot. So for a previous-weapon press the index is put two
+-- back before the game adds its one: however late the change comes, and whoever asks for it, it's the right one.
+local WP = { S = { flag = "ChangeWeaponS", list = "<slotWeaponS>k__BackingField", slot = "<currentSlotWSID>k__BackingField", change = "<slotChangeWS>k__BackingField" },
+             L = { flag = "ChangeWeaponL", list = "<slotWeaponL>k__BackingField", slot = "<currentSlotWLID>k__BackingField", change = "<slotChangeWL>k__BackingField" } }
+local hudDir = { S = "next", L = "next" }   -- direction of the change the HUD is about to show
+do
+    local minimum = 2                        -- fewer weapons than this: the game doesn't move the index
+    pcall(function() minimum = math.max(PD:get_field("SlotChangeMinimum"):get_data(nil), 1) end)
+    local me, moved = nil, {}
+    local warned = false
+    sdk.hook(PD:get_method("updateWeaponChange"), function(args)
+        me, moved = nil, {}
+        if not cfg.enabled or not A then return end
+        local ok, e = pcall(function()
+            local d, p = getDante(), sdk.to_managed_object(args[2])
+            if not (d and p and p:get_address() == d:get_address()) then return end
+            me = d
+            local pad = d:get_field("<padInput>k__BackingField")
+            if not pad or not pad:get_field("<isEnable>k__BackingField") then return end
+            local pressed = pad:get_field("<buttonTriggerFlags>k__BackingField")
+            for which, w in pairs(WP) do
+                if pressed & A[w.flag] ~= 0 then
+                    hudDir[which] = wpDir[which]
+                    local list = d:get_field(w.list)
+                    local n = list and list:call("get_Count") or 0
+                    if wpDir[which] == "prev" and n >= minimum then
+                        moved[which] = d:get_field(w.slot)
+                        d:set_field(w.slot, (moved[which] - 2) % n)
+                    end
+                end
             end
+        end)
+        if not ok and not warned then warned = true; L("weapon change error (reported once): " .. tostring(e)) end
+    end, function(r)
+        for which, slot in pairs(moved) do   -- the game didn't take the press (Sin Devil Trigger): as it was
+            if me:get_field(WP[which].change) ~= 2 then me:set_field(WP[which].slot, slot) end
         end
-        if cfg.debugLog then
-            local cur = d:get_field(which == "S" and "<currentWeaponS>k__BackingField" or "<currentWeaponL>k__BackingField")
-            L(string.format("WP change%s asked=0x%X cur=%s press=%s age=%d %s", which, asked, tostring(cur), p.dir, age, note))
-        end
-    end, function(r) return r end)
+        me, moved = nil, {}
+        return r
+    end)
 end
-hookWeaponChange("changeWeaponS", "S")
-hookWeaponChange("changeWeaponL", "L")
 
 -- Weapon HUD (app.ui1018GUI.Watcher.update(SlotChange change, int index)): the slide animation and
 -- switch sound are picked from static tables indexed by the change type: SlideState = [SLIDE_IN,
@@ -497,19 +486,6 @@ hookWeaponChange("changeWeaponL", "L")
 do
     local WT = sdk.find_type_definition("app.ui1018GUI.Watcher")
     if WT then
-        if cfg.debugLog then pcall(function()
-            local function strs(fname)
-                local arr = WT:get_field(fname):get_data(nil)
-                local out = {}
-                for i = 0, arr:get_size() - 1 do
-                    local e = arr:get_element(i)
-                    out[#out + 1] = e and (e.call and e:call("ToString") or tostring(e)) or "nil"
-                end
-                return table.concat(out, ",")
-            end
-            L("weapon HUD SlideState=[" .. strs("SlideState") .. "] ChangeSE=[" .. strs("ChangeSE") ..
-              "] ReverseChangeSE=[" .. strs("ReverseChangeSE") .. "]")
-        end) end
         local slideArr, swapped = nil, nil
         pcall(function() slideArr = WT:get_field("SlideState"):get_data(nil) end)
         local m = WT:get_method("update")
@@ -520,21 +496,12 @@ do
             local w = sdk.to_managed_object(args[2])
             local t = w and w:get_field("slotType")            -- WL = 0, WS = 1
             local which = (t == 1) and "S" or "L"
-            local p = wpPress[which]
-            local age = frameNo - p.frame
-            local note = ""
-            if change == 2 and p.dir == "prev" and not p.hud and age <= WP_WINDOW and slideArr then
-                p.hud = true
-                local ok = pcall(function()
+            if change == 2 and hudDir[which] == "prev" and slideArr then
+                pcall(function()
                     local inState, outState = slideArr:get_element(2), slideArr:get_element(3)
                     slideArr:call("SetValue(System.Object, System.Int32)", outState, 2)
                     swapped = inState
                 end)
-                note = ok and " -> reverse slide" or " -> swap failed"
-                C("hudReverse" .. which)
-            end
-            if cfg.debugLog and change >= 2 then
-                L(string.format("WP hud%s change=%d press=%s age=%d%s", which, change, p.dir, age, note))
             end
         end, function(r)
             if swapped ~= nil then
@@ -545,7 +512,7 @@ do
         end)
     end
 end
-L("v1.0.0 loaded")
+L("v1.0.1 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -686,7 +653,7 @@ local ROLE_ORDER = { { "chord", "Stylish Chord" }, { "home", "Home Style" }, { "
                      { "sword", "Next Sword" }, { "swordPrev", "Previous Sword" },
                      { "gun", "Next Gun" }, { "gunPrev", "Previous Gun" } }
 
-local VERSION = "1.0.0"
+local VERSION = "1.0.1"
 local KEY_OPTS = {
     { "Ctrl", 17 }, { "Alt", 18 }, { "Shift", 16 }, { "Caps Lock", 20 }, { "Tab", 9 }, { "Space", 32 },
     { "Q", 81 }, { "E", 69 }, { "R", 82 }, { "F", 70 }, { "C", 67 }, { "V", 86 }, { "X", 88 }, { "Z", 90 },

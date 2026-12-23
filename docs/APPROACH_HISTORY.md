@@ -24,3 +24,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v0.41 | Chord indicator: SC_X ColorScale set in LateUpdateBehavior (yellow, brightness >1 glows); optional glass material colour | Pending test. |
 | v0.42 | Lock-On role (default RT); new defaults: Chord LT, Home RB, DT LB, Lock-On RT, red letters + glass indicator, settle 0, mash window 14 | Pending test. |
 | v1.0.0 | Release. Same code as v0.42. | Released. |
+| v1.0.1 | Fix: previous weapon went to the next one when the change came late (guns while shooting) or after a second press. The slot index itself now goes back at the press (NATIVE_NOTES 4b). Added tools/test_weapons.py. | Pending test. |

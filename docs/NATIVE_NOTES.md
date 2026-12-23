@@ -210,18 +210,26 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
 
 ## 4c. The Controls screen (`app.ui4000GUI`)
 
-Read from the code, nothing of it run for Dante yet. How V's screen was changed: Blake-Warks, `src/controls.lua` and
+Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per character). More on the menu itself: Blake-Warks,
 `docs/MIRAGE_EDGE.md`, *Button menu*.
 
 - Dante's list (`KeyAssign.init`, TargetID 1), GameActions in the order of the rows: 0 1 2 12 16 5 4 13 14 8 9 10 11 15. Keyboard: the same,
   then 3 (Taunt), 18 to 25. Keys: mouse left, mouse right, Space, mouse middle, F, LCtrl, LShift, E, Q, Z, C, V, X, LAlt, R, WASD, arrows.
 - Row names go by position from Dante's first text, Options_menu_5000 `371287ae-5a3e-4aec-9025-5fa4dd2d24f0`, in that same order.
 - The four style rows (8 to 11) are free for our own actions: `checkButton` can be given another button for these flags
-  (GamePadButton bits 0x10000000 to 0x80000000 are JoyCon buttons, unused on a pad here), so style changes don't need a real button.
+  (0x10000000, 0x20000000, 0x40000000 are JoyCon buttons, 0x80000 the Home button: never set on a PC), so style changes don't need a real button.
 - **Two rows with the same button:** `isUniqueKeyAssign` / `isUniqueKeyboardAssign` compare within one character's list and skip rows without a
   button. While they say no, `get_IsCanExit` is false: the screen can't be left.
 - **Keys the screen takes** (`ActionKeyList`, set in `.cctor`): A to Z, 0 to 9, arrows, mouse 1 to 5, Backspace, Enter, Space, left / right Shift, Ctrl, Alt,
   F1 to F12, comma, period, minus, slash. Not Tab, not Caps Lock. The scroll wheel is no `KeyboardKey`, so it can't be in a row.
+- **Who else reads the list, and by what:** `getParamString`'s neighbour (`LogDataSnapshotOriginal.getKeyAssign`) finds links by `ID`. The pause
+  menus' button overview (`ui3105GUI` / `ui8001GUI.updateControllerInfo`) goes over the static `ActionButtonList`: text i of `padInfoText` belongs to
+  the link whose `Button` is entry i, and its name is picked by that link's **`Default`** (its place in the same list). So never change a link's ID or
+  Default; only its place and its button. Names of our own are written over the texts after that call. (UBW gives links new Defaults, so V's overview
+  should show wrong names: not looked at yet.)
+- `updatePlayerPadInput` also refills GameManager's list of KeyLinks (+0xC8) from the save: after a change of the keys it has to be called, too.
+- A list of plain defaults may be the one from before the save is read: don't take it for the player's own layout.
+- REFramework: `thread.get_hook_storage()` is shared by all scripts hooking the same method. Use a name of your own in it.
 - Keyboard to pad (`HIDManager.applySimulatePadFromKeyboard`): for each KeyLink with GameAction < 18 the pad button in `keyAssignArray[GameAction]`;
   an action without a pad button is dead on the keyboard, too.
 - `keyAssignArray` has 26 entries, `PadInput.update` checks 0 to 16 only.

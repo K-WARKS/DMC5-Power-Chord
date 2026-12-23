@@ -15,7 +15,7 @@ DMC5_FUNCS=<path to funcs.tsv>
 | `field_xrefs.py 0x1888 [--filter Dante]` | Every instruction using a displacement (for example a field offset), grouped by function. This is how the style readers were found. |
 | `disasm.py PlayerDante::checkSpecial0` | Disassemble a function (by address or name substring) with call targets named. |
 | `callers.py 0x...` | Direct call sites of a function. Zero usually means it is called virtually or through a delegate, so hook its entry. |
-| `test_weapons.py src/dante_power_chord.lua` | Runs the script against a stand-in game: next / previous weapon, also while Dante is busy (needs `lupa`). Run before every build. |
+| `test_weapons.py`, `test_controls.py dist/dante_power_chord.lua` | Run the built script against a stand-in game (`standin.lua`, needs `lupa`). `build.py` runs both. |
 | `aob_check.py AOBList.ini` | Check a trainer's AOB cache against the current exe. |
 
 IL2CPP calling convention in this build: `rcx` = VM context, `rdx` = `this`, `r8`/`r9`/stack = parameters.

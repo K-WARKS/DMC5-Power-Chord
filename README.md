@@ -8,35 +8,41 @@ Each chord sends exactly what a frame-perfect vanilla player would: the style sw
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Version 1.0.1.
+Version 1.1.0.
 
 ## Controls
 
-Defaults in brackets. Melee, Gun, Jump and Style follow your in-game key config.
+All buttons and keys are in the game's own **Controls screen**, on Dante's page. The four style-change rows, which
+the scheme doesn't need, are Stylish Chord, Home Style, Previous Sword and Previous Gun there.
 
-| Input | Action |
-|---|---|
-| Stylish Chord [LT] + Melee / Gun / Jump / Style | Swordmaster / Gunslinger / Trickster / Royal Guard action |
-| Home Style [RB] + Melee / Gun / Jump / Style | Set Home Style to Swordmaster / Gunslinger / Trickster / Royal Guard |
-| Style [B] | Home Style action |
-| Devil Trigger [LB] | Devil Trigger (hold for Sin Devil Trigger) |
-| Lock-On [RT] | Lock-On |
-| D-pad Right / Left | Next / Previous Sword |
-| D-pad Up / Down | Next / Previous Gun |
+| Action | Pad | Keyboard & mouse |
+|---|---|---|
+| Stylish Chord (hold) + Melee / Gun / Jump / Style: Swordmaster / Gunslinger / Trickster / Royal Guard action | LT | Ctrl |
+| Home Style (hold) + Melee / Gun / Jump / Style: set the Home Style to that style | RB | Alt |
+| Style: Home Style action | B | Middle mouse |
+| Devil Trigger (hold for Sin Devil Trigger) | LB | F |
+| Lock-On | RT | Shift |
+| Next / Previous Sword | D-pad Right / Left | 2 / 1 |
+| Next / Previous Gun | D-pad Up / Down | E / Q |
+| Change Target | L3 | V, scroll wheel |
+| Reset Camera | R3 | C |
 
-Set Stylish Chord, Home Style, Devil Trigger, Lock-On and the four weapon buttons in the mod menu
-(Lock-On can be set to "None" to leave it on the game's own button). The mod
-fires vanilla actions through whatever buttons your key config binds them to, so remaps carry over.
+**The first start** puts this layout into Dante's list: buttons you had set in v1.0's mod menu stay as they were, so do
+your own bindings for the game's actions. If one of them sits on a button the mod needs, its row is left empty. Keys you
+had never changed move to the new layout. Your vanilla layout is put away and comes back when you turn the controls off.
 
-**Keyboard & mouse:** Stylish Chord = **Ctrl**, Home Style = **Alt** (its vanilla action, Reset Camera, is
-unbound while the mod is on), **scroll wheel** = Change Target (Ctrl's vanilla action). Both keys can be
-changed in the mod menu. Every other key follows the game's keyboard config.
+**Before uninstalling, turn "Power Chord controls" off in the mod menu.** The layout is part of your save. Without the
+mod, Stylish Chord, Home Style and the previous-weapon buttons would be the game's style changes; the Controls screen's
+default button puts that right, too.
 
 ## Options
 
 In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
-- **Power Chord controls** (default on): the control scheme itself.
+- **Power Chord controls** (default on): the control scheme itself. Off brings back your own vanilla layout.
+- **Buttons while Stylish Chord is held:** each of the four style actions can have a button of its own. A button the chord
+  doesn't use keeps its normal job, so with Trickster on RB, for example, Jump still jumps (and jump-cancels) in the chord.
+- **Scroll wheel = Change Target** (default on).
 - **Chord indicator** (default on): while the chord is on, the style letters and their glass turn red.
   Letter colour, brightness (above 1 glows) and whether the glass is coloured too are in the menu.
 - **Twosome Time Streamline** (default on): with Ebony & Ivory in Gunslinger, tapping Style is still
@@ -69,12 +75,12 @@ In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 ## Building releases
 
-```powershell
-./build.ps1
+```
+pip install lupa
+python3 build.py
 ```
 
-Creates `dist/DMC5-Power-Chord-REFramework-<version>.zip` and
-`dist/DMC5-Power-Chord-Fluffy-<version>.zip`.
+Puts `src/controls.lua` into the script, runs the tests in `tools/` and creates the script and both zips in `dist/`.
 
 ## Documentation
 

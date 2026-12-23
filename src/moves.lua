@@ -1,4 +1,4 @@
--- moves 9
+-- moves 10
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -13,7 +13,6 @@ local BANK, PATH = 390, "Animation/Player/pl0100/pl0100_PC_Moves.motbank"
 local STATE, POSE_BANK, POSE = "StyleGunSlinger.Pose", 2, 700
 local FULL = "setActionFullName(System.String, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean, System.Boolean, System.Boolean, app.GameModel.ActionPriority)"
 local FOOT, SHOT, KICK = 1, 2, 3
-local DEMONS = { ["app.Em0000"] = true }                 -- Hell Caina; the others one by one
 local HEIGHT, ANGLE, REACH = 0.3, 90.0, 1.5              -- where he may begin; DMC3: 45 degrees, 1.1 m (K kept being refused at 1.15 to 1.45)
 local AIM, FLIES = 45.0, 10.0                            -- the kick: degrees to either side, metres
 local SOLE = { -0.102, 0.347 }                           -- the sole of his boot as seen from his root: right, ahead
@@ -47,22 +46,34 @@ local function node(c) local f = c:get_field(b("cachedMotionFSM2")); return f an
 local function wrap(a) return (a + 180.0) % 360.0 - 180.0 end
 local function yawOf(c) local z = c:call("get_GameObject"):call("get_Transform"):call("get_AxisZ"); return math.deg(math.atan(z.x, z.z)) end
 local function turn(c, yaw) local a = math.rad(yaw) / 2.0; c:call("set_rotation", Quaternion.new(math.cos(a), 0.0, math.sin(a), 0.0)) end
-local function joint(c, n) local j = c:call("get_GameObject"):call("get_Transform"):call("getJointByName", n); return j and j:call("get_Position") or error("no joint " .. n) end
+local OTHER = { Chest = "Chest1" }                          -- Hell Judecca's chest has two joints and other names
+local function joint(c, n) local tr = c:call("get_GameObject"):call("get_Transform"); local j = tr:call("getJointByName", n) or OTHER[n] and tr:call("getJointByName", OTHER[n]); return j and j:call("get_Position") or error("no joint " .. n) end
 local function lies(e) local n = node(e); return n:find("DownLoopFace", 1, true) ~= nil or n:find("DamageDownFace", 1, true) ~= nil end
--- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for a while in the same motion. By motion (em0000_damage.motlist): from which frame on the boot can take it (under 0.7 m, slower than about 3 m/s), and from which on it is flat (hip, stomach and chest under 0.3 m for good). In between the boot presses it down
-local LANDS, FLAT = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "CollapseFace", "DamageSlam", "DamageWall", "DamageStraightBlown" },
-    { [202] = { 20, 59 }, [205] = { 30, 50 }, [212] = { 0, 67 }, [215] = { 32, 35 }, [232] = { 5, 27 }, [251] = { 30, 50 }, [252] = { 57, 57 }, [303] = { 0, 22 }, [402] = { 5, 19 }, [403] = { 5, 34 }, [500] = { 53, 57 }, [600] = { 83, 89 } }
+-- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for a while in the same motion. By demon and motion: from which frame on the boot can take it (under 0.7 m and slow), and from which on it is flat for good (tools/landing_frames.py). In between the boot presses it down
+local LANDS = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "CollapseFace", "DamageSlam", "DamageWall", "DamageStraightBlown" }
+local EMPUSA = { [202] = { 35, 73 }, [205] = { 34, 86 }, [212] = { 34, 55 }, [215] = { 30, 71 }, [232] = { 8, 41 }, [251] = { 34, 86 }, [252] = { 75, 85 }, [303] = { 0, 19 }, [402] = { 34, 86 }, [403] = { 35, 73 }, [500] = { 110, 138 }, [600] = { 105, 105 } }
+local ANGELO = { [202] = { 32, 54 }, [205] = { 39, 52 }, [212] = { 40, 53 }, [251] = { 39, 52 }, [252] = { 39, 52 }, [303] = { 1, 13 }, [402] = { 4, 34 }, [403] = { 4, 34 }, [500] = { 51, 58 } }
+-- Which demons he can stomp on
+local DEMONS = {
+    ["app.Em0000"] = { [202] = { 20, 59 }, [205] = { 30, 50 }, [212] = { 0, 67 }, [215] = { 32, 35 }, [232] = { 5, 27 }, [251] = { 30, 50 }, [252] = { 57, 57 }, [303] = { 0, 22 }, [402] = { 5, 19 }, [403] = { 5, 34 }, [500] = { 53, 57 }, [600] = { 83, 89 } },      -- Hell Caina
+    ["app.Em0001"] = { [205] = { 32, 44 }, [212] = { 121, 126 }, [215] = { 35, 35 }, [232] = { 32, 44 }, [252] = { 32, 44 }, [303] = { 1, 1 }, [500] = { 53, 58 }, [600] = { 71, 77 } },      -- Hell Antenora
+    ["app.Em0002"] = { [202] = { 46, 55 }, [205] = { 41, 56 }, [212] = { 46, 62 }, [215] = { 41, 70 }, [232] = { 49, 59 }, [251] = { 43, 61 }, [252] = { 99, 112 }, [303] = { 1, 23 }, [402] = { 35, 50 }, [403] = { 0, 3 }, [500] = { 163, 167 } },      -- Hell Judecca
+    ["app.Em0100"] = EMPUSA, ["app.Em0101"] = EMPUSA, ["app.Em0102"] = EMPUSA,      -- Empusa, Green Empusa, Red Empusa
+    ["app.Em0600"] = ANGELO, ["app.Em0601"] = ANGELO,                              -- Scudo Angelo, Proto Angelo
+}
+local function kindOf(e) return e:get_type_definition():get_full_name() end
+local function flatOf(e, id) local d = DEMONS[kindOf(e)]; return d and d[id] end
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
 -- true: the boot can take it; false: not yet, and how far it is; nil: neither
 local function down(e)
     if lies(e) then return true end
     if not lands(e) then return nil end
-    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id, f = l:call("get_MotionID"), l:call("get_Frame"); local flat = FLAT[id]; return flat ~= nil and f >= flat[1], string.format("motion %d at %.0f", id, f)
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id, f = l:call("get_MotionID"), l:call("get_Frame"); local flat = flatOf(e, id); return flat ~= nil and f >= flat[1], string.format("motion %d at %.0f", id, f)
 end
 -- still bouncing: over into the flat part of its landing while the foot comes down
 local function sink(e)
     if lies(e) then return false end
-    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id = l:call("get_MotionID"); local flat = FLAT[id]; if not flat or l:call("get_Frame") >= flat[2] then return false end
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id = l:call("get_MotionID"); local flat = flatOf(e, id); if not flat or l:call("get_Frame") >= flat[2] then return false end
     l:call("changeMotion", l:call("get_MotionBankID"), id, flat[2] + 0.0, SINKS, 2, 1); return true
 end
 
@@ -83,7 +94,7 @@ local function each(f) local l = sdk.get_managed_singleton("app.EnemyManager"):c
 local settling = false                                    -- one within reach is about to lie: a mashed button isn't Twosome Time then
 -- Does it lie there for him? how far, how many degrees off; else nil, why not, how far
 local function near(d, e)
-    local kind = e:get_type_definition():get_full_name(); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
+    local kind = kindOf(e); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
     if flat == nil then return nil end
     -- to its body, not to its root: the nearest place between hip and chest
     local h, c = joint(e, "Hip"), joint(e, "Chest"); local x, z = c.x - h.x, c.z - h.z; local k = math.max(0.0, math.min(1.0, ((p.x - h.x) * x + (p.z - h.z) * z) / math.max(x * x + z * z, 0.0001)))
@@ -136,10 +147,10 @@ local function war(d, e, before)
         local hc, go = x[1]:call("get_cachedHitController"), x[2]:call("get_GameObject"); hc:call("removeIgnoreHitObject(via.GameObject)", go); if before[i] ~= 0 then hc:call("addIgnoreHitObject", go, before[i]) end
     end
 end
-local changed = {}                                       -- Balrog's own numbers, put back after the kick
+local changed, kickId = {}, nil                          -- Balrog's own numbers, put back after the kick; the number by which its hit is known
 local function putBack() for i = #changed, 1, -1 do local c = changed[i]; pcall(c[1].set_field, c[1], c[2], c[3]) end; changed = {} end
 local function heavy(d)
-    putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref()
+    putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
     local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
     for k, x in pairs(HEAVY) do put(k, x) end
     if devil(d) then put("BlownTransType", DT_THROW) end
@@ -162,7 +173,7 @@ local function start(d, e, far, off)
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s", e:get_type_definition():get_full_name(), far, off, s.hp, node(d), how)
+    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s", kindOf(e), far, off, s.hp, node(d), how)
 end
 
 local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
@@ -265,7 +276,7 @@ end
 -- where a demon can be hit: its set of hurt shapes with the lowest number, the body's shape (the second one; the first is the head). Not "the one that is on": they are asked for anew every frame, and when this runs none is
 local HURT = {}                                          -- by type of demon
 local function hurt(o)
-    local rsc, kind = o:call("get_cachedRequestSetCollider"), o:get_type_definition():get_full_name()
+    local rsc, kind = o:call("get_cachedRequestSetCollider"), kindOf(o)
     local function set(i) local ok, u = pcall(rsc.call, rsc, "getRequestSetUserData(System.UInt32)", i); return ok and u and u:get_type_definition():get_full_name() == "app.DamageUserData" and num(u:get_field("DamageType")) ~= 1 and u or nil end      -- 1: no damage there, isHitSkip
     if not HURT[kind] then for i = 0, 200 do if set(i) then HURT[kind] = i; say("%s is hurt by set %d, %s shapes", kind, i, tostring(rsc:call("getNumCollidables(System.UInt32)", i))); break end end end
     local i = HURT[kind]; if not i then error("no hurt shapes on " .. kind) end
@@ -283,7 +294,8 @@ end
 local function follow()
     local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local moved = f.last and math.sqrt((q.x - f.last.x) ^ 2 + (q.z - f.last.z) ^ 2) or 0.0; f.last = q
     if up then f.seen = true elseif f.seen then f.down = true end                             -- down: it has touched the ground and slides
-    if not f.seen and f.t > 12 or f.t > 240 or f.down and moved < SLOW then land(); return end
+    if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
+    if f.t > 240 or f.down and moved < SLOW then land(); return end
     if f.stop then f.e:call("set_position", Vector3f.new(f.stop.x, q.y, f.stop.z)); return end
     if not f.seen or not f.hit then return end
     local mine = spots(f.e, LIMBS)
@@ -297,19 +309,22 @@ local function follow()
     end)
 end
 
--- FOR TESTS: a Hell Caina at the press of a button (menu), beside the way he looks
-local ordered, waited, side = 0, 0, 1
+-- FOR TESTS: a demon at the press of a button (menu), beside the way he looks; the numbers are app.EnemyID
+local ZOO = { { "Hell Caina", 0 }, { "Hell Antenora", 1 }, { "Hell Judecca", 2 }, { "Empusa", 3 }, { "Green Empusa", 4 }, { "Red Empusa", 5 }, { "Scudo Angelo", 14 }, { "Proto Angelo", 15 }, { "Riot (no stomp yet)", 7 }, { "Chaos (no stomp yet)", 8 }, { "Fury (no stomp yet)", 9 }, { "Baphomet (no stomp yet)", 10 }, { "Nobody (no stomp yet)", 13 }, { "Pyrobat (no stomp yet)", 17 }, { "Hellbat (no stomp yet)", 18 } }
+local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
+local ordered, waited, side = {}, 0, 1
 local function deliver()
-    local d = getDante(); if not d then return end
-    local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", 0)
-    if not p or not p:call("get_Ready") then if waited == 0 then m:call("requestLoad", 0, false) end; waited = waited + 1; if waited > 600 then say("no Hell Caina: its prefab didn't load"); ordered, waited = 0, 0 end return end
-    local a, q = math.rad(yawOf(d) + 20.0 * side), d:call("get_position"); side = -side; ordered, waited = ordered - 1, 0
-    if not p:call("instantiate(via.vec3)", Vector3f.new(q.x + math.sin(a) * 5.0, q.y, q.z + math.cos(a) * 5.0)) then say("no Hell Caina: not made") end
+    local d, id = getDante(), ordered[1][2]; if not d then return end
+    local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", id)
+    if not p or not p:call("get_Ready") then if waited == 0 then m:call("requestLoad", id, false) end; waited = waited + 1; if waited > 600 then say("no %s: its prefab didn't load", ordered[1][1]); ordered, waited = {}, 0 end return end
+    local a, q = math.rad(yawOf(d) + 20.0 * side), d:call("get_position"); side = -side; waited = 0
+    if not p:call("instantiate(via.vec3)", Vector3f.new(q.x + math.sin(a) * 5.0, q.y, q.z + math.cos(a) * 5.0)) then say("no %s: not made", ordered[1][1]) end
+    table.remove(ordered, 1)
 end
 
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
-    if ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered = 0 end
+    if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
@@ -332,7 +347,9 @@ local function flying(hc) return fly ~= nil and hc == fly.hc and not fly.down en
 local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
 
 -- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and in Devil Trigger for everything until the kick begins.
--- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight. The damage stays, always
+-- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight. The damage stays, always.
+-- The kick throws the demon under the boot, however tough (K). The type goes through a table of the demon's (CharCommonParam.DamageTypeConvert), which can make something else of it: so the answer of that is set, too (setDamageType: DamageActType, 11 is Blown; its flag 3 is "no reaction")
+local thrown                                             -- the DamageInfo of the kick on the demon under the boot
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("getReactionDamageType"), function(args)
     local store = thread.get_hook_storage(); store.info = nil; if not s and not fly then return end
     guarded("reaction", function()
@@ -344,10 +361,23 @@ end, function(r)
         local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
         if flying(store.hc) then if by then give = -1 end
         elseif kind > 0 and (by or s.phase ~= "kick" and devil(s.d)) then give = 0
-        elseif kind == HEAVY.DamageTypeBlown and s.phase == "kick" and #changed > 0 then away(info) end
+        elseif not by and s.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
+            if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(s.e), kind) end
+            thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(info)
+        end
         return give or false
     end)
     if give then return sdk.to_ptr(give & 0xFFFFFFFF) end return r
+end)
+
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType"), function(args) thread.get_hook_storage().info = (s or fly) and args[3] or nil end, function(r)
+    local a = thread.get_hook_storage().info
+    if a and thrown then guarded("throw", function()
+        if sdk.to_int64(a) ~= thrown then return end
+        thrown = nil; local info = sdk.to_managed_object(a); local was = num(info:get_field("DamageActType")); if was == 11 then return end
+        say("its table made %d of the throw", was); info:set_field("DamageActType", 11); info:call("offFlag", 3)
+    end) end
+    return r
 end)
 
 -- His shots leave it alive, and the swords until it has touched down (HitController.checkNoDieAttack, asked for every hit on the one that is hit): killed under the boot it bursts there and doesn't fly (K). Killed by the kick it flies first, that is the game's own way
@@ -370,10 +400,10 @@ return {
     menu = function()
         if not imgui.tree_node("DMC3 moves") then return end
         local ch, c = false, false
-        c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a Hell Caina that lies (locked on: only that one)", tune.stomp); ch = ch or c
+        c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
-        if imgui.button("For tests: a Hell Caina") then ordered = ordered + 1 end
+        c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

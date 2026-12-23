@@ -38,7 +38,7 @@ L.execute(f'press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end; both(10)'); exp
 L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; for _=1,5 do both(18); press({B}, 3, 0) end'); expect('a press every 21 frames keeps him there', (L.eval('MOVES.i'), L.eval('#MOVES.shells') >= 5), (2, True))
 
 print('-- when not'); cases = (('too far', 'demon(0, 2.9)', 'm away'), ('standing', 'demon(0, 1.4); MOVES.foe.node = "Locomotions.Walk"', None), ('still bouncing', 'demon(0, 1.4); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.DamageBlownFaceUpLand", 205, 20', 'not down yet, motion 205 at 20'), ('locked on to another', 'demon(0, 1.4, nil, true); demon(0, 4); MOVES.foe.node = "Locomotions.Walk"', None), ('another gun', 'demon(0, 1.4); loadout({0,2},{1,0})', None),
-    ('another demon', 'demon(0, 1.4, "app.Em0001")', "isn't one"), ('behind him', 'demon(0, -0.4)', 'degrees'), ('in the air', 'demon(0, 1.4); MOVES.ground = false', None), ('Sin Devil Trigger', 'demon(0, 1.4); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2', None))
+    ('another demon', 'demon(0, 1.4, "app.Em0301")', "isn't one"), ('behind him', 'demon(0, -0.4)', 'degrees'), ('in the air', 'demon(0, 1.4); MOVES.ground = false', None), ('Sin Devil Trigger', 'demon(0, 1.4); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2', None))
 for what, how, why in cases:
     L = game(); L.execute(how); L.execute(f'press({B})'); told = [x for x in L.eval('LOG').values() if 'stomp: no' in x]
     expect(what + ": the game's own action", (L.eval('MOVES.node'), L.eval('MOVES.vanilla'), bool(told) and why in told[0] if why else not told), ('BaseMove.Wait', 1, True)); expect('  errors', errors(L), [])
@@ -115,8 +115,19 @@ print("-- the kick's sounds")
 def heard(L): return [(L.eval(f'MOVES.sounds[{i}].f'), L.eval(f'MOVES.sounds[{i}].voice')) for i in range(1, L.eval('#MOVES.sounds') + 1)]
 L, hit = stomp(0); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('shout and whoosh, each once, before the hit', heard(L), [(9, True), (10, False)]); expect('  errors', errors(L), [])
 
-print('-- a Hell Caina for tests')
-CL = 'CLICK = "For tests: a Hell Caina"; MENU(); CLICK = nil; '
+print('-- the other demons')
+for kind, motion, early, at in (('0001', 205, 20, 40), ('0002', 212, 30, 50), ('0100', 202, 20, 40), ('0101', 205, 20, 40), ('0102', 215, 20, 40), ('0600', 202, 20, 40), ('0601', 500, 40, 52)):
+    J = '; MOVES.foe.joints = { Hip={0,.27,0}, Stomach={0,.25,-.23}, Chest1={0,.22,-.55}, Chest2={0,.2,-.8}, Head={0,.2,-1.2} }' if kind == '0002' else ''
+    def begins(frame): L = game(); L.execute(f'demon(0, 1.4, "app.Em{kind}"){J}; MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.DamageBlownFaceUpLand", {motion}, {frame}; press({B}, 3, 0)'); assert not errors(L), errors(L); return L.eval('MOVES.node') == 'StyleGunSlinger.Pose'
+    L = game(); L.execute(f'demon(0, 1.4, "app.Em{kind}"){J}; press({B}); while MOVES.i ~= 3 do both(1) end; both(5)'); expect(f'em{kind}: lying, stomp and kick; landing in frame {early} no, {at} yes', (L.eval('MOVES.i'), begins(early), begins(at), errors(L)), (3, False, True, []))
+
+print('-- the kick throws whatever he stands on')
+def struck(by, kind, table, phase=KICKING): L, hit = stomp(0); L.execute(ON + '; ' + phase); r = L.eval(f'{{struck(MOVES.foe, "{by}", {kind}, {table})}}'); assert not errors(L), errors(L); return r[1], r[2]
+expect('a tough one: no reaction by itself, thrown all the same', struck('kick', -1, -1), (11, False)); expect('its table makes a stagger of it: thrown', struck('kick', 4, 2), (11, False)); expect('it flies anyway: left alone', struck('kick', 4, 11), (11, False))
+expect('a shot: what it does by itself', struck('shot', -1, -1), (-1, True)); expect('a sword too', struck('sword', 4, 0), (0, False)); expect('before the kick nothing is changed', struck('shot', 0, 2, 'both(1)'), (2, False))
+
+print('-- a demon for tests')
+CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '
 L = game(); L.execute(CL + CL + 'both(3)'); expect('two presses, two demons, 5 m away, not on one place', (L.eval('#MOVES.spawned'), round(math.hypot(L.eval('MOVES.spawned[1].x'), L.eval('MOVES.spawned[1].z')), 1), L.eval('MOVES.spawned[1].x * MOVES.spawned[2].x') < 0), (2, 5.0, True)); expect('  errors', errors(L), [])
 L = game(); L.execute('MOVES.loaded = false; ' + CL + 'both(20)'); a = (L.eval('#MOVES.spawned'), L.eval('MOVES.asked')); L.execute('MOVES.loaded = true; both(3)'); expect('not loaded yet: asked for once, comes when it is there', (a, L.eval('#MOVES.spawned')), ((0, 1), 1))
 sys.exit(1 if bad else 0)

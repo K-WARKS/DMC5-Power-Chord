@@ -39,3 +39,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.4-private.7 | The body's hits: hurt shapes whether on or not; it reaches 1.2 m from any joint, hands and feet too (0.9 from hip, chest, head). Temporary log line: by how much it missed one. | K: works, also several in a line and in Devil Trigger; reach just right. Log: ten met, ten thrown. |
 | v1.1.4-private.8 | Sounds for the kick: five swings, six shouts to choose from, played from the menu, too; Balrog's sound list added to Dante's. Log lines for the body are out. | K: plain whoosh, long karate shout. Log: Balrog's sounds weren't there after adding his list. |
 | v1.1.4-private.9 | K's two sounds are the rule, the choice and Balrog's list are out. | |
+| v1.1.4-private.10 | Stomp on Hell Antenora, Hell Judecca, the Empusas, Scudo and Proto Angelo; the kick throws the one under the boot however tough it is; the test button makes any demon on the list. | |

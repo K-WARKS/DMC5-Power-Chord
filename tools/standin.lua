@@ -78,15 +78,15 @@ function rows(a, field) local r={}; for i, l in ipairs(a.t) do r[i]=l.f.GameActi
 function sums(a) local r={}; for i, l in ipairs(a.t) do r[l.f.GameAction]=l.f.ID.."/"..l.f.Default end; local s={}; for g=0,25 do s[#s+1]=r[g] or "-" end return table.concat(s," ") end
 -- For the moves (src/moves.lua, private build): Dante's place, motion layer and state machine, one demon with its own
 MOVES = { b=0, i=0, f=0, node="BaseMove.Wait", slots={}, count=1, shells={}, ignore={}, foe=nil, ground=true, lock=true, len={ [2]={ [700]=221 }, [390]={ 34, 29, 60 } }, all={}, set={ HitBackDir=7, DamageValue=80, GuardDmgValue=1, DmgReactionValue=100,
-  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64, BlownTransType=0, AddDamageHitStopTime=0 }, struck={}, spawned={}, rank=0, loaded=true }
+  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64, BlownTransType=0, AddDamageHitStopTime=0, AttackID=1052 }, struck={}, spawned={}, rank=0, loaded=true }
 do
   local M = MOVES; local function P(x,y,z) return { x=x, y=y, z=z } end; Vector3f.new = P; Quaternion = { new=function(w,x,y,z) return { w=w, x=x, y=y, z=z } end }; managed = 0
-  sdk.PreHookResult = { SKIP_ORIGINAL="skip" }; sdk.create_managed_string = function(x) return x end; re.on_script_reset = function(f) RESET=f end; imgui.slider_float = function(_,v) return false, v end
+  sdk.PreHookResult = { SKIP_ORIGINAL="skip" }; sdk.create_managed_string = function(x) return x end; re.on_script_reset = function(f) RESET=f end; imgui.slider_float = function(_,v) return false, v end; imgui.same_line = function() end
   re.on_pre_application_entry = function(n,f) if n=="UpdateMotion" then M.update=f end end
   local function ref(o) o.add_ref=function() return o end; return o end
   sdk.create_resource = function(k,p) assert(p=="Animation/Player/pl0100/pl0100_PC_Moves.motbank", p); return ref({ create_holder=function() return ref({}) end }) end
-  local single = sdk.get_managed_singleton; sdk.get_managed_singleton = function(n) if n=="app.EnemyManager" then return obj(n, { PrefabManager=obj("PrefabManager", {}, { requestLoad=function(id, p) assert(id==0 and p==false); M.asked=(M.asked or 0)+1 end,
-      getPrefab=function(id) assert(id==0); return M.loaded and obj("Prefab", {}, { get_Ready=true, instantiate=function(p) M.spawned[#M.spawned+1]=p; return {} end }) or nil end }) }, { getAliveEnemyList=obj("List", {}, { get_Count=function() return #M.all end, get_Item=function(i) return M.all[i+1].e end }) }) end
+  local single = sdk.get_managed_singleton; sdk.get_managed_singleton = function(n) if n=="app.EnemyManager" then return obj(n, { PrefabManager=obj("PrefabManager", {}, { requestLoad=function(id, p) assert(p==false); M.asked=(M.asked or 0)+1 end,
+      getPrefab=function(id) M.wanted=id; return M.loaded and obj("Prefab", {}, { get_Ready=true, instantiate=function(p) M.spawned[#M.spawned+1]=p; return {} end }) or nil end }) }, { getAliveEnemyList=obj("List", {}, { get_Count=function() return #M.all end, get_Item=function(i) return M.all[i+1].e end }) }) end
     if n=="app.HitManager" then return obj(n, { DamageList=obj("List", {}, { Add=function(x) M.struck[#M.struck+1]=x end }) }, {}) end; if n=="app.StylishManager" then return obj(n, {}, { get_stylishRank=function() return M.rank end }) end return single(n) end
   local PARTS = {}; for _, n in ipairs({ "AttackUserData", "DamageHitController", "DamageOwnerHitController", "DamageGameObject", "DamageUserData", "DamageCollidable", "DamageJointA", "DamageJointB", "Position", "Normal", "Direction" }) do PARTS[n] = true end
   sdk.typeof = function(n) return n end; M.sounds = {}
@@ -120,9 +120,12 @@ do
   demon(50, 50); M.foe.node = "Locomotions.Walk"
   function spared(hc) local h = HOOK["app.HitController:checkNoDieAttack"][1]; S = {}; h[1]({ 0, hc, M.info }); return h[2](0) == 1 end
   -- a hit on a demon that would do "kind" to it: what does it do? by: a summoned sword or anything else
-  function hitinfo(by) local go = obj("GameObject", {}, { getComponent=function() if by=="sword" then return obj("app.WeaponDevilSwordSheath", {}, {}) end end, get_Name=by }); return obj("DamageInfo", { Damage=10.0 }, { get_AttackHitController=obj("HitController", {}, { get_GameObject=go }), get_AttackUserData=function() return M.UD end }) end
+  function hitinfo(by) local go = obj("GameObject", {}, { getComponent=function() if by=="sword" then return obj("app.WeaponDevilSwordSheath", {}, {}) end end, get_Name=by }); return obj("DamageInfo", { Damage=10.0 }, { get_AttackHitController=obj("HitController", {}, { get_GameObject=go }), get_AttackUserData=function() return by=="kick" and M.UD or obj("app.AttackUserData", { AttackID=7 }, {}) end, get_address=0 }) end
   function reaction(at, by, kind) local h = HOOK["app.HitController:getReactionDamageType"][1]; S = {}; h[1]({ 0, at.hc, hitinfo(by) }); local x = h[2](kind) & 0xFFFFFFFF; return x == 0xFFFFFFFF and -1 or x end
   M.info = hitinfo("shot")
+  -- the same through setDamageType: "kind" is what the hit's own types give, "table" what the demon's table makes of it (Blown 11), -1 with the flag "no reaction"
+  function struck(at, by, kind, table) local i = hitinfo(by); i.f.DamageActType, i.flag = 0, true; local get = i.call; i.get_address = function() return i end; i.call = function(o,k,...) if k=="offFlag" then assert((...)==3); i.flag=false; return end return get(o,k,...) end
+    local h, st = HOOK["app.HitController:setDamageType"][1], {}; S = st; h[1]({ 0, at.hc, i }); local g = HOOK["app.HitController:getReactionDamageType"][1]; S = {}; g[1]({ 0, at.hc, i }); g[2](kind); i.f.DamageActType = table; i.flag = table == -1; S = st; h[2](0); return i.f.DamageActType, i.flag end
   function special0() local st = {}; S = st; local h = HOOK["app.PlayerDante:checkSpecial0"]; local skip = h and h[1][1]({ 0, DANTE }) == "skip"; if not skip then M.vanilla = (M.vanilla or 0) + 1 end; S = st; return h and h[1][2](skip and 0 or 1) or 1 end
   function downloop() local a = obj("DownLoop", { Timer=1.0 }, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; HOOK["app.fsm2.enemy.DownLoop:update"][1][1]({ 0, a }); return a.f.Timer end
   function motionstep() if M.soon then M.soon=M.soon-1; if M.soon<0 then M.soon=nil; M.b, M.i, M.f = 2, 700, 0 end end      -- the state begins with the next motions

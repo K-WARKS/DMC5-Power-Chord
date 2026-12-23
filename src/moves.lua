@@ -1,26 +1,28 @@
--- moves 1
+-- moves 2
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
--- WILD STOMP. Ebony & Ivory in hand, locked on to a demon that lies within reach: the Gunslinger action puts his right foot on it (motion 1), he shoots it with the left gun once per press (2), and kicks it away when the presses stop (3).
+-- WILD STOMP. Ebony & Ivory in hand, a demon lies within reach before him (locked on: only that one): the Gunslinger action puts his right foot on it (motion 1), he shoots it with the left gun once per press (2), and kicks it away when the presses stop (3).
+-- The body flies where he looks. While the leg goes back he turns to the demon he is locked on to by then, or to the nearest one, if it is within 45 degrees; "Straight Shot" leaves that out. Shots don't kill: the last bit is the kick's, so that the body always flies.
 -- Numbers: DMC3's (docs/DMC3_NOTES.md). He is in a state of the game's own, his pose after a change to Gunslinger (StyleGunSlinger.Pose: plays one motion, goes back to standing when it ends), and our motions take the place of that one.
 -- Dash, guard and jump are open in our motions' tracks and get him out; then this script only cleans up.
 local BANK, PATH = 390, "Animation/Player/pl0100/pl0100_PC_Moves.motbank"
 local STATE, POSE_BANK, POSE = "StyleGunSlinger.Pose", 2, 700
 local FULL = "setActionFullName(System.String, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean, System.Boolean, System.Boolean, app.GameModel.ActionPriority)"
-local FOOT, SHOT, KICK, HIGHER = 1, 2, 3, 10             -- HIGHER: the same three with the boot on top of a Hell Caina's body, 5.5 cm higher
+local FOOT, SHOT, KICK = 1, 2, 3
 local DEMONS = { ["app.Em0000"] = true }                 -- Hell Caina; the others one by one
-local HEIGHT, ANGLE, REACH = 0.3, 45.0, 1.1              -- where he may begin
+local HEIGHT, ANGLE, REACH = 0.3, 90.0, 1.5              -- where he may begin; DMC3: 45 degrees, 1.1 m (K kept being refused at 1.15 to 1.45)
+local AIM, FLIES = 45.0, 10.0                            -- the kick: degrees to either side, metres
 local SOLE = { -0.102, 0.347 }                           -- the sole of his boot as seen from his root: right, ahead
 local BLEND, THERE = 6.0, 12.0                           -- frames into each motion; frames of the first one in which he gets to his place
-local PLANTED, FIRES, HEARS, SOONEST, LAST = 20.0, 3.0, 4.0, 9.0, 16.0      -- foot on; in a shot: the bullet, a press counts from, the next shot at the soonest, none came: the kick
-local SLIPS = 0.26                                       -- metres: the demon has got away from under the boot
-local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the left gun's shot in Twosome Time
--- The kick: the right leg's shapes out of one of Balrog's combos (470) with the numbers of his heavy kick (555), but thrown back (Blown, 4) and with a reaction no small demon stands (his last of thirteen kicks, 540)
-local SET, KICKED, HEAVY = 470, 22.0, { DamageValue = 120.0, GuardDmgValue = 180.0, DmgReactionValue = 300.0, DamageTypeLean = 4, DamageTypeBlown = 4, HitEffType = 8, HitSeType = 5, HitStopTime = 5.0, StylishPoint = 250.0, DevilTriggerAdd = 96.0 }
+local PLANTED, FIRES, SOONEST, LAST = 20.0, 3.0, 9.0, 26.0     -- foot on; in a shot: the bullet, the next shot at the soonest, no press came: the kick. DMC3 kicks at 16 and hears a press only from 4 on: too easily lost (K); here every press counts, also while the foot goes up
+local SLIPS = 0.26                                       -- metres in one frame: something else has thrown the demon from under the boot
+local EBONY = 58                                         -- app.ShellID.EI_TwosomeTime_Ebony: the left gun is Ebony (its prefab has the model of his left hand)
+-- The kick: the right leg's shapes out of one of Balrog's combos (470) with the numbers of his heavy kick (555), but thrown (Blown, 4) where he looks (HitBackDir 4; the set's own 7 is "away from him", from root to root, and a body lies up to half a metre beside its root) and with a reaction no small demon stands (his last of thirteen kicks, 540)
+local SET, HITS, KICKED, HEAVY = 470, 17.0, 22.0, { HitBackDir = 4, DamageValue = 120.0, GuardDmgValue = 180.0, DmgReactionValue = 300.0, DamageTypeLean = 4, DamageTypeBlown = 4, HitEffType = 8, HitSeType = 5, HitStopTime = 5.0, StylishPoint = 250.0, DevilTriggerAdd = 96.0 }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, higher = true, reach = REACH }
+local tune = { stomp = true, straight = false, reach = REACH }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -38,19 +40,34 @@ local function lies(e) local n = node(e); return n:find("DownLoopFace", 1, true)
 local s = nil                                            -- the stomp: { d, e, phase, ... }
 
 ---------------------------------------------------------------------------------------------------
--- the demon he is locked on to, if it lies there for him; else why not (only for a demon that lies)
-local function foe(d)
-    if not tune.stomp or not d:call("get_isLockOn") or d:get_field(b("currentWeaponL")) ~= 0 or num(d:get_field(b("_currentDevilTrigger"))) == 2 then return nil end
-    local lock = d:get_field(b("lockOnTarget")); local work = lock and lock:get_field(b("_target")); local e = work and work:get_field(b("cachedCharacter")); if not e or not lies(e) then return nil end
-    local kind = e:get_type_definition():get_full_name(); if not DEMONS[kind] then return nil, kind .. " isn't one of its demons yet" end
-    if not d:call("isGround") then return nil, "he is in the air" end
-    local p, q = d:call("get_position"), e:call("get_position"); if math.abs(p.y - q.y) > HEIGHT then return nil, string.format("%.2f m higher or lower", p.y - q.y) end
+-- the demon he is locked on to
+local function locked(d)
+    if not d:call("get_isLockOn") then return nil end
+    local lock = d:get_field(b("lockOnTarget")); local work = lock and lock:get_field(b("_target")); return work and work:get_field(b("cachedCharacter"))
+end
+local function each(f) local l = sdk.get_managed_singleton("app.EnemyManager"):call("getAliveEnemyList"); for i = 0, (l and l:call("get_Count") or 0) - 1 do local e = l:call("get_Item", i); if e then f(e) end end end
+
+-- Does it lie there for him? how far, how many degrees off; else nil, why not, how far (only for a demon that lies)
+local function near(d, e)
+    local kind = e:get_type_definition():get_full_name(); if not lies(e) then return nil end
+    local p, q = d:call("get_position"), e:call("get_position")
     -- to its body, not to its root: the nearest place between hip and chest
     local h, c = joint(e, "Hip"), joint(e, "Chest"); local x, z = c.x - h.x, c.z - h.z; local k = math.max(0.0, math.min(1.0, ((p.x - h.x) * x + (p.z - h.z) * z) / math.max(x * x + z * z, 0.0001)))
-    local far = math.sqrt((h.x + x * k - p.x) ^ 2 + (h.z + z * k - p.z) ^ 2); if far > tune.reach then return nil, string.format("%.2f m away", far) end
+    local far = math.sqrt((h.x + x * k - p.x) ^ 2 + (h.z + z * k - p.z) ^ 2); if far > tune.reach then return nil, string.format("%.2f m away", far), far end
+    if not DEMONS[kind] then return nil, kind .. " isn't one of its demons yet", far end
+    if math.abs(p.y - q.y) > HEIGHT then return nil, string.format("%.2f m higher or lower", p.y - q.y), far end
     local m = joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0 - p.x, (c.z + m.z) / 2.0 - p.z; local off = wrap(math.deg(math.atan(mx, mz)) - yawOf(d))
-    if far > 0.3 and math.abs(off) > ANGLE then return nil, string.format("%.0f degrees to the side", off) end
-    return e, far, off
+    if far > 0.3 and math.abs(off) > ANGLE then return nil, string.format("%.0f degrees to the side", off), far end
+    return far, off
+end
+-- the demon for the stomp, how far, how many degrees off; else nil and why not
+local function foe(d)
+    if not tune.stomp or d:get_field(b("currentWeaponL")) ~= 0 or num(d:get_field(b("_currentDevilTrigger"))) == 2 or not d:call("isGround") then return nil end
+    local best, far, off, why, whyFar = nil, 99.0, nil, nil, 3.0
+    local function look(e) local f, o, w = near(d, e); if f then if f < far then best, far, off = e, f, o end elseif o and w < whyFar then why, whyFar = o, w end end
+    if d:call("get_isLockOn") then local e = locked(d); if e then look(e) end else each(look) end
+    if best then return best, far, off end
+    return nil, why
 end
 
 -- The bank sits behind the one slot the game uses for shared motions
@@ -94,7 +111,7 @@ local function finish(why)
     local x = s; s = nil; if not x then return end
     putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
-    say("over in '%s' (%s): %d shots, hp %.0f to %s, slid %.2f m; its states: %s", x.phase, why, x.shots, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.slid, table.concat(x.nodes, " > "))
+    say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
 
 local function start(d, e, far, off)
@@ -102,28 +119,49 @@ local function start(d, e, far, off)
     local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
     local yaw, now = math.deg(math.atan(mx - p.x, mz - p.z)), yawOf(d); if (mx - p.x) ^ 2 + (mz - p.z) ^ 2 < 0.0025 then yaw = now end
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a)
-    s = { d = d, e = e, at = e:get_address(), phase = "ask", t = 0, shots = 0, slid = 0.0, hp = e:call("get_hp"), nodes = {}, add = tune.higher and HIGHER or 0,
+    s = { d = d, e = e, at = e:get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     truce(d, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
     say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s", e:get_type_definition():get_full_name(), far, off, s.hp, node(d))
 end
 
-local function play(l, which) l:call("changeMotion", BANK, which + s.add, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.f, s.fired, s.pressed = 0.0, false, false end
+local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
 
--- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. No direction given: at what he is locked on to
+-- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
 local track
 local function fire()
-    if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize"); track:set_field("ShellID", IVORY) end
-    s.d:call("createShell(app.ShellTrack)", track); s.shots = s.shots + 1
+    if not track then
+        track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end
+        track = track:add_ref(); track:call("updateInitialize"); track:set_field("ShellID", EBONY); track:set_field("StartJointName", sdk.create_managed_string("L_WeaponHand"))
+    end
+    local h, c, m, a = joint(s.d, "L_WeaponHand"), joint(s.e, "Chest"), joint(s.e, "Stomach"), math.rad(yawOf(s.d)); local x, y, z = (c.x + m.x) / 2.0 - h.x, (c.y + m.y) / 2.0 - h.y, (c.z + m.z) / 2.0 - h.z; local n = math.sqrt(x * x + y * y + z * z)
+    track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); s.d:call("createShell(app.ShellTrack)", track); s.shots = s.shots + 1
 end
 
+-- The kick: where to, in degrees from where he looks now
+local function kick(d, l)
+    heavy(d); play(l, KICK); s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
+    local p = d:call("get_position"); local best, way = FLIES, nil
+    local function look(e, any)
+        if e:get_address() == s.at then return end
+        local q = e:call("get_position"); local x, z = q.x - p.x, q.z - p.z; local far, off = math.sqrt(x * x + z * z), wrap(math.deg(math.atan(x, z)) - s.kickYaw); if math.abs(off) <= AIM and (any or far < best) then best, way = far, off end
+    end
+    local e = locked(d); if e then look(e, true) end; if not way then each(look) end
+    s.kickTurn = way or 0.0; s.aimed = way and string.format("%.0f degrees at a demon %.1f m away", way, best) or "straight on, nobody there"
+end
+
+local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.0 - 2.0 * k) end
 local function place(f)
-    if s.phase == "kick" and s.stay == nil then local p = s.d:call("get_position"); s.stay = { p.x, p.z } end
-    local q, p = s.e:call("get_position"), s.d:call("get_position"); local x, z = q.x + s.to[1], q.z + s.to[2]
-    local k = s.phase == "foot" and math.min(1.0, f / THERE) or 1.0; k = k * k * (3.0 - 2.0 * k)
-    if s.stay then x, z = s.stay[1], s.stay[2] else x, z = s.from[1] + (x - s.from[1]) * k, s.from[2] + (z - s.from[2]) * k end
-    s.d:call("set_position", Vector3f.new(x, p.y, z)); if s.phase == "foot" then turn(s.d, s.from[3] + s.to[3] * k) end
+    local p = s.d:call("get_position")
+    if s.phase == "kick" then s.stay = s.stay or { p.x, p.z }; s.d:call("set_position", Vector3f.new(s.stay[1], p.y, s.stay[2])); if f <= HITS + 2.0 then turn(s.d, s.kickYaw + s.kickTurn * smooth(f / HITS)) end return end
+    local k = s.phase == "foot" and smooth(f / THERE) or 1.0; local x, z = s.root[1] + s.to[1], s.root[2] + s.to[2]
+    s.d:call("set_position", Vector3f.new(s.from[1] + (x - s.from[1]) * k, p.y, s.from[2] + (z - s.from[2]) * k)); if s.phase == "foot" then turn(s.d, s.from[3] + s.to[3] * k) end
+end
+-- The boot holds it where it lay: his shots and whatever else push it along the floor
+local function hold()
+    local q = s.e:call("get_position"); local x, z = q.x - s.root[1], q.z - s.root[2]; local far = math.sqrt(x * x + z * z); if far > SLIPS then return false end
+    s.pulled = s.pulled + far; s.most = math.max(s.most, far); if far > 0.0005 then s.e:call("set_position", Vector3f.new(s.root[1], q.y, s.root[2])) end return true
 end
 
 local function step()
@@ -133,19 +171,21 @@ local function step()
     if bk == POSE_BANK and id == POSE and s.t <= 12 then play(l, FOOT); return end      -- the state has begun, with its own motion
     if s.phase == "ask" then if s.t > 12 then finish("the state never came: " .. node(d)) end return end
     if bk ~= BANK then finish("he went on: " .. node(d)); return end
-    if id ~= (s.phase == "foot" and FOOT or s.phase == "shot" and SHOT or KICK) + s.add then finish("motion " .. id); return end
-    local q = s.e:call("get_position"); s.slid = math.max(s.slid, math.sqrt((q.x - s.root[1]) ^ 2 + (q.z - s.root[2]) ^ 2))
+    if id ~= (s.phase == "foot" and FOOT or s.phase == "shot" and SHOT or KICK) then finish("motion " .. id); return end
+    local down = lies(s.e)
     if s.phase ~= "kick" then
-        local pad = d:get_field(b("padInput"))
-        if d:get_field(b("currentStyle")) == 2 and pad:get_field(b("buttonTriggerFlags")) & A.Style ~= 0 and s.phase == "shot" and f >= HEARS then s.pressed = true end
-        local gone = not lies(s.e) and "it lies no more: " .. n or s.slid > SLIPS and "it slid away"
-        if gone and (s.phase == "shot" or f >= THERE) then say("kick at once, %s", gone); heavy(d); play(l, KICK)
+        if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & A.Style ~= 0 then s.pressed = true; s.presses = s.presses + 1 end
+        local gone = not down and "it lies no more: " .. n or not hold() and "thrown away" or s.phase == "shot" and s.e:call("get_hp") <= 1.5 and "the rest is the kick's"
+        if gone and (s.phase == "shot" or f >= THERE) then say("kick at once, %s", gone); kick(d, l)
         elseif s.phase == "foot" then if f >= PLANTED then play(l, SHOT) end
         else
             if not s.fired and f >= FIRES then s.fired = true; guarded("shot", fire) end
-            if s.fired and s.pressed and f >= SOONEST then play(l, SHOT) elseif f >= LAST then heavy(d); play(l, KICK) end
+            if s.fired and s.pressed and f >= SOONEST then s.pressed = false; play(l, SHOT) elseif f >= LAST then kick(d, l) end
         end
-    elseif f >= KICKED and #changed > 0 then putBack() end
+    else
+        if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
+        if f >= KICKED and #changed > 0 then putBack() end
+    end
     place(f)
 end
 
@@ -167,6 +207,11 @@ sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0")
     if store.answer then return sdk.PreHookResult.SKIP_ORIGINAL end
 end, function(r) local a = thread.get_hook_storage().answer; if a then return sdk.to_ptr(a) end return r end)
 
+-- His shots leave it alive (HitController.checkNoDieAttack, asked for every hit on the one that is hit): killed under the boot it bursts there and doesn't fly (K). Killed by the kick it flies first, that is the game's own way
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAttack"), function(args)
+    local store = thread.get_hook_storage(); store.spare = nil; if s and s.phase ~= "kick" then guarded("spare", function() store.spare = sdk.to_int64(args[2]) == s.e:call("get_cachedHitController"):get_address() end) end
+end, function(r) if thread.get_hook_storage().spare then return sdk.to_ptr(1) end return r end)
+
 -- It stays down as long as he stands on it: the time it lies there (app.fsm2.enemy.DownLoop) doesn't run out
 sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"), function(args)
     if s then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if s.phase ~= "kick" and x:read_qword(0x40) == s.at then x:set_field("Timer", 60.0) end end) end
@@ -180,9 +225,9 @@ return {
     menu = function()
         if not imgui.tree_node("DMC3 moves") then return end
         local ch, c = false, false
-        c, tune.stomp = imgui.checkbox("Wild Stomp: locked on to a Hell Caina that lies near him, Gunslinger action with Ebony & Ivory", tune.stomp); ch = ch or c
-        c, tune.higher = imgui.checkbox("  Boot on top of the body, as in the film (off: DMC3's height, 5.5 cm lower)", tune.higher); ch = ch or c
-        c, tune.reach = imgui.slider_float("  Reach in metres (DMC3: 1.1)", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
+        c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a Hell Caina that lies (locked on: only that one)", tune.stomp); ch = ch or c
+        c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
+        c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

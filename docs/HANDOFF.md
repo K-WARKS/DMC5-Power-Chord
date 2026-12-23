@@ -13,13 +13,13 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 2. **Wild Stomp:** over a downed enemy, firing again and again makes him hold it down with his foot while he shoots it, in a coup-de-grace manner, then he kicks it away.
 
 **Settled with K (2026-12-23):** a private version for him, with Fluffy and manual zips as usual, the moves on by default, nothing to buy; the public one stays as it is.
-- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, only while locked on to it; without lock-on Power Shot and Twosome Time stay. He kicks when K stops tapping or the time is up, at once if the enemy dies or gets up; dash, jump and guard get him out without the kick.
+- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, with or without lock-on (K after the first test); locked on: only that enemy, so locked on to another one Power Shot and Twosome Time stay. He kicks when K stops tapping or the time is up, at once if the enemy dies or gets up; dash, jump and guard get him out without the kick.
 - *The kicked body is a projectile (K):* it flies at the nearest demon within 45 degrees to either side of the kick, or at a locked-on one if that is another (the stomp's own lock-on is on the body: **Change Target during the stomp aims the kick**); with nobody there straight on.
   It goes through weaker demons and knocks them over, damages and staggers heavier ones, hits each once, stops at walls and big ones. Damage the kick's or more, tuned after the first test; style for every demon hit.
-  If the shots would kill: also a projectile. K's idea, the first to try: leave it at 1 HP and kill it at the end of the flight (`HitController.addHp(1 - hp, true)`, Blake-Warks' `IDEAS.md`).
+  If the shots would kill: also a projectile. Solved: shots leave it 1 HP, and a demon killed by the kick flies first and dies where it lands; that is the game's own way (log of the first test).
   Ordinary demons have no hits "for enemies" of their own (same place), so it needs one of ours that goes with the body.
 - *Code:* the script for the moves goes into this repo, never the motions; the public build leaves it out. The private zips stay on K's PC and take the public version's place, never both.
-- *Aim (K):* he turns to the target he changed to while the leg goes back (17 frames), at most 90 degrees to either side of where he looked when the stomp began, never behind, and only if it looks good. The kick itself sweeps to his left.
+- *Aim (K, simpler since the first test):* the kick goes straight on; while the leg goes back (17 frames) he turns to the demon he is locked on to by then, else to the nearest, if it is within 45 degrees. Built in private.2, waits for his test.
   **Option "Straight Shot", off by default:** the body goes exactly where he looks, no aiming. It may become the rule if the aimed kick isn't good.
 - **DMC3's rules are read (PS2 code): `DMC3_NOTES.md`; that is the reference for all numbers.** Free Ride's missing attack is 8-55.
 - **Third round, settled (2026-12-23), the design is complete:**
@@ -34,7 +34,7 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 ### What is known
 - **Both begin with an enemy on the ground** (DMC3's players keep one stunned there to ride it; out of the ride they leave by a "retreat jump"). So one piece comes first: finding a downed enemy near him and keeping it down.
 - DMC5 has nothing left of either: no class, method or state named after them (names of all functions and Dante's state machine searched).
-- **DMC5, an enemy on the ground: solved on paper,** see `NATIVE_NOTES.md`, *Downed enemies*: a flag says whether one lies and on which side, and its time is a number that can be held. Not tried in the game yet.
+- **DMC5, an enemy on the ground: solved, works in the game (Hell Caina),** see `NATIVE_NOTES.md`, *Downed enemies*: a flag says whether one lies and on which side, and its time is a number that can be held.
 - **Ebony & Ivory in Dante's state machine** (`dn_fsm.txt` in the kit, from `EbonyIvory` on), bank 300: `EI_HoneycombFire` (start 5200, fire 9100), `EI_TwosomeTime` (9200 to 9207, speed 1.5), `EI_RainStorm`. The way in: `PlayerDante.checkSpecial0` → `checkGunSlinger` (0x14185e750); shots:
   `WeaponEbonyIvory.doAttackL`, `WeaponEbony` / `WeaponIvory.createShell`. Inputs are data (`initCommand`, 0x141883810). Enemy step: `checkEnemyStep` (0x14185c0d0), `enemyStep`.
 - **Blake-Warks has done all of the DMC5 side for V.** Read before building: `docs/ANIMATION.md` (motions on the real model), `docs/STATE_MACHINES.md` (adding states), HANDOFF's *Lessons*; for Free Ride `docs/IDEAS.md`, *Riding the Behemoth*, with `src/ride.lua` and `src/ride_camera.lua`
@@ -46,17 +46,12 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 ### Steps
 1. **Done:** the motions out of DMC3, its rules, the design with K (three rounds, above).
 2. **Done, K accepted the film (2026-12-23):** Wild Stomp on Dante's model, `tools/dante_film.py`. The boot stands heel down, toes 32 degrees up: DMC3's pose, K keeps it. Nothing of it to be changed, the kick's weight is DMC3's.
-3. **NEXT, first test in the game, as small as it gets:** locked on to a downed Hell Caina within reach, Gunslinger action with Ebony & Ivory: foot on, shots while he taps, kick. No flying body, no aiming yet. Proposal, to be checked while building:
-   - *Motions:* `retarget()` in `tools/dante.py` gives local poses by joint; write them into a motion list of our own (writer: Blake-Warks `build/build_motions.py`, kit) under a new path and a bank of its own, ids in ascending order. 8-33, 8-34 and 8-39 as three motions.
-     The left arm's recoil begins between 23 and 24 of 8-34, the kick goes through at 62 of 8-39.
-   - *State:* without a new state machine file: borrow `EbonyIvory.EI_HoneycombFire.Start` (plays one motion, 300/5200, and goes to `Fire` when that ends) and put ours in its place by script, before its end; check what its parent does (`Pl0100HoneycombFireAction`, `SetupVHBlendRate`: aims his arms up and down, not wanted).
-     Read Blake-Warks' HANDOFF, *Lessons* (borrowed states, first frame of the borrowed motion, order of ids) and `STATE_MACHINES.md` first.
-   - *Demon:* `Down` in `tempStatus`, action 3100 or 3101; hold `DownLoop.Timer`; a shot will put it into 3102 or 3103, so see how it gets back to lying and whether the time begins anew (`NATIVE_NOTES.md`, *Downed enemies*).
-   - *Place:* he goes to 50 cm from its middle, as in DMC3, and the two must not push each other away (hit lists: Blake-Warks' `IDEAS.md`, *Who leaves whom alone*). The foot 7 cm higher on a Hell Caina than in DMC3 (in the film by IK): look at it in the game first.
-   - *Shots:* real ones of Ivory's or Ebony's left hand (`WeaponEbonyIvory.doAttackL`), 9 to 16 frames apart.
-   - *Input:* Twosome Time Streamline sits on the same button and must stand back there.
-   - The kick at first only as a hit that blows it away.
-4. **Then:** the body as a projectile, aiming and turning, Straight Shot, time limit by style, 1 HP until it lands. Then other demons, one by one.
+3. **Wild Stomp in the game: first test done by K (2026-12-23, v1.1.4-private.1), second build waits for his test (private.2).** `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section.
+   - *Works (K):* he steps on, the demon stays down, the kick throws it, dash, jump and guard get him out, the boot's height is good.
+   - *His complaints, and what private.2 does:* the right gun fired, too (the shots were Ivory's, which is the right one: now Ebony's) · kicked at once though tapping (the demon was pushed along the floor, mostly when he began closer than 0.7 m: now held where it lay; early presses were lost: now every press counts, and the kick waits 26 frames instead of DMC3's 16)
+     · the body flew off sideways ("away from him" went by the roots: now where he looks) · shot dead it burst under the boot (now shots leave it 1 HP and the kick follows at once) · refused though close (reach 1.5 m instead of 1.1, slider).
+   - *Not known:* **what** pushed the demon although the two leave each other alone. The log line `held back` says how much and how fast it still tries.
+4. **Then:** the body as a projectile, time limit by style, a sound for the kick's swing. Then other demons, one by one.
 5. **Then Free Ride** (8-55 to be raised by 26 cm), last other guns in the ride.
 6. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.
 

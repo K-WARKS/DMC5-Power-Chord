@@ -1,6 +1,6 @@
 """DMC3's moves for Dante as a motion list and motion bank of our own (private build only; the result is game data and stays out of the repo).
 usage: python3 tools/build_moves.py <out folder>       needs what tools/dante.py needs, and scipy
-Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39); 11, 12, 13 the same with the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film).
+Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
 The base is the game's own motion of Honeycomb Fire (300/5210): its joints and its sequence tracks, with our times in them. Key places are lent within the motion, the tables keep their size."""
 import os, sys, struct
 from dante import *
@@ -31,7 +31,7 @@ def pose(part, up, hold):
     P, err = retarget(F, feet); return P
 
 def edit(buf, m, hit, frames):
-    C, = clips(m); end = float(frames); co, = U(buf, U(buf, m.clip, 'Q')[0] + 8, 'Q'); H = U(buf, co + 40, '3Q'); struct.pack_into('<f', buf, co + 8, end); kind = hit['id'] % 10
+    C, = clips(m); end = float(frames); co, = U(buf, U(buf, m.clip, 'Q')[0] + 8, 'Q'); H = U(buf, co + 40, '3Q'); struct.pack_into('<f', buf, co + 8, end); kind = hit['id']
     place = {}                                           # the free key places by type
     want = {}
     def ask(track, name, ks): want[track, name] = ks
@@ -67,9 +67,8 @@ def edit(buf, m, hit, frames):
 def build(out):
     up, ctr, tops = lift(); print('boot up by %.3f m; sole at x %.3f z %.3f; body face up %.3f, face down %.3f' % (up, ctr[0], ctr[2], *tops))
     bm.edit_clips = edit; hits, motions = [], []
-    for add, h in ((0, 0.0), (10, up)):
-        for i, part, hold in ((1, FOOT, HOLD), (2, SHOT, HOLD), (3, KICK, 0)):
-            hit = dict(id=i + add, base=BASE, name='PC_Stomp_%d' % (i + add)); P = pose(part, h, hold); hits.append(hit); motions.append(bm.motion(hit, ids, P))
+    for i, part, hold in ((1, FOOT, HOLD), (2, SHOT, HOLD), (3, KICK, 0)):
+        hit = dict(id=i, base=BASE, name='PC_Stomp_%d' % i); P = pose(part, up, hold); hits.append(hit); motions.append(bm.motion(hit, ids, P))
     files = {'natives/x64/animation/player/pl0100/motlist/pl0100_pc_moves.motlist.85': bm.motion_list('pl0100_PC_Moves', hits, motions, ids[BASE].col[3]),
              'natives/x64/animation/player/pl0100/pl0100_pc_moves.motbank.1': bm.motion_bank([('Animation/Player/pl0100/motlist/pl0100_PC_Moves.motlist', BANK)])}
     for rel, data in files.items(): p = os.path.join(out, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(data); print(len(data), rel)

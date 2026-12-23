@@ -6,8 +6,10 @@ src = open(sys.argv[1], encoding='utf8').read(); here = os.path.dirname(os.path.
 def expect(what, got, want):
     print('ok  ' if got == want else 'FAIL', what, got, '' if got == want else f'(want {want})')
     if got != want: bad.append(what)
-def game(home=2):
-    L = LuaRuntime(unpack_returned_tuples=True); L.execute(open(os.path.join(here, 'standin.lua'), encoding='utf8').read()); L.execute(src)
+def game(home=2, tune=''):
+    L = LuaRuntime(unpack_returned_tuples=True); L.execute(open(os.path.join(here, 'standin.lua'), encoding='utf8').read())
+    if tune: L.execute('local old = json.load_file; json.load_file = function(n) if n == "dante_power_chord_moves.json" then return {' + tune + '} end return old(n) end')
+    L.execute(src)
     L.execute(f'''DANTE.f["<currentStyle>k__BackingField"] = {home}
       -- one frame: pad and style, then the style action (its window is open until the kick), then motions
       function both(n) for _=1,n or 1 do local before=#STYLED; frame(); if #STYLED>before then ANSWER=special0(); FLAGS=PAD.f["<buttonTriggerFlags>k__BackingField"] end; motionstep() end end
@@ -22,23 +24,40 @@ for name, home, down, up, button in (('plain Style, Home Style Gunslinger', 2, '
     expect('neither pushes the other', (ev('MOVES.ignore.dante.demon'), ev('MOVES.ignore.demon.dante')), (4, 4)); expect('it stays down', ev('downloop()'), 60.0)
     L.execute('both(16)'); a = ev('MOVES.d.yaw'); sx, sz = -0.102 * math.cos(a) + 0.347 * math.sin(a), 0.102 * math.sin(a) + 0.347 * math.cos(a)
     expect('the sole is over the middle of the chest', (round(ev('MOVES.d.x') + sx, 2), round(ev('MOVES.d.z') + sz, 2)), (0.14, 0.97))
-    L.execute(f'while MOVES.i ~= 12 do both(1) end; for _=1,6 do press({button}, 4, 6) end'); n = ev('#MOVES.shells')
-    expect('a press every 10 frames: a shot each', n in (6, 7), True); expect('fired where the recoil begins', set(ev('MOVES.shells').values()), {3}); expect('no Twosome Time in between', ev('MOVES.vanilla'), None)
-    L.execute('while MOVES.i == 12 do both(1) end'); expect('presses stop: the kick, with heavy numbers', (ev('MOVES.i'), ev('MOVES.set.DamageTypeBlown'), ev('MOVES.set.DamageValue')), (13, 4, 120.0))
+    L.execute(f'while MOVES.i ~= 2 do both(1) end; for _=1,6 do press({button}, 4, 6) end'); n = ev('#MOVES.shells')
+    expect('a press every 10 frames: a shot each', n in (7, 8), True); expect('fired where the recoil begins', set(ev('MOVES.shells').values()), {3}); expect('no Twosome Time in between', ev('MOVES.vanilla'), None)
+    expect('shots go down into the body', (ev('MOVES.shot.y') < -0.7, abs(ev('MOVES.shot.x')) < 0.5), (True, True)); expect('and leave it alive', (ev('spared(MOVES.foe.hc)'), ev('spared({ get_address = function() return 1 end })')), (True, False))
+    L.execute('while MOVES.i == 2 do both(1) end'); expect('presses stop: the kick, with heavy numbers, where he looks', (ev('MOVES.i'), ev('MOVES.set.DamageTypeBlown'), ev('MOVES.set.DamageValue'), ev('MOVES.set.HitBackDir')), (3, 4, 120.0, 4)); expect('the kick may kill', ev('spared(MOVES.foe.hc)'), False)
     L.execute('both(30)'); expect('numbers put back', (ev('MOVES.set.DamageTypeBlown'), ev('MOVES.set.DamageValue')), (-1, 80))
-    L.execute(up); L.execute('both(60)'); expect('the kick runs to its end', ev('MOVES.ended'), '390/13'); expect('the lists as before', (ev('MOVES.ignore.dante.demon'), ev('MOVES.ignore.demon.dante')), (None, None)); expect('the time runs again', ev('downloop()'), 1.0)
+    L.execute(up); L.execute('both(60)'); expect('the kick runs to its end', ev('MOVES.ended'), '390/3'); expect('the lists as before', (ev('MOVES.ignore.dante.demon'), ev('MOVES.ignore.demon.dante')), (None, None)); expect('the time runs again', ev('downloop()'), 1.0)
     expect('errors', errors(L), []); print('    ' + last(L))
 
-print('-- when not'); cases = (('too far', 'demon(0, 2.9)', 'm away'), ('standing', 'demon(0, 1.4); MOVES.foe.node = "Locomotions.Walk"', None), ('no lock-on', 'demon(0, 1.4); MOVES.lock = false', None), ('another gun', 'demon(0, 1.4); loadout({0,2},{1,0})', None),
-    ('another demon', 'demon(0, 1.4, "app.Em0001")', "isn't one"), ('behind him', 'demon(0, -0.4)', 'degrees'), ('in the air', 'demon(0, 1.4); MOVES.ground = false', 'air'), ('Sin Devil Trigger', 'demon(0, 1.4); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2', None))
+print('-- slow and early presses, without lock-on')
+L = game(); L.execute(f'MOVES.lock = false; demon(0, 1.8); press({B}, 3, 1)'); expect('not locked on: it begins all the same, from 1.2 m', (L.eval('MOVES.node'), L.eval('ANSWER')), ('StyleGunSlinger.Pose', 1))
+L.execute(f'press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end; both(10)'); expect('a press while the foot goes up is a shot', L.eval('#MOVES.shells') + (1 if L.eval('MOVES.f') < 3 else 0), 2)
+L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; for _=1,5 do both(18); press({B}, 3, 0) end'); expect('a press every 21 frames keeps him there', (L.eval('MOVES.i'), L.eval('#MOVES.shells') >= 5), (2, True))
+
+print('-- when not'); cases = (('too far', 'demon(0, 2.9)', 'm away'), ('standing', 'demon(0, 1.4); MOVES.foe.node = "Locomotions.Walk"', None), ('locked on to another', 'demon(0, 1.4, nil, true); demon(0, 4); MOVES.foe.node = "Locomotions.Walk"', None), ('another gun', 'demon(0, 1.4); loadout({0,2},{1,0})', None),
+    ('another demon', 'demon(0, 1.4, "app.Em0001")', "isn't one"), ('behind him', 'demon(0, -0.4)', 'degrees'), ('in the air', 'demon(0, 1.4); MOVES.ground = false', None), ('Sin Devil Trigger', 'demon(0, 1.4); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2', None))
 for what, how, why in cases:
     L = game(); L.execute(how); L.execute(f'press({B})'); told = [x for x in L.eval('LOG').values() if 'stomp: no' in x]
     expect(what + ": the game's own action", (L.eval('MOVES.node'), L.eval('MOVES.vanilla'), bool(told) and why in told[0] if why else not told), ('BaseMove.Wait', 1, True)); expect('  errors', errors(L), [])
 
+print('-- the kick\'s way')
+def way(*others, lock=None, straight=False):
+    """in degrees from where he looked: others = (degrees, metres) of standing demons, lock = which of them he is locked on to when the presses stop"""
+    L = game(tune='straight = true' if straight else ''); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end'); y = L.eval('MOVES.d.yaw'); x0, z0 = L.eval('MOVES.d.x'), L.eval('MOVES.d.z')
+    for i, (a, m) in enumerate(others): a = y + math.radians(a); L.execute(f'O{i} = demon({x0 + math.sin(a) * m}, {z0 + math.cos(a) * m}, nil, true); O{i}.node = "Locomotions.Walk"')
+    if lock is not None: L.execute(f'DANTE.f["<lockOnTarget>k__BackingField"].f["<_target>k__BackingField"].f["<cachedCharacter>k__BackingField"] = O{lock}.e')
+    L.execute('while MOVES.i == 2 do both(1) end; both(20)'); assert not errors(L), errors(L); return round(math.degrees(L.eval('MOVES.d.yaw') - y))
+expect('nobody there: straight on', way(), 0); expect('the nearest within 45 degrees', way((30, 5), (-20, 3)), -20); expect('one at 60 degrees: straight on', way((60, 3)), 0); expect('too far away: straight on', way((10, 14)), 0)
+expect('the one he is locked on to, though another is nearer', way((30, 5), (-20, 3), lock=0), 30); expect('locked on to one behind him: the nearest before him', way((170, 5), (-20, 3), lock=0), -20); expect('Straight Shot: exactly where he looks', way((-20, 3), straight=True), 0)
+
 print('-- ways out')
-L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 12 do both(1) end; MOVES.foe.node = "Dies.DieDownFaceUp"; both(2)'); expect('it dies: the kick at once', L.eval('MOVES.i'), 13)
-L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 12 do both(1) end; MOVES.foe.z = MOVES.foe.z + 0.3; both(1)'); expect('it slides away: the kick at once', L.eval('MOVES.i'), 13)
+L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; MOVES.foe.hp = 1; both(2)'); expect('only its last bit left: the kick at once', L.eval('MOVES.i'), 3)
+L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; MOVES.foe.node = "Damages.DamageBlown"; both(2)'); expect('it lies no more: the kick at once', L.eval('MOVES.i'), 3)
+L = game(); L.execute(f'demon(0, 1.4); press({B}); both(4); for _=1,30 do MOVES.foe.x = MOVES.foe.x + 0.02; both(1) end'); expect('pushed along the floor: held, no kick', (L.eval('MOVES.i'), abs(L.eval('MOVES.foe.x')) < 0.001), (2, True))
 L = game(); L.execute(f'demon(0, 1.4); press({B}); both(8); MOVES.b, MOVES.i, MOVES.node = 500, 1, "Avoid.Dash"; both(1)'); expect('a dash: out, no kick, lists as before', ('Avoid.Dash' in last(L), L.eval('MOVES.i'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.set.DamageValue')), (True, 1, None, 80)); expect('errors', errors(L), [])
 L = game(); L.execute(f'demon(0, 1.4); MOVES.ignore.dante.demon = 2; press({B}); both(3)'); expect('an entry that was in the list stays in it', L.eval('MOVES.ignore.dante.demon'), 6); L.execute('RESET()'); expect('and goes back', (L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.ignore.demon.dante')), (2, None))
-L = game(); L.execute(f'MOVES.node, MOVES.b, MOVES.i, MOVES.f = "StyleGunSlinger.Pose", 2, 700, 30; demon(0, 1.4); press({B}); both(10)'); expect('out of that very pose', (L.eval('MOVES.i'), L.eval('MOVES.node')), (11, 'StyleGunSlinger.Pose'))
+L = game(); L.execute(f'MOVES.node, MOVES.b, MOVES.i, MOVES.f = "StyleGunSlinger.Pose", 2, 700, 30; demon(0, 1.4); press({B}); both(10)'); expect('out of that very pose', (L.eval('MOVES.i'), L.eval('MOVES.node')), (1, 'StyleGunSlinger.Pose'))
 sys.exit(1 if bad else 0)

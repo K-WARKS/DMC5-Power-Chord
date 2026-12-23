@@ -363,8 +363,13 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
   | Nobody 0500 | none | 0.25 | ? | |
   | Riot 0200, Chaos 0201, Fury 0202 | 0.50 | 0.29 | 1.7 to 2.8 | lizards, 1.8 m from hip to head |
   | Baphomet 0300, Lusachia 0301 | 0.41 | 0.22 | 2.35 | float |
-  | Hell Judecca 0002 | none | none | 2.23 | its lying ones are in bank 50, not read |
+  | Hell Judecca 0002 | none | flat | 2.23 | bank 50 (`em0002_damage2`), 2/601 is missing |
   | Empusa Queen 0103 | 0.39 | 0.41 | 3.67 | an Empusa twice the size |
   | Behemoth 0400 | none | 1.19 | | |
 
   Names by the files; which numbers are Chaos and Fury is taken from their files' names (`riot_slasher`, `riot_red`).
+  The chest joint says little about where a boot can stand: the lizards' and Baphomet's middle is 0.7 to 1 m high lying face down, their flanks are low (`tools/lying_sheet.py`).
+- **Pyrobat 0800, Hellbat 0801** ("byakhee"): lie like the others. The Hellbat's explosion: `Em0801.requestExplodeFromPlayer(isFromBuster)` (0x14073b010) sets a flag that `updateExplode` obeys, but only once it is about to explode (0xfb0, `startExplode`), and not when its weak spot is broken (0xee8). Its hits: 22 for players (1000, 3 m), **23 for other demons (1200, reaction 400, Blown, 6.5 m)**, 26 and 27 the same after a Buster and a finisher.
+- **Into a wall:** a flying demon asks `DamageBlownBase.isHitWall` (0x141a3aab0: its character controller touches one; never when it is dying), then `setWallDamage`; the state is `DamageWall`.
+- **Balrog's flames:** `onOwnerAttackHit` gets every hit of Dante's; `addPouchCount` counts those whose `AttackID` differs from the last one, ten within a time ignite it (`updatePunchMode`), while it burns they make it burn longer. That way is left early if a field of the player at 0x18cc isn't 0 (most likely: kick mode); in kick mode the performance ignites it (`updateKickMode`).
+  Each kick has a second set for burning gloves (454 and 462, 555 and 561). Our kick has set 470's `AttackID` 1052, one of Balrog's, so it should count as it is; not tried.

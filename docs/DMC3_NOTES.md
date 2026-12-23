@@ -1,7 +1,7 @@
 # DMC3 HD: Dante's motions
 
 Read on K's files 2026-12-23 with `tools/dmc3mot.py`; all 438 motions of his parse to the last byte. The files stay on K's PC: kit, `dmc3/pac`.
-`dmc3.exe` is encrypted on the disk by Steam's copy protection. It is left alone, so **what only the code knows is open**: damage, hits per loop, how fast mashing makes the loop, ranges.
+`dmc3.exe` is encrypted on the disk by Steam's copy protection and left alone. The code is read in the **PS2 Special Edition, EU** (`SLES_541.86`, K's disc; kit `dmc3/ps2`): all 438 motions, the scripts and the number tables (slots 9 to 11 of `pl000.pac`) are the same there as in HD. Timers there count in 60ths, scaled by the length of a frame.
 First worked out for the PS2 version by others: `luismateusvargas/dmc-model-extractor`, `AtomechLLC/game-animation-library` (PR 49, motion scripts). Written anew here.
 
 ## Files
@@ -11,21 +11,29 @@ First worked out for the PS2 version by others: `luismateusvargas/dmc-model-extr
   Joints without a mask belong to another motion (shots move only the upper body).
 - **Scripts:** see `Scripts` in the tool. Step 04 opens the next actions: high digit 3 = remembered, 1 = done at once; low digit 0 melee, 4 style, 5 jump, 6 guard, 8 dash, a gun, f the end.
 
-## Wild Stomp
-Gunslinger, Ebony & Ivory, shoot again and again near a downed enemy.
+## Wild Stomp (action 136, code 0x2795f0, start 0x24c040)
+- **Start:** a downed enemy less than 110 cm away, height within 30 cm, within 45 degrees to either side of where he looks. Locked on: only that enemy. He is put 50 cm from it and held there while he is within 100 cm.
 | Motion | Frames | |
 |---|---|---|
 | 8-33 | 0-20 | right foot up and onto the body, there from 16 on |
-| 8-34 | 21-36, loop | the **left** gun fires straight down, one recoil per round, from 23 to 24: 3.75 shots a second at normal speed. The right arm stays drawn back |
+| 8-34 | 21-36 | one shot of the **left** gun straight down, one recoil; begun anew for every shot |
 | 8-39 | 45-105 | right leg back, then the kick: through the body at 62, head height at 66 to 73. Guard, style, dash from 80, melee, jump, gun from 81, walking from 100 |
-| 8-35 | 37-52 | foot off again without a kick; the PS2 code plays 33, 34, 39 (after PR 49), when this one comes isn't known |
+- **Shots:** a press from 4 frames after a shot on counts, the next shot comes at 9 at the earliest (6.7 a second); without a press he waits for the motion's end, 16 (3.75 a second).
+- **How long: a Crazy Combo.** At every shot the game asks whether he is mashing enough, more strictly every 40 frames: more than 6 presses no further apart than 13 frames, later more than 3 no further apart than 11, 9; the last step can't be met. So it is over after 80 frames at the style ranks 0 to 3, 160 at 4 and 5, 200 at 6 and 7 (0x596b04, `0x61ae78`), or as soon as he stops: **then the kick.**
+- **Enemy dead, up or moved more than 24 to 28 cm:** the kick at once.
+- 8-35 (foot off without a kick) isn't played.
 
 The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick there.
 
-## Free Ride
-Any style, Ebony & Ivory in hand: jump onto a downed enemy; the stick steers (players' guides). It has no name in the files. Taken for it by measuring, K to confirm by eye: `0-10` and `0-11` are the only basic motions with his right toe at the very spot of Wild Stomp's (29 up, 47 ahead).
-- `0-10`, 0-90, marked as a loop: lands with both feet on the body, left foot down to the floor by 27, stands with the right on it.
-- `0-11`, 91-232, marked as a loop: pushes off with the left foot (101 to 111), then rides sideways, both feet on the body, settled from 141.
-- **K: the attack after it is missing.** Not found by pose: all 438 motions searched, only 0-10, 0-11 and the stomp's stand on that spot (16-8 passes it in one frame). Guides: Shoot in the ride makes him spin and fire; it ends with a kick-off from the enemy, players' "retreat jump". A guess for the kick-off: `0-14` (0-103, off the left foot, 2.8 m ahead by 60).
-  Not it: `0-12`, `0-13` are Pole Play (hands stay on the pole). `8-36` to `38` and `8-40` have a script but no motion in the pack.
-- K may bring the **PS2 Special Edition's** program (`SLES_541.86` or `SLUS_213.61`): not encrypted, and PR 49 read moves out of it. It should say which motions the ride plays, speeds, hits, how the stomp ends and what mashing does.
+## Free Ride (state 0x228f90, start 0x243710)
+- **Start:** falling, less than 1 m over the ground, a downed enemy within 1 m to the side and less than 1 m below. No button, **no weapon asked for**; only the spin needs Ebony & Ivory in hand.
+| Part | Motion | |
+|---|---|---|
+| lands | 0-10, 0-30 | both feet on the body, left foot down to the floor |
+| pushes off, rides | 0-11, 91-232 | left foot pushes at 101 to 111, settled sideways from 141; loops from 186. Speed 0, +1 cm per frame each frame, up to 21.5 (12.9 m/s); some 21 m in all |
+| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28, then on until he looks ahead again (15 degrees). His script switches four times a round: most likely four shots. Then 0-11 again, blended |
+| jumps off | 0-9 from 7 | away from the way he rode |
+- **Steering:** he turns towards the stick by up to 6 degrees a frame, for 110 frames; after a spin no more.
+- **End:** after 110 frames (a spin is finished first), up to four times sooner when he is stopped (slower than half speed, a wall); on Jump; when the enemy is gone.
+- In 8-55 the toes are at floor height (3 cm), in 0-11 at 29: when put on a body, 8-55 has to be raised by 26.
+- **Not found:** what the ridden body does to others and to itself, all damage (in the enemies' code).

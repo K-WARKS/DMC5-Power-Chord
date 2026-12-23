@@ -19,7 +19,8 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
   If the shots would kill: also a projectile. K's idea, the first to try: leave it at 1 HP and kill it at the end of the flight (`HitController.addHp(1 - hp, true)`, Blake-Warks' `IDEAS.md`).
   Ordinary demons have no hits "for enemies" of their own (same place), so it needs one of ours that goes with the body.
 - *Code:* the script for the moves goes into this repo, never the motions; the public build leaves it out. The private zips stay on K's PC and take the public version's place, never both.
-- *Next:* K rips the PS2 Special Edition, **EU** (`SLES_541.86`: PR 49's addresses are for it: actions 0x263160, playing a motion script 0x250870), into the kit's `dmc3`. Has the US disc, too, if the EU one's speeds turn out to be made for 50 Hz.
+- *Aim (K):* Change Target during the stomp aims the kick; he turns to that target while the leg goes back, if it is no more than 90 degrees to either side of where he looked when the stomp began, and if it looks good.
+- **DMC3's rules are read (PS2 code): `DMC3_NOTES.md`.** Free Ride's missing attack is 8-55. Asked: does the stomp keep DMC3's time limit; does the ride need Ebony & Ivory; what the ridden body does to others.
 - *Enemies:* ordinary, man-sized ones with the shared downed state; first an Empusa or a Hell Caina.
 - *Ride:* Ebony & Ivory in hand, landing on a downed enemy with Jump held, any style. Steering, speed, others knocked aside and the end: as in DMC3.
 - DMC3 gives the timing and the number of hits, DMC5 the impact, effects and sounds.
@@ -34,7 +35,7 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
   (standing on a joint of a moving enemy, steering it, hits on others, the camera).
 
 ### Where the animation comes from
-- **DMC3 HD Collection: works.** Dante's motions are read (`docs/DMC3_NOTES.md`, `tools/dmc3mot.py`, `tools/dmc3view.py`). Wild Stomp = 8-33, 8-34 (loop), 8-39; Free Ride = 0-10, 0-11.
+- **DMC3 HD Collection: works.** Dante's motions are read (`docs/DMC3_NOTES.md`, `tools/dmc3mot.py`, `tools/dmc3view.py`). Wild Stomp = 8-33, 8-34 (loop), 8-39; Free Ride = 0-10, 0-11, 8-55, 0-9.
 - **Peak of Combat as FBX:** K looks for a Dante pack; those he has seem to be for scenes rather than fights. `tools/viewer/fbxanim.py` in Blake-Warks reads such files.
 - If neither works: made from DMC5's own motions of his, as some of V's were.
 

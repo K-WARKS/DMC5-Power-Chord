@@ -78,7 +78,7 @@ function rows(a, field) local r={}; for i, l in ipairs(a.t) do r[i]=l.f.GameActi
 function sums(a) local r={}; for i, l in ipairs(a.t) do r[l.f.GameAction]=l.f.ID.."/"..l.f.Default end; local s={}; for g=0,25 do s[#s+1]=r[g] or "-" end return table.concat(s," ") end
 -- For the moves (src/moves.lua, private build): Dante's place, motion layer and state machine, one demon with its own
 MOVES = { b=0, i=0, f=0, node="BaseMove.Wait", slots={}, count=1, shells={}, ignore={}, foe=nil, ground=true, lock=true, len={ [2]={ [700]=221 }, [390]={ 34, 29, 60 } }, all={}, set={ HitBackDir=7, DamageValue=80, GuardDmgValue=1, DmgReactionValue=100,
-  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64 } }
+  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64, BlownTransType=0 } }
 do
   local M = MOVES; local function P(x,y,z) return { x=x, y=y, z=z } end; Vector3f.new = P; Quaternion = { new=function(w,x,y,z) return { w=w, x=x, y=y, z=z } end }; managed = 0
   sdk.PreHookResult = { SKIP_ORIGINAL="skip" }; sdk.create_managed_string = function(x) return x end; re.on_script_reset = function(f) RESET=f end; imgui.slider_float = function(_,v) return false, v end
@@ -107,7 +107,11 @@ do
     e = ref(obj(kind or "app.Em0000", { ["<cachedMotionFSM2>"..BF]=obj("Fsm", {}, { getCurrentNodeName=function() return at.node end }) }, { get_position=function() return P(at.x,at.y,at.z) end, set_position=function(p) at.x,at.y,at.z=p.x,p.y,p.z end, get_GameObject=go2, get_cachedHitController=hc2, get_hp=function() return at.hp end, get_cachedMotion=obj("Motion", {}, { getLayer=function() return obj("Layer", {}, { get_MotionID=function() return at.motion or 601 end, get_Frame=function() return at.frame or 0 end, get_MotionBankID=function() return 3 end, changeMotion=function(b,i,f,blend) assert(b==3); at.motion, at.frame, at.blend = i, f, blend; at.joints.Chest, at.joints.Stomach = at.flat or at.joints.Chest, at.flat or at.joints.Stomach end }) end }) }))
     at.e = e; if other then return at end; f["<lockOnTarget>"..BF] = obj("LockOnObject", { ["<_target>"..BF]=obj("Work", { ["<cachedCharacter>"..BF]=e }, {}) }, {}); return at end
   demon(50, 50); M.foe.node = "Locomotions.Walk"
-  function spared(hc) local h = HOOK["app.HitController:checkNoDieAttack"][1]; S = {}; h[1]({ 0, hc }); return h[2](0) == 1 end
+  function spared(hc) local h = HOOK["app.HitController:checkNoDieAttack"][1]; S = {}; h[1]({ 0, hc, M.info }); return h[2](0) == 1 end
+  -- a hit on a demon that would do "kind" to it: what does it do? by: a summoned sword or anything else
+  function hitinfo(by) local go = obj("GameObject", {}, { getComponent=function() if by=="sword" then return obj("app.WeaponDevilSwordSheath", {}, {}) end end, get_Name=by }); return obj("DamageInfo", { Damage=10.0 }, { get_AttackHitController=obj("HitController", {}, { get_GameObject=go }), get_AttackUserData=obj("AttackUserData", { AttackID=846 }, {}) }) end
+  function reaction(at, by, kind) local h = HOOK["app.HitController:getReactionDamageType"][1]; S = {}; h[1]({ 0, at.hc, hitinfo(by) }); local x = h[2](kind) & 0xFFFFFFFF; return x == 0xFFFFFFFF and -1 or x end
+  M.info = hitinfo("shot")
   function special0() local st = {}; S = st; local h = HOOK["app.PlayerDante:checkSpecial0"]; local skip = h and h[1][1]({ 0, DANTE }) == "skip"; if not skip then M.vanilla = (M.vanilla or 0) + 1 end; S = st; return h and h[1][2](skip and 0 or 1) or 1 end
   function downloop() local a = obj("DownLoop", { Timer=1.0 }, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; HOOK["app.fsm2.enemy.DownLoop:update"][1][1]({ 0, a }); return a.f.Timer end
   function motionstep() if M.soon then M.soon=M.soon-1; if M.soon<0 then M.soon=nil; M.b, M.i, M.f = 2, 700, 0 end end      -- the state begins with the next motions

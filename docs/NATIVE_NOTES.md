@@ -332,3 +332,16 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
 - **Where a hit throws** (`HitController.setHitVec`, 0x142388320, by the attack data's `HitBackDir`): 4 AttackAngle = where the attacker looks; 7 ToAtkOwnerInverse = from the attacker's root to the target's. A lying body reaches up to half a metre beside its root, so 7 throws it anywhere.
 - **Sparing a target:** `HitController.checkNoDieAttack(info)` is asked for every hit on the one that is hit (only caller: `calcDamageValue`); true = the hit leaves it its last bit of life.
 - A demon killed by a hit of type Blown flies, lands and dies there. One killed while lying (`DieDownFaceUp` / `FaceDown`) ends on the spot.
+- **How fast and far a hit throws** (read 2026-12-23): the demon's own motion doesn't move it, a shared one does: `Animation/Enemy/CommonDamage`, four lists, bank 90 S, 91 M, 92 L, 93 LL. The hit chooses by `AttackUserData.BlownTransType` (0 to 3). `TransScalingDamage.setMotionTransScaling` (0x140987500) writes it into the character (`commonDamageTransMotionBankType`, 0x480).
+  On top a scale, `CustomTransScaleParamID` into `damagecustomtransscale.user` (kit `sh/out54`: XZ, up, down; Dante's own only make it shorter), at 0x440 / 0x444 of the character. Some demons have lists of their own (em0002, 0500, 0600, 0700, 6000), some only size M (em0101, 0300, 0800, 0801).
+  | Blown, 200 | speed at the start | highest | touches down | |
+  |---|---|---|---|---|
+  | S | 12 m/s | 1.1 m | 5.2 m, frame 32 | measured in the game: 4.7 m, 0.58 m high |
+  | M | 16 | 0.85 | 7 m, 29 | |
+  | L | 23 | 1.6 | 9.5 m, 29 | |
+  | LL | 34 | 2.8 | 18 m, 42 | |
+
+  From the files; after that it slides on in its landing motion, some 4 m from S.
+- **Reaction to a hit:** `getReactionDamageType` answers from the hit's own types only: `DamageTypeBlown` or `DamageTypeLean`, or -1 for none; -1 sets flag 8 of `DamageInfo` (no reaction). `setDamageType` (0x1423867b0) then converts by a table of the demon's, one row of it for lying ones. Minimum (0) on a lying one keeps it down: that is what Twosome Time's shots give.
+- **Devil Sword Dante's summoned swords** hit by `wp01_006_mirage.rcol`, component `app.WeaponDevilSwordSheath`. Those that throw: 9, 10, 17, 28, 29, 31, 35, 42, 43, 45, 47, 52, 53, 105 to 108, 111 and more. Ebony & Ivory: none (Twosome Time Lean 0, Power Shot Lean 2).
+- `_currentDevilTrigger`: 0 Human, 1 Devil, 2 Majin (Sin Devil Trigger), 3 Max.

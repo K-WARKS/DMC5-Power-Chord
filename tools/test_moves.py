@@ -68,4 +68,20 @@ L = game(); L.execute(f'demon(0, 1.4); press({B}); both(4); for _=1,30 do MOVES.
 L = game(); L.execute(f'demon(0, 1.4); press({B}); both(8); MOVES.b, MOVES.i, MOVES.node = 500, 1, "Avoid.Dash"; both(1)'); expect('a dash: out, no kick, lists as before', ('Avoid.Dash' in last(L), L.eval('MOVES.i'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.set.DamageValue')), (True, 1, None, 80)); expect('errors', errors(L), [])
 L = game(); L.execute(f'demon(0, 1.4); MOVES.ignore.dante.demon = 2; press({B}); both(3)'); expect('an entry that was in the list stays in it', L.eval('MOVES.ignore.dante.demon'), 6); L.execute('RESET()'); expect('and goes back', (L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.ignore.demon.dante')), (2, None))
 L = game(); L.execute(f'MOVES.node, MOVES.b, MOVES.i, MOVES.f = "StyleGunSlinger.Pose", 2, 700, 30; demon(0, 1.4); press({B}); both(10)'); expect('out of that very pose', (L.eval('MOVES.i'), L.eval('MOVES.node')), (1, 'StyleGunSlinger.Pose'))
+
+print("-- Devil Sword Dante's summoned swords, and Devil Trigger")
+def stomp(dt, extra=''):
+    L = game(tune=extra); L.execute(f'DANTE.f["<_currentDevilTrigger>k__BackingField"] = {dt}; demon(0, 1.4); press({B}, 3, 0)'); return L, lambda by, kind, who='MOVES.foe': L.eval(f'reaction({who}, "{by}", {kind})')
+KICKING = 'while MOVES.i == 2 do both(1) end; both(4)'; ON = 'while MOVES.i ~= 2 do both(1) end'
+for dt in (0, 1):
+    L, hit = stomp(dt); expect(f'Devil Trigger {dt}: a sword that would throw it only shakes it, from the first frame on', (hit('sword', 4), hit('sword', 9)), (0, 0)); expect('  what does no more than his shots stays as it is', (hit('sword', 0), hit('sword', -1), hit('shot', 0), hit('shot', -1)), (0, -1, 0, -1))
+    expect('  anything else that throws', hit('shot', 4), 0 if dt else 4); L.execute(ON); expect('  the same while he shoots', (hit('sword', 4), hit('shot', 4)), (0, 0 if dt else 4))
+    L.execute('O = demon(3, 3, nil, true)'); expect('  another demon is hit as ever', hit('sword', 4, 'O'), 4); expect('  it goes on', L.eval('MOVES.i'), 2)
+    L.execute(KICKING); expect('  the leg goes back: a sword neither throws nor kills it', (hit('sword', 4), L.eval('(function() MOVES.info = hitinfo("sword"); local x = spared(MOVES.foe.hc); MOVES.info = hitinfo("shot"); return x end)()')), (0, True))
+    expect('  size of the throw', L.eval('MOVES.set.BlownTransType'), 2 if dt else 0); expect('  the kick throws and may kill', (hit('kick', 4), L.eval('spared(MOVES.foe.hc)')), (4, False))
+    L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(10)'); expect("  on its way: a sword doesn't stop it, a shot does as ever", (hit('sword', 0), hit('sword', 4), hit('shot', 0)), (-1, -1, 0))
+    L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(1)'); expect('  down again: all as ever', (hit('sword', 4), hit('shot', 4)), (4, 4)); L.execute('both(130)'); expect('  size put back', L.eval('MOVES.set.BlownTransType'), 0); expect('  errors', errors(L), [])
+for n in (1, 3): L, hit = stomp(1, f'dtThrow = {n}'); L.execute(ON + '; ' + KICKING); expect(f'strength {n}', L.eval('MOVES.set.BlownTransType'), n)
+L, hit = stomp(1, 'dtThrow = 9'); L.execute(ON + '; ' + KICKING); expect('nonsense in the file: a strength there is', L.eval('MOVES.set.BlownTransType'), 3)
+L = game(); expect('no stomp: hits are left alone', L.eval('reaction(MOVES.foe, "sword", 4)'), 4)
 sys.exit(1 if bad else 0)

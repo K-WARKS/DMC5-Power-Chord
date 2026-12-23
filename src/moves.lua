@@ -1,10 +1,11 @@
--- moves 4
+-- moves 5
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
 -- WILD STOMP. Ebony & Ivory in hand, a demon lies within reach before him (locked on: only that one): the Gunslinger action puts his right foot on it (motion 1), he shoots it with the left gun once per press (2), and kicks it away when the presses stop (3).
 -- The body flies where he looks. While the leg goes back he turns to the demon he is locked on to by then, or to the nearest one, if it is within 45 degrees; "Straight Shot" leaves that out. Shots don't kill: the last bit is the kick's, so that the body always flies.
 -- Numbers: DMC3's (docs/DMC3_NOTES.md). He is in a state of the game's own, his pose after a change to Gunslinger (StyleGunSlinger.Pose: plays one motion, goes back to standing when it ends), and our motions take the place of that one.
+-- Devil Sword Dante's summoned swords go on hitting the demon, but don't throw it: not off the boot, and not out of its flight from the kick. In Devil Trigger the kick throws harder.
 -- Dash, guard and jump are open in our motions' tracks and get him out; then this script only cleans up.
 local BANK, PATH = 390, "Animation/Player/pl0100/pl0100_PC_Moves.motbank"
 local STATE, POSE_BANK, POSE = "StyleGunSlinger.Pose", 2, 700
@@ -21,10 +22,13 @@ local SLIPS = 0.26                                       -- metres in one frame:
 local EBONY = 58                                         -- app.ShellID.EI_TwosomeTime_Ebony: the left gun is Ebony (its prefab has the model of his left hand)
 -- The kick: the right leg's shapes out of one of Balrog's combos (470) with the numbers of his heavy kick (555), but thrown (Blown, 4) where he looks (HitBackDir 4; the set's own 7 is "away from him", from root to root, and a body lies up to half a metre beside its root) and with a reaction no small demon stands (his last of thirteen kicks, 540)
 local SET, HITS, KICKED, HEAVY = 470, 17.0, 22.0, { HitBackDir = 4, DamageValue = 120.0, GuardDmgValue = 180.0, DmgReactionValue = 300.0, DamageTypeLean = 4, DamageTypeBlown = 4, HitEffType = 8, HitSeType = 5, HitStopTime = 5.0, StylishPoint = 250.0, DevilTriggerAdd = 96.0 }
+-- How hard a hit throws is its BlownTransType: which of four flights the demon takes (Animation/Enemy/CommonDamage: S, M, L, LL). The kick has S; in Devil Trigger one of these: speed at the start, metres to where it touches down
+local DT_THROWS = { "Strong (M): 16 m/s, 7 m", "Stronger (L): 23 m/s, 9 m", "Strongest (LL): 34 m/s, 18 m" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, reach = REACH }
+local tune = { stomp = true, straight = false, reach = REACH, dtThrow = 2 }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
+tune.dtThrow = math.max(1, math.min(#DT_THROWS, math.tointeger(tune.dtThrow) or 2))
 
 local failed = {}
 local function say(fmt, ...) L(string.format("stomp: " .. fmt, ...)) end
@@ -55,6 +59,10 @@ local function sink(e)
 end
 
 local s = nil                                            -- the stomp: { d, e, phase, ... }
+local fly = nil                                          -- the demon on its way from the kick: { e, hc, t, seen }
+local function devil(d) return num(d:get_field(b("_currentDevilTrigger"))) == 1 end
+-- Is it one of Devil Sword Dante's summoned swords that hits?
+local function sword(info) local hc = info:call("get_AttackHitController"); local go = hc and hc:call("get_GameObject"); return go ~= nil and go:call("getComponent(System.Type)", sdk.typeof("app.WeaponDevilSwordSheath")) ~= nil end
 
 ---------------------------------------------------------------------------------------------------
 -- the demon he is locked on to
@@ -123,22 +131,24 @@ local changed = {}                                       -- Balrog's own numbers
 local function putBack() for i = #changed, 1, -1 do local c = changed[i]; pcall(c[1].set_field, c[1], c[2], c[3]) end; changed = {} end
 local function heavy(d)
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref()
-    for k, x in pairs(HEAVY) do local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
+    local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
+    for k, x in pairs(HEAVY) do put(k, x) end
+    if devil(d) then put("BlownTransType", tune.dtThrow); s.throw = DT_THROWS[tune.dtThrow] end
 end
 
 local function finish(why)
     local x = s; s = nil; if not x then return end
     putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
-    say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
+    say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s%s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", x.throw and ", Devil Trigger: " .. x.throw or "", table.concat(x.nodes, " > "))
 end
 
 local function start(d, e, far, off)
-    e:add_ref(); d:add_ref()
+    e:add_ref(); d:add_ref(); fly = nil
     local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
     local yaw, now = math.deg(math.atan(mx - p.x, mz - p.z)), yawOf(d); if (mx - p.x) ^ 2 + (mz - p.z) ^ 2 < 0.0025 then yaw = now end
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); local how = select(2, down(e)) or "lies"
-    s = { d = d, e = e, at = e:get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
+    s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
@@ -209,7 +219,17 @@ local function step()
     place(f)
 end
 
+-- its way from the kick, until it touches down (seen: it has left; down: it is over)
+local function follow()
+    local f = fly; f.t = f.t + 1; local n = node(f.e); local up = n:find("%.DamageBlown$") ~= nil
+    if up then f.seen = true elseif f.seen and not f.down or f.t > 12 and not f.seen then f.down = true; f.way[#f.way + 1] = n:match("[^%.]*$") .. "@" .. f.t end
+    -- TEMPORARY, to measure the strengths; without it: fly = nil when it is down
+    if f.t % 6 == 0 then local q = f.e:call("get_position"); f.way[#f.way + 1] = string.format("%d: %.2f/%.2f", f.t, math.sqrt((q.x - f.from.x) ^ 2 + (q.z - f.from.z) ^ 2), q.y - f.from.y) end
+    if f.t > 120 or not f.seen and f.down then say("flight, frame: metres/height: %s", table.concat(f.way, " ")); fly = nil end
+end
+
 re.on_pre_application_entry("UpdateMotion", function()
+    if fly and not guarded("flight", function() follow(); return true end) then fly = nil end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
@@ -227,9 +247,39 @@ sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0")
     if store.answer then return sdk.PreHookResult.SKIP_ORIGINAL end
 end, function(r) local a = thread.get_hook_storage().answer; if a then return sdk.to_ptr(a) end return r end)
 
--- His shots leave it alive (HitController.checkNoDieAttack, asked for every hit on the one that is hit): killed under the boot it bursts there and doesn't fly (K). Killed by the kick it flies first, that is the game's own way
+-- What a hit may do to the demon under his boot or on its way from the kick: nothing that takes it from there
+local function flying(hc) return fly ~= nil and hc == fly.hc and not fly.down end
+local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
+
+-- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and in Devil Trigger for everything until the kick begins.
+-- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight. The damage stays, always
+local logged, lastT = 0, 0
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("getReactionDamageType"), function(args)
+    local store = thread.get_hook_storage(); store.info = nil; if not s and not fly then return end
+    guarded("reaction", function() local hc = sdk.to_int64(args[2]); if flying(hc) or under(hc) then store.hc, store.info = hc, sdk.to_managed_object(args[3]) end end)
+end, function(r)
+    local store = thread.get_hook_storage(); local info = store.info; if not info then return r end
+    local give = guarded("reaction", function()
+        local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
+        if flying(store.hc) then if by then give = -1 end
+        elseif kind > 0 and (by or s.phase ~= "kick" and devil(s.d)) then give = 0
+        elseif kind == HEAVY.DamageTypeBlown and s.phase == "kick" and #changed > 0 then s.sent = true; fly = { e = s.e, hc = s.hc, t = 0, way = {}, from = s.e:call("get_position") } end
+        -- TEMPORARY: who hits it, with what
+        guarded("hit log", function()
+            local t = s and s.t or 0; if t < lastT then logged = 0 end; lastT = t; logged = logged + 1; if logged > 60 then return end
+            local u, who = info:call("get_AttackUserData"), info:call("get_AttackHitController"); local go = who and who:call("get_GameObject")
+            say("hit in '%s'@%d: %s, attack %s, damage %s, does %d%s", s and s.phase or "flight", t, (by and "a sword, " or "") .. tostring(go and go:call("get_Name")), tostring(num(u:get_field("AttackID"))), tostring(info:get_field("Damage")), kind, give and ", made " .. give or "")
+        end)
+        return give or false
+    end)
+    if give then return sdk.to_ptr(give & 0xFFFFFFFF) end return r
+end)
+
+-- His shots leave it alive, and the swords until it has touched down (HitController.checkNoDieAttack, asked for every hit on the one that is hit): killed under the boot it bursts there and doesn't fly (K). Killed by the kick it flies first, that is the game's own way
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAttack"), function(args)
-    local store = thread.get_hook_storage(); store.spare = nil; if s and s.phase ~= "kick" then guarded("spare", function() store.spare = sdk.to_int64(args[2]) == s.e:call("get_cachedHitController"):get_address() end) end
+    local store = thread.get_hook_storage(); store.spare = nil
+    if s and s.phase ~= "kick" then guarded("spare", function() store.spare = sdk.to_int64(args[2]) == s.hc end) end
+    if not store.spare and (s or fly) then guarded("spare", function() store.spare = (flying(sdk.to_int64(args[2])) or under(sdk.to_int64(args[2]))) and sword(sdk.to_managed_object(args[3])) end) end
 end, function(r) if thread.get_hook_storage().spare then return sdk.to_ptr(1) end return r end)
 
 -- It stays down as long as he stands on it: the time it lies there (app.fsm2.enemy.DownLoop) doesn't run out
@@ -247,6 +297,7 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a Hell Caina that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
+        c, tune.dtThrow = imgui.combo("  The kick in Devil Trigger", tune.dtThrow, DT_THROWS); ch = ch or c
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()

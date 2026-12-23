@@ -1,0 +1,50 @@
+# Handoff: DMC5 Power Chord
+
+_State of 2026-12-23: v1.1.3 is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.3 (pad icons stay pad icons in the Controls screen after the keyboard
+was touched). K publishes himself._
+
+## What it is
+A REFramework script for Dante: hold a chord button and the face buttons are the four styles' actions. `README.md` says how it plays, `docs/NATIVE_NOTES.md` how the game works, `docs/APPROACH_HISTORY.md` what was tried.
+- `src/dante_power_chord.lua` the scheme · `src/controls.lua` the game's Controls screen, shared with Unlimited Blake Works (Blake-Warks), so nothing about Dante goes in there · `build.py` puts them together, tests, zips · `tools/` stand-in game and tests.
+
+## Next: DMC3's moves for Dante (K, 2026-12-23)
+K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, first these two:
+1. **Free Ride:** he jumps onto an enemy and rides it about while shooting.
+2. **Wild Stomp:** over a downed enemy, firing again and again makes him hold it down with his foot while he shoots it, in a coup-de-grace manner, then he kicks it away.
+
+**Settled:** part of Power Chord (for K's own comfort), no repo of its own. **Not settled, for a grill-me round once the facts below are in:** inputs (which style, which button, and what they take the place of), which enemies, whether they are
+bought, how the ride is steered and ended, what the public version gets. Two things to put to K there:
+- Power Chord is a script alone and its page says "no new moves". Moves bring files with them, and Capcom's from another game. Suggested: a source file of their own (`src/moves.lua`), a switch, and a personal build; the public zip stays as it is until K says otherwise.
+- DMC3 gives the timing and the number of hits, DMC5 the impact, effects and sounds.
+
+### What is known
+- **Both begin with an enemy on the ground** (DMC3's players keep one stunned there to ride it; out of the ride they leave by a "retreat jump"). So one piece comes first: finding a downed enemy near him and keeping it down.
+- DMC5 has nothing left of either: no class, method or state named after them (names of all functions and Dante's state machine searched).
+- **DMC5, an enemy on the ground:** `app.Enemy.getDownLoopTime` (0x141568c00), `setFallDown(checkCaught)` (0x141568f70), `setCaughtAction` / `setCaughtReleaseAction` (0x141566310, 0x1415664f0); motion numbers all enemies share: hit lying face down 503, face up 603,
+  loop after a slam 302. Not read yet: how to ask whether one lies, and whether the time can be held.
+- **Ebony & Ivory in Dante's state machine** (`dn_fsm.txt` in the kit, from `EbonyIvory` on), bank 300: `EI_HoneycombFire` (start 5200, fire 9100), `EI_TwosomeTime` (9200 to 9207, speed 1.5), `EI_RainStorm`. The way in: `PlayerDante.checkSpecial0` → `checkGunSlinger` (0x14185e750); shots:
+  `WeaponEbonyIvory.doAttackL`, `WeaponEbony` / `WeaponIvory.createShell`. Inputs are data (`initCommand`, 0x141883810). Enemy step: `checkEnemyStep` (0x14185c0d0), `enemyStep`.
+- **Blake-Warks has done all of the DMC5 side for V.** Read before building: `docs/ANIMATION.md` (motions on the real model), `docs/STATE_MACHINES.md` (adding states), HANDOFF's *Lessons*; for Free Ride `docs/IDEAS.md`, *Riding the Behemoth*, with `src/ride.lua` and `src/ride_camera.lua`
+  (standing on a joint of a moving enemy, steering it, hits on others, the camera).
+
+### Where the animation comes from
+- **DMC3 HD Collection** (K has it installed): `data/dmc3/GData.afs` holds `.pac` files. No ready reader for its motions was found (one search, not deep). This is the unknown the whole thing hangs on.
+- **Peak of Combat as FBX:** K looks for a Dante pack; those he has seem to be for scenes rather than fights. `tools/viewer/fbxanim.py` in Blake-Warks reads such files.
+- If neither works: made from DMC5's own motions of his, as some of V's were.
+
+### Steps
+1. **Read one motion out of DMC3:** find Dante's `.pac` with Ebony & Ivory's moves, understand skeleton and tracks, show the move as a stick figure beside a clip of the real one. Stop there and tell K if it can't be done with reasonable effort.
+2. **Put it on DMC5 Dante's model** in a film or the viewer, with DMC3's timing. K judges.
+3. Meanwhile read how DMC5 handles a downed enemy. Then the grill-me round.
+4. **Wild Stomp first:** he stands still, so it needs the downed enemy, one looping motion, shots and a kick. **Then Free Ride,** which adds a moving enemy under him, steering and the camera.
+
+## Later
+- V's Controls screen onto `src/controls.lua`: in Blake-Warks' handoff, 0a2.
+- DMC4 and DMC3 versions of the scheme (K's old plan).
+
+## Setup for a chat
+1. Attach and clone this repo and Blake-Warks (push access).
+2. K's PC through the device bridge: the DMC5 folder, the scratch folder, and for the moves **the Devil May Cry HD Collection folder**. Ask at once if one is missing.
+3. Reading DMC5's code needs no research kit on this side: `<scratch>/DMC5/_blake_work/kit/pc_tools` runs on K's PC (`README.txt` there). The full kit (Blake-Warks' handoff) only for building natives.
+4. Deploy: build, copy `dist/dante_power_chord.lua` into the game's `reframework/autorun`, check version line and md5 there. K resets scripts; with new game files he restarts.
+5. After his run read `re2_framework_log.txt` (grep `PowerChord`) and `reframework/data/dante_power_chord*.json`.

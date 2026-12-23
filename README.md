@@ -84,6 +84,7 @@ Puts `src/controls.lua` into the script, runs the tests in `tools/` and creates 
 
 ## Documentation
 
+- [docs/HANDOFF.md](docs/HANDOFF.md): state of the work and what comes next.
 - [docs/NATIVE_NOTES.md](docs/NATIVE_NOTES.md): game internals. Style system, input pipeline,
   weapons, DSD, Royal Guard, HUD, offsets and enums.
 - [docs/REFRAMEWORK_LESSONS.md](docs/REFRAMEWORK_LESSONS.md): hooking, threading and debugging lessons.

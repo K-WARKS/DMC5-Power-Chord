@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v1.1.3
+-- v1.1.4
 --
 -- Controls. All buttons and keys are in the game's Controls screen for Dante (src/controls.lua): the four
 -- style-change rows, which the scheme doesn't need, are Power Chord, Set Home Style, Previous Sword and Previous
@@ -184,9 +184,9 @@ do
         descs = { [GA.style] = "Use your Home Style's action.",
                   [GA.chord] = function(icon, iconOf)
                       local function of(k, ga) local b = cfg.chordButtons[k]; return b ~= 0 and iconOf(b) or icon(ga) end
-                      return styleList("Hold, and press a button for its Style Action:", of("sword", 0), of("gun", 1), of("trick", 2), of("guard", GA.style))
+                      return styleList("Hold and press a button for its Style Action:", of("sword", 0), of("gun", 1), of("trick", 2), of("guard", GA.style))
                   end,
-                  [GA.home] = function(icon) return styleList("Hold, and press a button to set your Home Style:", icon(0), icon(1), icon(2), icon(GA.style)) end,
+                  [GA.home] = function(icon) return styleList("Hold and press a button to set your Home Style:", icon(0), icon(1), icon(2), icon(GA.style)) end,
                   [GA.sword] = "Change to the next close-range weapon.", [GA.swordPrev] = "Change to the previous close-range weapon.",
                   [GA.gun] = "Change to the next long-range weapon.", [GA.gunPrev] = "Change to the previous long-range weapon." },
         order = { 0, 1, 2, 12, GA.chord, GA.home, GA.dt, GA.lockOn, GA.target, GA.sword, GA.swordPrev, GA.gun, GA.gunPrev, GA.camera },
@@ -543,7 +543,7 @@ do
         end)
     end
 end
-L("v1.1.3 loaded")
+L("v1.1.4 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -682,7 +682,7 @@ local BUTTON_OPTS = {
 }
 local CHORD_ROWS = { { "sword", "Swordmaster", "Melee" }, { "gun", "Gunslinger", "Gun" }, { "trick", "Trickster", "Jump" }, { "guard", "Royal Guard", "Style" } }
 
-local VERSION = "1.1.3"
+local VERSION = "1.1.4"
 local function chordCombo(row)
     local names, idx = { "same as " .. row[3] }, 1
     for i, o in ipairs(BUTTON_OPTS) do names[i + 1] = o[1]; if o[2] == cfg.chordButtons[row[1]] then idx = i + 1 end end

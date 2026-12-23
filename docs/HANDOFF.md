@@ -1,6 +1,6 @@
 # Handoff: DMC5 Power Chord
 
-_State of 2026-12-23: v1.1.3 is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.3 (pad icons stay pad icons in the Controls screen after the keyboard
+_State of 2026-12-23: v1.1.4 is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.4 (pad icons stay pad icons in the Controls screen after the keyboard
 was touched). K publishes himself._
 
 ## What it is

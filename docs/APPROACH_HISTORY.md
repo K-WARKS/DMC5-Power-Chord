@@ -29,3 +29,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.1 | Rows renamed (Home Style Action, Power Chord, Set Home Style); the descriptions follow the rows. | Weapons, on / off, chord buttons, texts fit: confirmed by K. |
 | v1.1.2 | Descriptions of Power Chord and Set Home Style as lists with icons that follow the bindings (pad or keyboard page); box made taller for them. | Confirmed by K; pad icons turned into keys once the keyboard was touched. |
 | v1.1.3 | Pad icons stay pad icons (CFG_ tags). Release. | Pending test of the icons. |
+| v1.1.4 | Descriptions: "Hold and press". Release. | - |

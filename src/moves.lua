@@ -1,4 +1,4 @@
--- moves 6
+-- moves 7
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -28,7 +28,7 @@ local SET, HITS, KICKED, HEAVY = 470, 17.0, 22.0, { HitBackDir = 4, DamageValue 
 local DT_THROW = 2
 -- What the body does to a demon that it meets: the kick's numbers with these. A small one is thrown (Blown), one that stands that is staggered (NormalL); away from Dante (HitBackDir 7), who may have turned by then. No hit stop for him, he is far off
 local STRIKE = { DamageValue = 150.0, DamageTypeLean = 2, DamageTypeBlown = 4, HitBackDir = 7, HitStopTime = 0.0, AddDamageHitStopTime = 5.0, BlownTransType = 0 }
-local MEETS, BIG, SLOW = 0.9, 2.6, 0.07                  -- metres between the two; a demon whose head is higher up is big; metres a frame: slower than that the body only slides out
+local MEETS, BIG, SLOW = 1.2, 2.6, 0.07                  -- metres between the two; a demon whose head is higher up is big; metres a frame: slower than that the body only slides out
 local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to shoot by style rank (0 none, D, C, B, A, S, SS, SSS); DMC3: 80, 160, 200 (K)
 
 local FILE = "dante_power_chord_moves.json"
@@ -242,30 +242,31 @@ local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref
 -- the kick has hit it
 local function away(info)
     land(); s.sent = true
-    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position") }
+    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, near = {}, from = s.e:call("get_position") }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
 end
-land = function() local f = fly; fly = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, f.e, x[1], x[2]) end end end
+land = function() local f = fly; fly = nil; if f then for id, m in pairs(f.near) do if not f.met[id] then say("the body missed one by %.2f m", m) end end; for _, x in ipairs(f.passed) do guarded("war", war, f.e, x[1], x[2]) end end end
 
-local function spots(c) local tr, r = c:call("get_GameObject"):call("get_Transform"), {}; for _, n in ipairs({ "Hip", "Chest", "Head" }) do local j = tr:call("getJointByName", n); if j then r[#r + 1] = j:call("get_Position") end end; if #r == 0 then local p = c:call("get_position"); r[1] = Vector3f.new(p.x, p.y + 1.0, p.z) end return r end
+local BODY, LIMBS = { "Hip", "Chest", "Head" }, { "Hip", "Chest", "Head", "L_Hand", "R_Hand", "L_Foot", "R_Foot" }
+local function spots(c, names) local tr, r = c:call("get_GameObject"):call("get_Transform"), {}; for _, n in ipairs(names) do local j = tr:call("getJointByName", n); if j then r[#r + 1] = j:call("get_Position") end end; if #r == 0 then local p = c:call("get_position"); r[1] = Vector3f.new(p.x, p.y + 1.0, p.z) end return r end
 -- how near the body (its joints a) is to a demon (its joints z, its feet at y), and where between: a sliding body meets the legs of one that stands, too
 local function between(a, z, y)
     local top, best, at = y, 99.0, nil; for _, q in ipairs(z) do top = math.max(top, q.y) end
     for _, p in ipairs(a) do local h = math.max(y, math.min(top, p.y)); for _, q in ipairs(z) do local m = math.sqrt((p.x - q.x) ^ 2 + (p.y - h) ^ 2 + (p.z - q.z) ^ 2); if m < best then best, at = m, Vector3f.new((p.x + q.x) / 2.0, h, (p.z + q.z) / 2.0) end end end
     return best, at
 end
--- where a demon can be hit: the first of its sets of hurt shapes that is on now, the body's shape (the second one; the first is the head)
+-- where a demon can be hit: its set of hurt shapes with the lowest number, the body's shape (the second one; the first is the head). Not "the one that is on": they are asked for anew every frame, and when this runs none is
+local HURT = {}                                          -- by type of demon
 local function hurt(o)
-    local rsc = o:call("get_cachedRequestSetCollider")
-    for i = 0, rsc:call("getNumRequestSets", 0) - 1 do
-        if rsc:call("isRegisteredRequestSetFromIndex(System.UInt32, System.UInt32)", 0, i) then
-            local u = rsc:call("getRequestSetUserDataFromIndex(System.UInt32, System.UInt32)", 0, i)
-            if u and u:get_type_definition():get_full_name() == "app.DamageUserData" then return u, rsc:call("getCollidableFromIndex(System.UInt32, System.UInt32, System.UInt32)", 0, i, math.min(1, rsc:call("getNumCollidablesFromIndex(System.UInt32, System.UInt32)", 0, i) - 1)) end
-        end
-    end
+    local rsc, kind = o:call("get_cachedRequestSetCollider"), o:get_type_definition():get_full_name()
+    local function set(i) local ok, u = pcall(rsc.call, rsc, "getRequestSetUserData(System.UInt32)", i); return ok and u and u:get_type_definition():get_full_name() == "app.DamageUserData" and num(u:get_field("DamageType")) ~= 1 and u or nil end      -- 1: no damage there, isHitSkip
+    if not HURT[kind] then for i = 0, 200 do if set(i) then HURT[kind] = i; say("%s is hurt by set %d, %s shapes", kind, i, tostring(rsc:call("getNumCollidables(System.UInt32)", i))); break end end end
+    local i = HURT[kind]; if not i then error("no hurt shapes on " .. kind) end
+    local shape = rsc:call("getCollidable(System.UInt32, System.UInt32)", i, math.min(1, rsc:call("getNumCollidables(System.UInt32)", i) - 1)); if not shape then error("no shape in set " .. i .. " of " .. kind) end
+    return set(i), shape
 end
 local function meet(f, o, at)
-    local u, shape = hurt(o); if not u or not shape then return false end
+    local u, shape = hurt(o)
     local hc, go, h = o:call("get_cachedHitController"), o:call("get_GameObject"), newHit(f.hit); local tr = go:call("get_Transform"); local j = tr:call("getJointByName", "Chest") or tr:call("getJointByName", "Hip")
     local p, q = f.d:call("get_position"), o:call("get_position"); local x, z = q.x - p.x, q.z - p.z; local n = math.max(math.sqrt(x * x + z * z), 0.001)
     for k, v in pairs({ AttackUserData = blow, DamageHitController = hc, DamageOwnerHitController = hc, DamageGameObject = go, DamageUserData = u, DamageCollidable = shape, DamageJointA = j, DamageJointB = j, Position = at, Normal = Vector3f.new(-x / n, 0.0, -z / n), Direction = Vector3f.new(x / n, 0.0, z / n) }) do h:call("set_" .. k, v) end
@@ -278,10 +279,10 @@ local function follow()
     if not f.seen and f.t > 12 or f.t > 240 or f.down and moved < SLOW then land(); return end
     if f.stop then f.e:call("set_position", Vector3f.new(f.stop.x, q.y, f.stop.z)); return end
     if not f.seen or not f.hit then return end
-    local mine = spots(f.e)
+    local mine = spots(f.e, LIMBS)
     each(function(o)
         local id = o:get_address(); if id == f.e:get_address() or f.met[id] or f.stop then return end
-        local far, at = between(mine, spots(o), o:call("get_position").y); if far > 3.0 then return end
+        local far, at = between(mine, spots(o, BODY), o:call("get_position").y); if far > 3.0 then return end; f.near[id] = math.min(f.near[id] or 99.0, far)      -- near: TEMPORARY
         local big = o:call("get_isBoss") == true; if not big then local h = o:call("get_GameObject"):call("get_Transform"):call("getJointByName", "Head"); big = h ~= nil and h:call("get_Position").y - o:call("get_position").y > BIG end
         if not big and not f.passed[id] then f.passed[id] = true; f.passed[#f.passed + 1] = { o, truce(f.e, o) } end      -- it goes through them
         if far > MEETS * (big and 1.7 or 1.0) then return end

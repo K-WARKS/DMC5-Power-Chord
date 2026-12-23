@@ -101,6 +101,7 @@ L.execute(OVER); expect('  at rest: the lists as before', L.eval('MOVES.ignore.d
 L = fly('A = demon(0.2, 5, nil, true); A.boss = true; B = demon(0, 9, nil, true)'); expect('a big one: hit, and there it ends', (len(who(L)), same(L, 1, 'A'), L.eval('MOVES.foe.z') < 6), (1, True, True)); expect('  errors', errors(L), [])
 L = fly('A = demon(0.2, 5, nil, true); A.joints.Head = {0,3.4,0}'); expect('big by its height, too', L.eval('MOVES.foe.z') < 6, True)
 L = fly('A = demon(0, 14, nil, true)'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; MOVES.foe.joints = { Hip={0,.13,0}, Chest={0,.12,.3} }; fly(8, 0.2)'); expect('sliding along the floor: it hits the legs', len(who(L)), 1)
+L = fly('A = demon(1.0, 5, nil, true); B = demon(-2.2, 8, nil, true)'); L.execute(OVER); expect('one metre beside its way: hit; two: missed, and the log says so', (len(who(L)), len([x for x in L.eval('LOG').values() if 'missed one by 2.2' in x])), (1, 1))
 L = fly('A = demon(0, 16, nil, true)'); L.execute(OVER + '; fly(20)'); expect('come to rest: it hits nobody any more', len(who(L)), 0)
 L = fly('A = demon(0, 5, nil, true)', 1); expect('in Devil Trigger, too', len(who(L)), 1); expect('  errors', errors(L), [])
 L = fly('A = demon(0, 5, nil, true)'); L.execute('RESET()'); expect('script reset in the air: the lists as before', L.eval('MOVES.ignore.demon.other2'), None)

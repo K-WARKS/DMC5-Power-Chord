@@ -20,22 +20,21 @@ bought, how the ride is steered and ended, what the public version gets. Two thi
 ### What is known
 - **Both begin with an enemy on the ground** (DMC3's players keep one stunned there to ride it; out of the ride they leave by a "retreat jump"). So one piece comes first: finding a downed enemy near him and keeping it down.
 - DMC5 has nothing left of either: no class, method or state named after them (names of all functions and Dante's state machine searched).
-- **DMC5, an enemy on the ground:** `app.Enemy.getDownLoopTime` (0x141568c00), `setFallDown(checkCaught)` (0x141568f70), `setCaughtAction` / `setCaughtReleaseAction` (0x141566310, 0x1415664f0); motion numbers all enemies share: hit lying face down 503, face up 603,
-  loop after a slam 302. Not read yet: how to ask whether one lies, and whether the time can be held.
+- **DMC5, an enemy on the ground: solved on paper,** see `NATIVE_NOTES.md`, *Downed enemies*: a flag says whether one lies and on which side, and its time is a number that can be held. Not tried in the game yet.
 - **Ebony & Ivory in Dante's state machine** (`dn_fsm.txt` in the kit, from `EbonyIvory` on), bank 300: `EI_HoneycombFire` (start 5200, fire 9100), `EI_TwosomeTime` (9200 to 9207, speed 1.5), `EI_RainStorm`. The way in: `PlayerDante.checkSpecial0` → `checkGunSlinger` (0x14185e750); shots:
   `WeaponEbonyIvory.doAttackL`, `WeaponEbony` / `WeaponIvory.createShell`. Inputs are data (`initCommand`, 0x141883810). Enemy step: `checkEnemyStep` (0x14185c0d0), `enemyStep`.
 - **Blake-Warks has done all of the DMC5 side for V.** Read before building: `docs/ANIMATION.md` (motions on the real model), `docs/STATE_MACHINES.md` (adding states), HANDOFF's *Lessons*; for Free Ride `docs/IDEAS.md`, *Riding the Behemoth*, with `src/ride.lua` and `src/ride_camera.lua`
   (standing on a joint of a moving enemy, steering it, hits on others, the camera).
 
 ### Where the animation comes from
-- **DMC3 HD Collection** (K has it installed): `data/dmc3/GData.afs` holds `.pac` files. No ready reader for its motions was found (one search, not deep). This is the unknown the whole thing hangs on.
+- **DMC3 HD Collection: works.** Dante's motions are read (`docs/DMC3_NOTES.md`, `tools/dmc3mot.py`, `tools/dmc3view.py`). Wild Stomp = 8-33, 8-34 (loop), 8-39; Free Ride = 0-10, 0-11.
 - **Peak of Combat as FBX:** K looks for a Dante pack; those he has seem to be for scenes rather than fights. `tools/viewer/fbxanim.py` in Blake-Warks reads such files.
 - If neither works: made from DMC5's own motions of his, as some of V's were.
 
 ### Steps
-1. **Read one motion out of DMC3:** find Dante's `.pac` with Ebony & Ivory's moves, understand skeleton and tracks, show the move as a stick figure beside a clip of the real one. Stop there and tell K if it can't be done with reasonable effort.
+1. **Done (2026-12-23), K to look at the stick figures:** read one motion out of DMC3: find Dante's `.pac` with Ebony & Ivory's moves, understand skeleton and tracks, show the move as a stick figure beside a clip of the real one. Stop there and tell K if it can't be done with reasonable effort.
 2. **Put it on DMC5 Dante's model** in a film or the viewer, with DMC3's timing. K judges.
-3. Meanwhile read how DMC5 handles a downed enemy. Then the grill-me round.
+3. How DMC5 handles a downed enemy: read. The grill-me round with K is under way.
 4. **Wild Stomp first:** he stands still, so it needs the downed enemy, one looping motion, shots and a kick. **Then Free Ride,** which adds a moving enemy under him, steering and the camera.
 
 ## Later

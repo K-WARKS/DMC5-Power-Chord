@@ -306,3 +306,9 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
   These are the per-style "requested style" checks in the style-change path.
 - `AllStart`: reads `+0x1888 == 3` to allow Royal Guard cancels.
 - Build: CMake, ClangCl (inline asm needs it), MinHook, vendored REFramework SDK.
+
+## Downed enemies (read in the code 2026-12-23, not tried in the game)
+- **Is one lying?** `Character.updateDownStatus` (0x1413a1620, in every character's late update) sets it in `tempStatus` (0x3B8, flags at +0x10) anew each frame: `Down` 0x20000, with `DownFaceUp` 0x40000 or `DownFaceDown` 0x80000.
+- **How long:** the state `app.fsm2.enemy.DownLoop` takes its time from `Enemy.getDownLoopTime` at the start (a base with some chance in it, from the enemy's own data; Em5800 and Em5801 have their own) and counts `Timer` (0x60) down; at 0 the state ends. Holding `Timer` should keep it down.
+  `Em0700`, `Em5300`, `Em5800`, `Em5801` have down states of their own.
+- **Actions all enemies share** (`app.Enemy.ActionEnum`): `DownLoopFaceUp` 3100, `DownLoopFaceDown` 3101, hit while lying `DamageDownFaceUp` 3102, `DamageDownFaceDown` 3103, death there 4010, 4011. After a hit while lying it may go back into the loop with a new time; not read.

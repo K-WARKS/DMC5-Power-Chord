@@ -26,4 +26,6 @@ The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick t
 Any style, Ebony & Ivory in hand: jump onto a downed enemy; the stick steers (players' guides). It has no name in the files. Taken for it by measuring, K to confirm by eye: `0-10` and `0-11` are the only basic motions with his right toe at the very spot of Wild Stomp's (29 up, 47 ahead).
 - `0-10`, 0-90, marked as a loop: lands with both feet on the body, left foot down to the floor by 27, stands with the right on it.
 - `0-11`, 91-232, marked as a loop: pushes off with the left foot (101 to 111), then rides sideways, both feet on the body, settled from 141.
-- His shots in the ride: which motions lie on top isn't known (upper body only, somewhere in pack 8). How he gets off: likewise.
+- **K: the attack after it is missing.** Not found by pose: all 438 motions searched, only 0-10, 0-11 and the stomp's stand on that spot (16-8 passes it in one frame). Guides: Shoot in the ride makes him spin and fire; it ends with a kick-off from the enemy, players' "retreat jump". A guess for the kick-off: `0-14` (0-103, off the left foot, 2.8 m ahead by 60).
+  Not it: `0-12`, `0-13` are Pole Play (hands stay on the pole). `8-36` to `38` and `8-40` have a script but no motion in the pack.
+- K may bring the **PS2 Special Edition's** program (`SLES_541.86` or `SLUS_213.61`): not encrypted, and PR 49 read moves out of it. It should say which motions the ride plays, speeds, hits, how the stomp ends and what mashing does.

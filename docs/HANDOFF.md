@@ -12,9 +12,11 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 1. **Free Ride:** he jumps onto an enemy and rides it about while shooting.
 2. **Wild Stomp:** over a downed enemy, firing again and again makes him hold it down with his foot while he shoots it, in a coup-de-grace manner, then he kicks it away.
 
-**Settled:** part of Power Chord (for K's own comfort), no repo of its own. **Not settled, for a grill-me round once the facts below are in:** inputs (which style, which button, and what they take the place of), which enemies, whether they are
-bought, how the ride is steered and ended, what the public version gets. Two things to put to K there:
-- Power Chord is a script alone and its page says "no new moves". Moves bring files with them, and Capcom's from another game. Suggested: a source file of their own (`src/moves.lua`), a switch, and a personal build; the public zip stays as it is until K says otherwise.
+**Settled with K (2026-12-23):** both moves are the right ones, though Free Ride lacks the attack after it. A private version for him, with Fluffy and manual zips as usual, the moves on by default, nothing to buy; the public one stays as it is.
+- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, perhaps only while locked on to it (asked). **How it ends: as in DMC3; if that is different from "kick when he stops tapping", K decides.**
+- *The kicked body is a projectile (K's wish):* it hurts other demons and knocks weaker ones back. Ordinary demons have no hits "for enemies" of their own (Blake-Warks' `IDEAS.md`), so it needs one of ours that goes with the body.
+- *Enemies:* ordinary, man-sized ones with the shared downed state; first an Empusa or a Hell Caina.
+- *Ride:* Ebony & Ivory in hand, landing on a downed enemy with Jump held, any style. Steering, speed, others knocked aside and the end: as in DMC3.
 - DMC3 gives the timing and the number of hits, DMC5 the impact, effects and sounds.
 
 ### What is known

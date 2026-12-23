@@ -1,4 +1,4 @@
--- moves 7
+-- moves 8
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -31,9 +31,16 @@ local STRIKE = { DamageValue = 150.0, DamageTypeLean = 2, DamageTypeBlown = 4, H
 local MEETS, BIG, SLOW = 1.2, 2.6, 0.07                  -- metres between the two; a demon whose head is higher up is big; metres a frame: slower than that the body only slides out
 local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to shoot by style rank (0 none, D, C, B, A, S, SS, SSS); DMC3: 80, 160, 200 (K)
 
+-- The kick's sounds: name, then id and frame of the kick's motion (it hits at 17). The ids are murmur3 of the names in the game's motions (SND_MOT_WP01_004_..., SND_AUTO_PL0100_V_...). The swings are Balrog's, as long before the hit as in his own moves; without Balrog equipped his list of sounds has to be added to Dante's
+local BALROG = "Sound/Resource/snd_eventlist/el_weapon/snd_wp01_004.wel"
+local SWINGS = { { "none" }, { "sharp (Flamingo)", 0x778ABFE0, 8 }, { "medium (Capoeira 1)", 0xFACDB208, 10 }, { "heavy (Whirlwind)", 0x2A3CC31A, 5 }, { "heavy with wind", 0x2A3CC31A, 5, 0x74B99155, 8 }, { "plain whoosh (dodge)", 0x82FA4CFC, 10 } }
+local VOICES = { { "none" }, { "short shout (sword)", 0x08A61F46, 11 }, { "long shout (sword)", 0x7478F947, 9 }, { "karate, medium (Balrog)", 0x86D3B5C5, 10 }, { "karate, long (Balrog)", 0x689EFD48, 9 }, { "kung fu, long", 0x24245F46, 9 }, { "Kick 13's last kick", 0x7C3A5992, 9 } }
+
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, reach = REACH }
+local tune = { stomp = true, straight = false, reach = REACH, swing = 5, voice = 4 }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
+
+if not SWINGS[tune.swing] then tune.swing = 5 end; if not VOICES[tune.voice] then tune.voice = 4 end
 
 local failed = {}
 local function say(fmt, ...) L(string.format("stomp: " .. fmt, ...)) end
@@ -175,9 +182,10 @@ local function fire()
     track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); s.d:call("createShell(app.ShellTrack)", track); s.shots = s.shots + 1
 end
 
+local cues, sounds, trial, cue                        -- its sounds, below
 -- The kick: where to, in degrees from where he looks now
 local function kick(d, l)
-    heavy(d); play(l, KICK); s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
+    heavy(d); play(l, KICK); trial = nil; cues(); s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
     local p = d:call("get_position"); local best, way = FLIES, nil
     local function look(e, any)
         if e:get_address() == s.at then return end
@@ -220,15 +228,37 @@ local function step()
             s.on = (s.on or 0) + 1
             if s.fired and s.pressed and f >= SOONEST then
                 local rank = guarded("rank", function() return num(sdk.get_managed_singleton("app.StylishManager"):call("get_stylishRank")) end) or 0
-                if s.on >= (TIME[rank] or TIME[0]) then say("time is up: %d frames at rank %d", s.on, rank); kick(d, l) else s.pressed = false; play(l, SHOT) end
+                if s.on >= (TIME[rank] or TIME[0]) then kick(d, l) else s.pressed = false; play(l, SHOT) end
             elseif f >= LAST then kick(d, l) end
         end
     else
+        if cue then guarded("sound", sounds, d, f) end
         if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
     place(f)
 end
+
+---------------------------------------------------------------------------------------------------
+-- The kick's sounds
+local function component(c, n) return c:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(n)) end
+local added                                              -- the container that has got Balrog's list
+local function balrog(d)
+    local w = component(d, "via.wwise.WwiseContainer"); if added == w:get_address() or w:call("exists(System.UInt32)", SWINGS[4][2]) then return end; added = w:get_address()
+    local r = sdk.create_resource("via.wwise.EventListResource", BALROG); if not r then error("file not found: " .. BALROG) end
+    local h, n = r:add_ref():create_holder("via.wwise.EventListResourceHolder"):add_ref(), w:call("getContainableAssetCount")
+    w:call("setContainableAssetCount", n + 1); w:call("setContainableAsset", n, h); say("Balrog's sounds added to Dante's %d lists; there now: %s", n, tostring(w:call("exists(System.UInt32)", SWINGS[4][2])))
+end
+cue = nil                                                -- what is still to be played: { id, frame, voice }
+cues = function()
+    cue = {}; local a, z = SWINGS[tune.swing], VOICES[tune.voice]
+    for i = 2, #a, 2 do cue[#cue + 1] = { a[i], a[i + 1], false } end; for i = 2, #z, 2 do cue[#cue + 1] = { z[i], z[i + 1], true } end
+end
+sounds = function(d, f)
+    for i = #cue, 1, -1 do local c = cue[i]; if f >= c[2] then table.remove(cue, i); (component(d, c[3] and "app.WwiseFacialController" or "via.wwise.WwiseContainer") or error("no sound container")):call("trigger(System.UInt32)", c[1]) end end
+    if #cue == 0 then cue = nil end
+end
+trial = nil                                              -- played from the menu: its frame
 
 ---------------------------------------------------------------------------------------------------
 -- The kicked body. The game makes a HitInfo of what its colliders find, HitController.makeDamageInfo makes a DamageInfo of that, and HitManager works off its DamageList once a frame. So a hit of ours is a copy of the kick's own HitInfo with another demon in it: damage, reaction, style, effect and sound are the game's work
@@ -242,10 +272,10 @@ local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref
 -- the kick has hit it
 local function away(info)
     land(); s.sent = true
-    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, near = {}, from = s.e:call("get_position") }
+    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position") }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
 end
-land = function() local f = fly; fly = nil; if f then for id, m in pairs(f.near) do if not f.met[id] then say("the body missed one by %.2f m", m) end end; for _, x in ipairs(f.passed) do guarded("war", war, f.e, x[1], x[2]) end end end
+land = function() local f = fly; fly = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, f.e, x[1], x[2]) end end end
 
 local BODY, LIMBS = { "Hip", "Chest", "Head" }, { "Hip", "Chest", "Head", "L_Hand", "R_Hand", "L_Foot", "R_Foot" }
 local function spots(c, names) local tr, r = c:call("get_GameObject"):call("get_Transform"), {}; for _, n in ipairs(names) do local j = tr:call("getJointByName", n); if j then r[#r + 1] = j:call("get_Position") end end; if #r == 0 then local p = c:call("get_position"); r[1] = Vector3f.new(p.x, p.y + 1.0, p.z) end return r end
@@ -271,7 +301,7 @@ local function meet(f, o, at)
     local p, q = f.d:call("get_position"), o:call("get_position"); local x, z = q.x - p.x, q.z - p.z; local n = math.max(math.sqrt(x * x + z * z), 0.001)
     for k, v in pairs({ AttackUserData = blow, DamageHitController = hc, DamageOwnerHitController = hc, DamageGameObject = go, DamageUserData = u, DamageCollidable = shape, DamageJointA = j, DamageJointB = j, Position = at, Normal = Vector3f.new(-x / n, 0.0, -z / n), Direction = Vector3f.new(x / n, 0.0, z / n) }) do h:call("set_" .. k, v) end
     local info = f.d:call("get_cachedHitController"):call("makeDamageInfo", h); if not info then error("no DamageInfo") end
-    sdk.get_managed_singleton("app.HitManager"):get_field("DamageList"):call("Add", info); return true
+    sdk.get_managed_singleton("app.HitManager"):get_field("DamageList"):call("Add", info)
 end
 local function follow()
     local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local moved = f.last and math.sqrt((q.x - f.last.x) ^ 2 + (q.z - f.last.z) ^ 2) or 0.0; f.last = q
@@ -282,12 +312,11 @@ local function follow()
     local mine = spots(f.e, LIMBS)
     each(function(o)
         local id = o:get_address(); if id == f.e:get_address() or f.met[id] or f.stop then return end
-        local far, at = between(mine, spots(o, BODY), o:call("get_position").y); if far > 3.0 then return end; f.near[id] = math.min(f.near[id] or 99.0, far)      -- near: TEMPORARY
+        local far, at = between(mine, spots(o, BODY), o:call("get_position").y); if far > 3.0 then return end
         local big = o:call("get_isBoss") == true; if not big then local h = o:call("get_GameObject"):call("get_Transform"):call("getJointByName", "Head"); big = h ~= nil and h:call("get_Position").y - o:call("get_position").y > BIG end
         if not big and not f.passed[id] then f.passed[id] = true; f.passed[#f.passed + 1] = { o, truce(f.e, o) } end      -- it goes through them
         if far > MEETS * (big and 1.7 or 1.0) then return end
-        f.met[id] = o:call("get_cachedHitController"):get_address(); local done = guarded("meet", meet, f, o, at); if big then f.stop = q end
-        say("the body meets %s%s, %.1f m from the kick, %.2f m near, hp %.0f%s", o:get_type_definition():get_full_name(), big and " (big)" or "", math.sqrt((q.x - f.from.x) ^ 2 + (q.z - f.from.z) ^ 2), far, o:call("get_hp"), done and "" or ": NO HIT")      -- TEMPORARY
+        f.met[id] = true; guarded("meet", meet, f, o, at); if big then f.stop = q end
     end)
 end
 
@@ -303,9 +332,10 @@ end
 
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
+    if trial then guarded("trial", function() local d = getDante(); if d and cue then sounds(d, trial) end end); trial = cue and trial < 60 and trial + 1 or nil end
     if ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered = 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
-    if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
+    if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end); guarded("Balrog's sounds", function() local d = getDante(); if d then balrog(d) end end) end
 end)
 
 -- The Gunslinger action without a direction (PlayerDante.checkSpecial0; it has asked for the buttons and the cancel windows already). While he stomps, a press is a shot and nothing else
@@ -331,10 +361,9 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("getReactionDa
     local store = thread.get_hook_storage(); store.info = nil; if not s and not fly then return end
     guarded("reaction", function()
         local hc = sdk.to_int64(args[2]); if flying(hc) or under(hc) then store.hc, store.info = hc, sdk.to_managed_object(args[3]) end
-        store.met = nil; if fly then for _, x in pairs(fly.met) do if x == hc then store.met = true end end end      -- TEMPORARY
     end)
 end, function(r)
-    local store = thread.get_hook_storage(); local info = store.info; if store.met then say("one that the body has met: a hit does %d", sdk.to_int64(r) & 0xFFFFFFFF) end; if not info then return r end      -- TEMPORARY: the log line
+    local store = thread.get_hook_storage(); local info = store.info; if not info then return r end
     local give = guarded("reaction", function()
         local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
         if flying(store.hc) then if by then give = -1 end
@@ -368,6 +397,10 @@ return {
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a Hell Caina that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
+        local function names(l) local n = {}; for i, x in ipairs(l) do n[i] = x[1] end return n end
+        c, tune.swing = imgui.combo("  The kick's swing", tune.swing, names(SWINGS)); ch = ch or c
+        c, tune.voice = imgui.combo("  Dante's voice", tune.voice, names(VOICES)); ch = ch or c
+        if imgui.button("Play both") and not s then cues(); trial = 0 end
         if imgui.button("For tests: a Hell Caina") then ordered = ordered + 1 end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()

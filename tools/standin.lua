@@ -84,11 +84,15 @@ do
   sdk.PreHookResult = { SKIP_ORIGINAL="skip" }; sdk.create_managed_string = function(x) return x end; re.on_script_reset = function(f) RESET=f end; imgui.slider_float = function(_,v) return false, v end
   re.on_pre_application_entry = function(n,f) if n=="UpdateMotion" then M.update=f end end
   local function ref(o) o.add_ref=function() return o end; return o end
-  sdk.create_resource = function(k,p) assert(p=="Animation/Player/pl0100/pl0100_PC_Moves.motbank", p); return ref({ create_holder=function() return ref({}) end }) end
+  sdk.create_resource = function(k,p) assert(p=="Animation/Player/pl0100/pl0100_PC_Moves.motbank" or k=="via.wwise.EventListResource" and p=="Sound/Resource/snd_eventlist/el_weapon/snd_wp01_004.wel", p); return ref({ create_holder=function() return ref({}) end }) end
   local single = sdk.get_managed_singleton; sdk.get_managed_singleton = function(n) if n=="app.EnemyManager" then return obj(n, { PrefabManager=obj("PrefabManager", {}, { requestLoad=function(id, p) assert(id==0 and p==false); M.asked=(M.asked or 0)+1 end,
       getPrefab=function(id) assert(id==0); return M.loaded and obj("Prefab", {}, { get_Ready=true, instantiate=function(p) M.spawned[#M.spawned+1]=p; return {} end }) or nil end }) }, { getAliveEnemyList=obj("List", {}, { get_Count=function() return #M.all end, get_Item=function(i) return M.all[i+1].e end }) }) end
     if n=="app.HitManager" then return obj(n, { DamageList=obj("List", {}, { Add=function(x) M.struck[#M.struck+1]=x end }) }, {}) end; if n=="app.StylishManager" then return obj(n, {}, { get_stylishRank=function() return M.rank end }) end return single(n) end
   local PARTS = {}; for _, n in ipairs({ "AttackUserData", "DamageHitController", "DamageOwnerHitController", "DamageGameObject", "DamageUserData", "DamageCollidable", "DamageJointA", "DamageJointB", "Position", "Normal", "Direction" }) do PARTS[n] = true end
+  sdk.typeof = function(n) return n end; M.sounds, M.lists, M.balrog = {}, 3, false
+  M.component = function(n) if n=="app.WeaponDevilSwordSheath" then return nil end; assert(n=="via.wwise.WwiseContainer" or n=="app.WwiseFacialController", n); return M.container[n] end; M.container = {}
+  for _, n in ipairs({ "via.wwise.WwiseContainer", "app.WwiseFacialController" }) do local c; c = obj(n, {}, { trigger=function(id) M.sounds[#M.sounds+1] = { id=id, f=M.f, voice=n=="app.WwiseFacialController" } end, exists=function(id) return M.balrog end,
+    getContainableAssetCount=function() return M.lists end, setContainableAssetCount=function(x) M.lists=x end, setContainableAsset=function(i,h) assert(i==M.lists-1 and h); M.balrog=true end }); M.container[n]=c end
   local function hitof(k) local h; h = ref(obj(k, {}, { [".ctor"]=function() end, copy=function(o) for a, x in pairs(o.f) do h.f[a]=x end end })); local call = h.call
     h.call = function(o,k2,...) local n = k2:match("^set_(%a+)$"); if n then assert(PARTS[n], n); assert((...)~=nil, n); h.f[n]=(...) return end return call(o,k2,...) end; return h end
   sdk.create_instance = function(k) if k=="app.HitInfo" then return hitof(k) end; if k=="app.AttackUserData" then local f={}; for a in pairs(M.set) do f[a]=0 end; return ref(obj(k, f, { [".ctor"]=function() end })) end; if k=="app.ShellTrack" then return ref(obj(k, { ShellID=0, StartJointName="", Direction=P(0,0,0) }, { updateInitialize=function() end })) end; return ref(obj(k, {}, { set_MotionBank=function() end })) end
@@ -97,7 +101,7 @@ do
   local motion = obj("Motion", {}, { getLayer=layer, hasMotion=function(b,i) return M.slots[1]~=nil end, getDynamicMotionBankCount=function() return M.count end, setDynamicMotionBankCount=function(n) M.count=n end,
     getDynamicMotionBank=function(i) return M.slots[i] end, setDynamicMotionBank=function(i,x) assert(i<M.count); M.slots[i]=x end })
   local function body(who, at) local tr = obj("Transform", {}, { get_AxisZ=function() return P(math.sin(at.yaw),0,math.cos(at.yaw)) end, getJointByName=function(n) local j=at.joints and at.joints[n]; return j and obj("Joint", {}, { get_Position=function() return P(at.x+j[1],at.y+j[2],at.z+j[3]) end }) end })
-    local go = obj("GameObject", {}, { get_Transform=tr }); go.who=who; M.ignore[who]={}
+    local go = obj("GameObject", {}, { get_Transform=tr, getComponent=function(n) return M.component(n) end }); go.who=who; M.ignore[who]={}
     local hc = obj("HitController", {}, { isIgnoreHitObject=function(g,k) return (M.ignore[who][g.who] or 0) & k ~= 0 end, addIgnoreHitObject=function(g,k) M.ignore[who][g.who]=k end, removeIgnoreHitObject=function(g) M.ignore[who][g.who]=nil end })
     return go, hc end
   M.d = { x=0, y=0, z=0, yaw=0, joints={ L_WeaponHand={.2,.8,.5} } }; local go, hc = body("dante", M.d); do local call = hc.call; hc.call = function(o,k,...) if k=="makeDamageInfo" then return (...) end return call(o,k,...) end end; local fsm = obj("Fsm", {}, { getCurrentNodeName=function() return M.node end })

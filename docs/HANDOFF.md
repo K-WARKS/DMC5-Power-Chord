@@ -20,7 +20,12 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
   Ordinary demons have no hits "for enemies" of their own (same place), so it needs one of ours that goes with the body.
 - *Code:* the script for the moves goes into this repo, never the motions; the public build leaves it out. The private zips stay on K's PC and take the public version's place, never both.
 - *Aim (K):* Change Target during the stomp aims the kick; he turns to that target while the leg goes back, if it is no more than 90 degrees to either side of where he looked when the stomp began, and if it looks good.
-- **DMC3's rules are read (PS2 code): `DMC3_NOTES.md`.** Free Ride's missing attack is 8-55. Asked: does the stomp keep DMC3's time limit; does the ride need Ebony & Ivory; what the ridden body does to others.
+- **DMC3's rules are read (PS2 code): `DMC3_NOTES.md`.** Free Ride's missing attack is 8-55.
+- **Third round, settled (2026-12-23), the design is complete:**
+  - Stomp: a time limit by style rank as in DMC3, but 2 s at the low ranks, 3 s at A and S, 4 s at SS and SSS; steady tapping is enough, no stricter mashing. Then the kick.
+  - Ride with any gun in hand; the spin is Ebony & Ivory's. **K's wish: shooting with some of the other guns while riding,** the upper body from their own motions laid over the ride. After the ride itself works.
+  - The ridden body knocks weaker demons over and staggers heavier ones, once each, less damage than the kicked body; the ridden one takes a little on the way and is kicked off at the end. Its animation: DMC3's if it has one and it fits the skeleton, otherwise its own lying down.
+  - He can steer after the spin, too (DMC3: no more). He always leaps off backwards, air control as usual.
 - *Enemies:* ordinary, man-sized ones with the shared downed state; first an Empusa or a Hell Caina.
 - *Ride:* Ebony & Ivory in hand, landing on a downed enemy with Jump held, any style. Steering, speed, others knocked aside and the end: as in DMC3.
 - DMC3 gives the timing and the number of hits, DMC5 the impact, effects and sounds.

@@ -46,16 +46,17 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 ### Steps
 1. **Done:** the motions out of DMC3, its rules, the design with K (three rounds, above).
 2. **Done, K accepted the film (2026-12-23):** Wild Stomp on Dante's model, `tools/dante_film.py`. The boot stands heel down, toes 32 degrees up: DMC3's pose, K keeps it. Nothing of it to be changed, the kick's weight is DMC3's.
-3. **Wild Stomp in the game: three tests done by K (2026-12-23); private.4 waits for his fourth, only the bounce is new.** `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section.
-   - *Works (K):* he steps on, the demon stays down, the kick throws it, dash, jump and guard get him out, the boot's height is good.
-   - *His complaints, and what private.2 does:* the right gun fired, too (the shots were Ivory's, which is the right one: now Ebony's) · kicked at once though tapping (the demon was pushed along the floor, mostly when he began closer than 0.7 m: now held where it lay; early presses were lost: now every press counts, and the kick waits 26 frames instead of DMC3's 16)
-     · the body flew off sideways ("away from him" went by the roots: now where he looks) · shot dead it burst under the boot (now shots leave it 1 HP and the kick follows at once) · refused though close (reach 1.5 m instead of 1.1, slider).
-   - *Power Shot or Twosome Time before the stomp:* the demon lies or bounces for a while before its state says so (`NATIVE_NOTES.md`). private.3 took it once flat (K: works), private.4 also while it bounces, and presses it flat. The log says why a press near a landing demon was refused (`stomp: no:`).
+3. **Done, the basic Wild Stomp is accepted by K (2026-12-23, v1.1.4-private.4, four tests):** starting it (also on a demon that still bounces from its landing), the shots, holding it down, the kick, the ways out. `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section; what was wrong on the way: `APPROACH_HISTORY.md`.
    - *Untested:* turning the kick to a second demon. The void has only one; wait until more demons can be stomped (K).
-   - *Force of the kick:* leaves as fast as DMC3's (12 m/s), but flies higher and further: 8.6 m instead of 4.9 (`NATIVE_NOTES.md`, `DMC3_NOTES.md`). Left as it is unless K wants it shorter.
-4. **Then:** the body as a projectile, time limit by style, a sound for the kick's swing. Then other demons, one by one.
-5. **Then Free Ride** (8-55 to be raised by 26 cm), last other guns in the ride.
-6. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.
+   - *The kick* leaves as fast as DMC3's (12 m/s), but flies higher and further: 8.6 m instead of 4.9. Stays so outside Devil Trigger.
+4. **Next, a bug: in Devil Trigger the stomp skips to the kick** (K, with Devil Sword Dante equipped; he suspects its summoned swords). It should go on as usual.
+   - *What the log says:* `kick at once, it lies no more: Damages.DamageBlown`, almost always 30 to 31 frames after the start, that is with the first shots (foot on at 20, first bullet 3 later), twice already at 3 or 4 (something was still in the air). The demon then goes on being thrown about (`DamageFlyMini`, `DamageSpinBlown`), so more hits than the kick's reach it.
+   - *Not known:* whether the swords throw it, or his own shots, stronger in Devil Trigger. Find out first: log in `HitController.getReactionDamageType` who hits (attack data, owner) and with what type, once per hit.
+   - *Lead:* that function (0x142387320, argument `DamageInfo`, answers `AttackUserData.DamageTypeEnum`) decides the reaction. While the boot is on this demon, a small one (1 NormalS) instead of anything that throws: hits, damage and swords stay, it stays down. Let go when the kick's own hit comes (frame 17). Unverified. The hook must know the demon it is asked for; `checkNoDieAttack` in `src/moves.lua` does that already.
+5. **Then, K's wish: in Devil Trigger the kick throws faster and harder,** so that the move differs there. Not known yet: what sets the speed of `DamageBlown` in DMC5 (attack data, the demon's parameters or `app.fsm2.enemy.DamageBlown`). Give K two or three strengths to choose from. Sin Devil Trigger: no stomp, as now.
+6. **Then:** the body as a projectile, time limit by style, a sound for the kick's swing. Then other demons, one by one.
+7. **Then Free Ride** (8-55 to be raised by 26 cm), last other guns in the ride.
+8. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.
 
 ## Later
 - V's Controls screen onto `src/controls.lua`: in Blake-Warks' handoff, 0a2.
@@ -66,5 +67,6 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 2. K's PC through the device bridge: the DMC5 folder and the scratch folder. Ask at once if one is missing. (DMC3's files are in the kit, its own folder is no longer needed.)
 3. Dante on the model, films: `pip install zstandard numpy pillow`; stage kit `outdn.tar`, `outdn2.tar` and `dmc3/pac`; unpack the first two to `$KIT/sh` (`.zst` inside), the last to `$KIT/dmc3/pac`; `KIT` is `/home/claude/w` unless set.
 4. Reading DMC5's code needs no research kit on this side: `<scratch>/DMC5/_blake_work/kit/pc_tools` runs on K's PC (`README.txt` there). The full kit (Blake-Warks' handoff) only for building natives.
+   **The private build's motions needn't be built again:** they are in `_blake_work/pc_private2.tar` (`game/natives`); unpack and `python3 build.py --private <folder that holds natives/>`. Only Lua changed since, so Reset Scripts is enough. Its zips go to `DMC5/Power Chord Moves/Private build`, older ones to `old` there.
 5. Deploy: build, copy `dist/dante_power_chord.lua` into the game's `reframework/autorun`, check version line and md5 there. K resets scripts; with new game files he restarts.
 6. After his run read `re2_framework_log.txt` (grep `PowerChord`) and `reframework/data/dante_power_chord*.json`.

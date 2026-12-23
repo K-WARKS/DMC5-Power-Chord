@@ -12,8 +12,8 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 1. **Free Ride:** he jumps onto an enemy and rides it about while shooting.
 2. **Wild Stomp:** over a downed enemy, firing again and again makes him hold it down with his foot while he shoots it, in a coup-de-grace manner, then he kicks it away.
 
-**Settled with K (2026-12-23):** both moves are the right ones, though Free Ride lacks the attack after it. A private version for him, with Fluffy and manual zips as usual, the moves on by default, nothing to buy; the public one stays as it is.
-- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, only while locked on to it; without lock-on Power Shot and Twosome Time stay. **How it ends: as in DMC3; if that is different from "kick when he stops tapping", K decides.**
+**Settled with K (2026-12-23):** a private version for him, with Fluffy and manual zips as usual, the moves on by default, nothing to buy; the public one stays as it is.
+- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, only while locked on to it; without lock-on Power Shot and Twosome Time stay. He kicks when K stops tapping or the time is up, at once if the enemy dies or gets up; dash, jump and guard get him out without the kick.
 - *The kicked body is a projectile (K):* it flies at the nearest demon within 45 degrees to either side of the kick, or at a locked-on one if that is another (the stomp's own lock-on is on the body: **Change Target during the stomp aims the kick**); with nobody there straight on.
   It goes through weaker demons and knocks them over, damages and staggers heavier ones, hits each once, stops at walls and big ones. Damage the kick's or more, tuned after the first test; style for every demon hit.
   If the shots would kill: also a projectile. K's idea, the first to try: leave it at 1 HP and kill it at the end of the flight (`HitController.addHp(1 - hp, true)`, Blake-Warks' `IDEAS.md`).
@@ -28,7 +28,7 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
   - The ridden body knocks weaker demons over and staggers heavier ones, once each, less damage than the kicked body; the ridden one takes a little on the way and is kicked off at the end. Its animation: DMC3's if it has one and it fits the skeleton, otherwise its own lying down.
   - He can steer after the spin, too (DMC3: no more). He always leaps off backwards, air control as usual.
 - *Enemies:* ordinary, man-sized ones with the shared downed state; first an Empusa or a Hell Caina.
-- *Ride:* Ebony & Ivory in hand, landing on a downed enemy with Jump held, any style. Steering, speed, others knocked aside and the end: as in DMC3.
+- *Ride:* landing on a downed enemy with Jump held, any style. Steering, speed, others knocked aside and the end: as in DMC3.
 - DMC3 gives the timing and the number of hits, DMC5 the impact, effects and sounds.
 
 ### What is known
@@ -66,7 +66,7 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 
 ## Setup for a chat
 1. Attach and clone this repo and Blake-Warks (push access).
-2. K's PC through the device bridge: the DMC5 folder, the scratch folder, and for the moves **the Devil May Cry HD Collection folder**. Ask at once if one is missing.
+2. K's PC through the device bridge: the DMC5 folder and the scratch folder. Ask at once if one is missing. (DMC3's files are in the kit, its own folder is no longer needed.)
 3. Dante on the model, films: `pip install zstandard numpy pillow`; stage kit `outdn.tar`, `outdn2.tar` and `dmc3/pac`; unpack the first two to `$KIT/sh` (`.zst` inside), the last to `$KIT/dmc3/pac`; `KIT` is `/home/claude/w` unless set.
 4. Reading DMC5's code needs no research kit on this side: `<scratch>/DMC5/_blake_work/kit/pc_tools` runs on K's PC (`README.txt` there). The full kit (Blake-Warks' handoff) only for building natives.
 5. Deploy: build, copy `dist/dante_power_chord.lua` into the game's `reframework/autorun`, check version line and md5 there. K resets scripts; with new game files he restarts.

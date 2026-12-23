@@ -47,17 +47,19 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 1. **Done:** the motions out of DMC3, its rules, the design with K (three rounds, above).
 2. **Done, K accepted the film (2026-12-23):** Wild Stomp on Dante's model, `tools/dante_film.py`. The boot stands heel down, toes 32 degrees up: DMC3's pose, K keeps it. Nothing of it to be changed, the kick's weight is DMC3's.
 3. **Done, the basic Wild Stomp is accepted by K (2026-12-23, v1.1.4-private.4, four tests):** starting it (also on a demon that still bounces from its landing), the shots, holding it down, the kick, the ways out. `src/moves.lua`; motions: `tools/build_moves.py`; how it hangs together: `NATIVE_NOTES.md`, last section; what was wrong on the way: `APPROACH_HISTORY.md`.
-   - *Untested:* turning the kick to a second demon. The void has only one; wait until more demons can be stomped (K).
    - *The kick* leaves as fast as DMC3's (12 m/s), but flies higher and further: 8.6 m instead of 4.9. Stays so outside Devil Trigger.
-4. **Built, waits for K's test (v1.1.4-private.5): in Devil Trigger the stomp skipped to the kick.** Cause, from the game's data: Devil Sword Dante's summoned swords. None of Ebony & Ivory's hits can throw (`DamageTypeBlown` is None in all their sets), many of the swords' do (sheath Stinger 105 to 108 and others), and the health lost in the old log fits two or three hits of it.
-   Now a sword's hit does to the demon under the boot what a shot does, and nothing while it flies from the kick; damage stays. In Devil Trigger that goes for everything else that throws, too, until the kick begins.
-   *Still to be confirmed by the log of K's test:* lines `hit in '...'` say who hit, with which attack, what it would do and what was made of it. "a sword" must show there.
-5. **Built with it: in Devil Trigger the kick throws harder.** The game has four sizes of flight (`BlownTransType`, see `NATIVE_NOTES.md`); the kick has S. Menu: M, L (default until K has picked), LL. Then K's pick becomes the rule, the choice goes.
-   **After the test take out:** both places marked TEMPORARY in `src/moves.lua` (hits, flight), and `fly = nil` as soon as it is down.
-6. **Then:** the body as a projectile, time limit by style, a sound for the kick's swing. Then other demons, one by one.
-   - *Lead for the projectile:* type 18 StraightBlown has a speed and an angle of its own in the hit (`StraightBlownOption`: `Angle`, `Speed`), so it may fly at a target without the four flights. Not tried.
-   - **Idea of K's, looked at, not decided: Twosome Stomp.** The right gun, idle now, shoots other demons while the left one shoots the one under the boot. Twosome Time's right arm laid over our pose (`tools/twosome_pose.py`): ahead and to the right fit as they are; behind twists the shoulder, the chest would have to turn; to the left the arm goes through his body, needs a pose of our own or is left out.
-     Needs: a shot motion per direction in our list, `createShell` with ID 59 from `R_WeaponHand`, a choice of target. Open for K: what the right gun does when no other demon is there, option or always, only in Devil Trigger or not. Grill before building.
+4. **Done, accepted by K (v1.1.4-private.5): the stomp in Devil Trigger.** It was the summoned swords (log: every hit that would have thrown the demon was one of theirs, attack 849; his shots never). Under the boot a sword's hit does what a shot does, on the way from the kick nothing; the damage stays.
+5. **Done: in Devil Trigger the kick throws with size L** (K's pick of M, L, LL): 23 m/s, down after 9 m, at rest after 13; outside S as before.
+6. **The rest of the Wild Stomp, in this order:**
+   a. **Built, waits for K's test (v1.1.4-private.6): the kicked body as a projectile, the time by style rank, a button in the menu that makes a Hell Caina** (K has only one demon in the void). Without new game files: a hit is a copy of the kick's own `HitInfo` with another demon in it (`NATIVE_NOTES.md`, *A hit without a collider*). Damage 150, to be tuned with K. Turning the kick to a second demon can be tested now, too.
+      After the test take out what is marked TEMPORARY in `src/moves.lua` (log lines); the button stays until the other demons are done.
+      *Not verified:* what counts as a big one (boss, or head higher than 2.6 m: a guess, no big one tried); the hurt shape of other demons than Hell Caina.
+   b. **Sounds:** the kick's swing, and a voice line if DMC3 has one for it, else one of DMC5's (K). Give K variants. Known: Balrog's kicks shout `SND_AUTO_PL0100_V_ATK_KALATE_S` / `_M` (Dante's own voice, 13 frames before the hit in 5050), their swings (`SND_MOT_WP01_004_SHORTSWING_KICK1`, `KICK_SWING3`) belong to Balrog's sound container, so most likely not loaded without it.
+      DMC3's script of 8-39 has steps 06 and 10 at frame 61, just before the hit, meaning not known.
+   c. **The list of demons it works on (K): DMC3's list, carried over to DMC5's demons.** First read in DMC3's code which ones can be stomped, then go through the list with K (grill), then one by one.
+   d. **Then Twosome Stomp, settled with K:** the right gun shoots other demons while the left one shoots the one under the boot. Always on, by default if it looks and feels good; with no other demon near the plain stomp.
+      **The pose, K's idea:** not Twosome Time's arm on our still torso (tried in pictures, `tools/twosome_pose.py`: arm through the body to the left, shoulder twisted behind), but the other way round: Twosome Time's whole upper body, bent at the hip as he is in the stomp, and the stomp's left arm laid over it. Pictures first.
+      Needs: a shot motion per direction in our list, `createShell` with ID 59 from `R_WeaponHand`, a choice of target.
 7. **Then Free Ride** (8-55 to be raised by 26 cm), last other guns in the ride.
 8. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.
 

@@ -341,7 +341,12 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
   | L | 23 | 1.6 | 9.5 m, 29 | |
   | LL | 34 | 2.8 | 18 m, 42 | |
 
-  From the files; after that it slides on in its landing motion, some 4 m from S.
+  From the files; after that it slides on in its landing motion. In the game (log, metres and frames from the hit, five of which are hit stop): S down at 4.5 m, 33; M 6.1, 31; L 9.0, 33; LL 17.8, 48; at rest at 8.6, 10.2, 13.0, 21.3.
 - **Reaction to a hit:** `getReactionDamageType` answers from the hit's own types only: `DamageTypeBlown` or `DamageTypeLean`, or -1 for none; -1 sets flag 8 of `DamageInfo` (no reaction). `setDamageType` (0x1423867b0) then converts by a table of the demon's, one row of it for lying ones. Minimum (0) on a lying one keeps it down: that is what Twosome Time's shots give.
 - **Devil Sword Dante's summoned swords** hit by `wp01_006_mirage.rcol`, component `app.WeaponDevilSwordSheath`. Those that throw: 9, 10, 17, 28, 29, 31, 35, 42, 43, 45, 47, 52, 53, 105 to 108, 111 and more. Ebony & Ivory: none (Twosome Time Lean 0, Power Shot Lean 2).
 - `_currentDevilTrigger`: 0 Human, 1 Devil, 2 Majin (Sin Devil Trigger), 3 Max.
+- **A hit without a collider** (read 2026-12-23, used by the kicked body): what colliders find goes into the attacker's `AttackList` as `HitInfo`; `HitController.passDamageHitInfo` makes a `DamageInfo` of each (`makeDamageInfo(HitInfo)`) and puts it into `HitManager.DamageList`; `HitManager.doUpdate` works the list off once a frame (`damageProc`) and empties it.
+  So a script can call `makeDamageInfo` on the attacker and add the answer to that list. The `HitInfo` needs both sides' `HitController`, the hit's `AttackUserData`, and of the target its object, a `DamageCollidable` (the region is read from its user data) and its `DamageUserData`: copy a real one and change the target's half.
+  The target's are in its `RequestSetCollider`: the registered set with an `app.DamageUserData` (Hell Caina: 5, shapes head, body, leg; 6 when it lies).
+- `AttackUserData`: `HitStopTime` stops both sides, `AddDamageHitStopTime` the one that is hit on top of that. `StylishManager.get_stylishRank`: 0 none, 1 D to 7 SSS.
+- **Making an enemy:** `EnemyManager.PrefabManager` (`getPrefab(EnemyID)`, `requestLoad(id, false)` until `get_Ready`), then `instantiate(via.vec3)`; so does the Collab Trainer.

@@ -53,9 +53,8 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 6. **The rest of the Wild Stomp, in this order:**
    a. **Done, accepted by K (v1.1.4-private.7): the kicked body as a projectile** (damage 150, reach 1.2 m "just right"), turning to a second demon, the time by style rank, the button in the menu that makes a Hell Caina (stays until the other demons are done).
       *Not verified:* what counts as a big one (boss, or head higher than 2.6 m: a guess, no big one tried); the hurt shape of other demons than Hell Caina (the log names the set, `is hurt by set`).
-   b. **Built, waits for K's pick (v1.1.4-private.8): the kick's sounds.** Menu: swing, voice, "Play both". Then K's pick becomes the rule, the choices and the button go. DMC3 has no voice line for it in the motion's script or the move's own code.
-      *Not verified:* whether Balrog's sounds play without Balrog equipped (log: `Balrog's sounds added ... there now: true`).
-   c. **The list of demons it works on (K): DMC3's list, carried over to DMC5's demons.** First read in DMC3's code which ones can be stomped, then go through the list with K (grill), then one by one.
+   b. **Done (v1.1.4-private.9): the kick's sounds,** K's pick: the plain whoosh of the dodge and Dante's long karate shout. DMC3 has no voice line for it.
+   c. **Now: the list of demons it works on.** DMC3's rule is read (`DMC3_NOTES.md`, *Which demons*): the seven ordinary Hells, nothing else. DMC5's demons measured for it (`NATIVE_NOTES.md`, *Lying demons*). To be settled with K (grill), then one by one, with the test button making the others, too.
    d. **Then Twosome Stomp, settled with K:** the right gun shoots other demons while the left one shoots the one under the boot. Always on, by default if it looks and feels good; with no other demon near the plain stomp.
       **The pose, K's idea:** not Twosome Time's arm on our still torso (tried in pictures, `tools/twosome_pose.py`: arm through the body to the left, shoulder twisted behind), but the other way round: Twosome Time's whole upper body, bent at the hip as he is in the stomp, and the stomp's left arm laid over it. Pictures first.
       Needs: a shot motion per direction in our list, `createShell` with ID 59 from `R_WeaponHand`, a choice of target.

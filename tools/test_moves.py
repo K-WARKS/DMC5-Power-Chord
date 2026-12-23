@@ -113,10 +113,7 @@ for rank, want in ((0, 120), (3, 120), (4, 180), (5, 180), (6, 240), (7, 240)): 
 
 print("-- the kick's sounds")
 def heard(L): return [(L.eval(f'MOVES.sounds[{i}].f'), L.eval(f'MOVES.sounds[{i}].voice')) for i in range(1, L.eval('#MOVES.sounds') + 1)]
-L, hit = stomp(0); L.execute(ON + '; ' + KICKING + '; both(25)'); expect("swing, voice, wind, each once, at their frames", sorted(heard(L)), [(5, False), (8, False), (10, True)]); expect("  Balrog's list added once", L.eval('MOVES.lists'), 4); expect('  errors', errors(L), [])
-L, hit = stomp(0, 'swing = 1, voice = 1'); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('none and none: silent', heard(L), []); expect('  errors', errors(L), [])
-L, hit = stomp(0, 'swing = 99, voice = 0'); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('nonsense in the file: the defaults', len(heard(L)), 3)
-L = game(); L.execute('CLICK = "Play both"; MENU(); CLICK = nil; both(40)'); expect('from the menu, without a kick', len(heard(L)), 3); expect('  errors', errors(L), [])
+L, hit = stomp(0); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('shout and whoosh, each once, before the hit', heard(L), [(9, True), (10, False)]); expect('  errors', errors(L), [])
 
 print('-- a Hell Caina for tests')
 CL = 'CLICK = "For tests: a Hell Caina"; MENU(); CLICK = nil; '

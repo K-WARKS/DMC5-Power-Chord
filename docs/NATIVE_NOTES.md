@@ -351,5 +351,20 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
 - `AttackUserData`: `HitStopTime` stops both sides, `AddDamageHitStopTime` the one that is hit on top of that. `StylishManager.get_stylishRank`: 0 none, 1 D to 7 SSS.
 - **Making an enemy:** `EnemyManager.PrefabManager` (`getPrefab(EnemyID)`, `requestLoad(id, false)` until `get_Ready`), then `instantiate(via.vec3)`; so does the Collab Trainer.
 - **Sounds:** a motion names them (`TriggerIdName`: `WwiseManualTriggerTracks` for the character's own container, `WwiseWeaponTriggerTracks` for the weapon's, `WwiseFacialTriggerTracks` for the voice, with the face). The id for `trigger(System.UInt32)` is murmur3 of that name (UTF-16, seed 0xFFFFFFFF, capitals as written); voices go through `app.WwiseFacialController`, the rest through `via.wwise.WwiseContainer`.
-  A container is a list of assets, most of them event lists (`.wel`), and each of those names its bank. Dante's always has his voice, `pl0100_sfx` and `pl_cmn_action`; Balrog's (`snd_wp01_004.wel`) only comes with Balrog. `setContainableAssetCount` / `setContainableAsset` can add one (not tried in the game yet).
+  A container is a list of assets, most of them event lists (`.wel`), and each of those names its bank. Dante's always has his voice, `pl0100_sfx` and `pl_cmn_action`; Balrog's (`snd_wp01_004.wel`) only comes with Balrog. `setContainableAssetCount` / `setContainableAsset` were tried with Balrog's (v1.1.4-private.8): right after it `exists` still said no; not looked into, K picked sounds that are always there.
   Balrog's swings start 6 to 16 frames before the hit, his shouts 6 to 13.
+- **Lying demons** (state machines and damage motions of all ordinary ones, kit `outem.tar`): every one of them has the same states and numbers for it (`DownLoopFaceUp` 2/601, `DownLoopFaceDown` 2/501, landings 202, 205, 212, 215, 600, 500), also those that never lie down; what counts is whether the motion is there. Height of the chest joint lying face up / face down, head standing:
+  | Demon | up | down | head | |
+  |---|---|---|---|---|
+  | Hell Caina 0000, Antenora 0001 | 0.12 | 0.16, 0.25 | 1.78 | |
+  | Empusa 0100, red ("keeper") 0102 | 0.19 | 0.20 | 1.83 | 0102 has 0100's motions |
+  | Green Empusa ("medic") 0101 | none | 0.20 | 1.99 | |
+  | Scudo Angelo 0600, Proto Angelo 0601 | none | 0.20 | 1.78 | 0601 has 0600's motions |
+  | Nobody 0500 | none | 0.25 | ? | |
+  | Riot 0200, Chaos 0201, Fury 0202 | 0.50 | 0.29 | 1.7 to 2.8 | lizards, 1.8 m from hip to head |
+  | Baphomet 0300, Lusachia 0301 | 0.41 | 0.22 | 2.35 | float |
+  | Hell Judecca 0002 | none | none | 2.23 | its lying ones are in bank 50, not read |
+  | Empusa Queen 0103 | 0.39 | 0.41 | 3.67 | an Empusa twice the size |
+  | Behemoth 0400 | none | 1.19 | | |
+
+  Names by the files; which numbers are Chaos and Fury is taken from their files' names (`riot_slasher`, `riot_red`).

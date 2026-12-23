@@ -27,6 +27,9 @@ First worked out for the PS2 version by others: `luismateusvargas/dmc-model-extr
 
 The heel is planted, the boot tilted 32 degrees up. The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick there.
 
+**Which demons** (read 2026-12-23): the start (0x24c040) takes the nearest one within 1.5 m and asks it itself, by its function table (+0x104); only the answer 1 will do. The basis of all enemies says 0. A flag at +0xd1, set in three states each, is given back by em000 to em004 and em007 (all built on `CComEm000`) and em006 with 1, by em008 with 2, so not that one.
+em005 and all from em010 on: never. The factory (0x2ad6e0, table 0x5f6350) has the numbers. Names as modders list them, not in the code: 0 Pride, 1 Gluttony, 2 Lust, 3 Sloth, 4 Wrath, 5 Greed, 6 Abyss, 7 Envy, 8 Hell Vanguard. So: the ordinary Hells but for Greed.
+
 ## Free Ride (state 0x228f90, start 0x243710)
 - **Start:** falling, less than 1 m over the ground, a downed enemy within 1 m to the side and less than 1 m below. No button, **no weapon asked for**; only the spin needs Ebony & Ivory in hand.
 | Part | Motion | |

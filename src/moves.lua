@@ -1,4 +1,4 @@
--- moves 8
+-- moves 9
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -31,16 +31,12 @@ local STRIKE = { DamageValue = 150.0, DamageTypeLean = 2, DamageTypeBlown = 4, H
 local MEETS, BIG, SLOW = 1.2, 2.6, 0.07                  -- metres between the two; a demon whose head is higher up is big; metres a frame: slower than that the body only slides out
 local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to shoot by style rank (0 none, D, C, B, A, S, SS, SSS); DMC3: 80, 160, 200 (K)
 
--- The kick's sounds: name, then id and frame of the kick's motion (it hits at 17). The ids are murmur3 of the names in the game's motions (SND_MOT_WP01_004_..., SND_AUTO_PL0100_V_...). The swings are Balrog's, as long before the hit as in his own moves; without Balrog equipped his list of sounds has to be added to Dante's
-local BALROG = "Sound/Resource/snd_eventlist/el_weapon/snd_wp01_004.wel"
-local SWINGS = { { "none" }, { "sharp (Flamingo)", 0x778ABFE0, 8 }, { "medium (Capoeira 1)", 0xFACDB208, 10 }, { "heavy (Whirlwind)", 0x2A3CC31A, 5 }, { "heavy with wind", 0x2A3CC31A, 5, 0x74B99155, 8 }, { "plain whoosh (dodge)", 0x82FA4CFC, 10 } }
-local VOICES = { { "none" }, { "short shout (sword)", 0x08A61F46, 11 }, { "long shout (sword)", 0x7478F947, 9 }, { "karate, medium (Balrog)", 0x86D3B5C5, 10 }, { "karate, long (Balrog)", 0x689EFD48, 9 }, { "kung fu, long", 0x24245F46, 9 }, { "Kick 13's last kick", 0x7C3A5992, 9 } }
+-- The kick's sounds (K's pick), by frame of its motion (it hits at 17): a plain whoosh, SND_MOT_PL_CMN_DODGE_WSH, and Dante's long karate shout, SND_AUTO_PL0100_V_ATK_KALATE_L. The ids are murmur3 of the names
+local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, reach = REACH, swing = 5, voice = 4 }
+local tune = { stomp = true, straight = false, reach = REACH }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
-
-if not SWINGS[tune.swing] then tune.swing = 5 end; if not VOICES[tune.voice] then tune.voice = 4 end
 
 local failed = {}
 local function say(fmt, ...) L(string.format("stomp: " .. fmt, ...)) end
@@ -182,10 +178,12 @@ local function fire()
     track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); s.d:call("createShell(app.ShellTrack)", track); s.shots = s.shots + 1
 end
 
-local cues, sounds, trial, cue                        -- its sounds, below
+local function sounds(d, f)
+    for _, x in ipairs({ WHOOSH, SHOUT }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end end
+end
 -- The kick: where to, in degrees from where he looks now
 local function kick(d, l)
-    heavy(d); play(l, KICK); trial = nil; cues(); s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
+    heavy(d); play(l, KICK); s.heard = {}; s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
     local p = d:call("get_position"); local best, way = FLIES, nil
     local function look(e, any)
         if e:get_address() == s.at then return end
@@ -232,33 +230,12 @@ local function step()
             elseif f >= LAST then kick(d, l) end
         end
     else
-        if cue then guarded("sound", sounds, d, f) end
+        guarded("sound", sounds, d, f)
         if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
     place(f)
 end
-
----------------------------------------------------------------------------------------------------
--- The kick's sounds
-local function component(c, n) return c:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(n)) end
-local added                                              -- the container that has got Balrog's list
-local function balrog(d)
-    local w = component(d, "via.wwise.WwiseContainer"); if added == w:get_address() or w:call("exists(System.UInt32)", SWINGS[4][2]) then return end; added = w:get_address()
-    local r = sdk.create_resource("via.wwise.EventListResource", BALROG); if not r then error("file not found: " .. BALROG) end
-    local h, n = r:add_ref():create_holder("via.wwise.EventListResourceHolder"):add_ref(), w:call("getContainableAssetCount")
-    w:call("setContainableAssetCount", n + 1); w:call("setContainableAsset", n, h); say("Balrog's sounds added to Dante's %d lists; there now: %s", n, tostring(w:call("exists(System.UInt32)", SWINGS[4][2])))
-end
-cue = nil                                                -- what is still to be played: { id, frame, voice }
-cues = function()
-    cue = {}; local a, z = SWINGS[tune.swing], VOICES[tune.voice]
-    for i = 2, #a, 2 do cue[#cue + 1] = { a[i], a[i + 1], false } end; for i = 2, #z, 2 do cue[#cue + 1] = { z[i], z[i + 1], true } end
-end
-sounds = function(d, f)
-    for i = #cue, 1, -1 do local c = cue[i]; if f >= c[2] then table.remove(cue, i); (component(d, c[3] and "app.WwiseFacialController" or "via.wwise.WwiseContainer") or error("no sound container")):call("trigger(System.UInt32)", c[1]) end end
-    if #cue == 0 then cue = nil end
-end
-trial = nil                                              -- played from the menu: its frame
 
 ---------------------------------------------------------------------------------------------------
 -- The kicked body. The game makes a HitInfo of what its colliders find, HitController.makeDamageInfo makes a DamageInfo of that, and HitManager works off its DamageList once a frame. So a hit of ours is a copy of the kick's own HitInfo with another demon in it: damage, reaction, style, effect and sound are the game's work
@@ -332,10 +309,9 @@ end
 
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
-    if trial then guarded("trial", function() local d = getDante(); if d and cue then sounds(d, trial) end end); trial = cue and trial < 60 and trial + 1 or nil end
     if ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered = 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
-    if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end); guarded("Balrog's sounds", function() local d = getDante(); if d then balrog(d) end end) end
+    if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
 
 -- The Gunslinger action without a direction (PlayerDante.checkSpecial0; it has asked for the buttons and the cancel windows already). While he stomps, a press is a shot and nothing else
@@ -397,10 +373,6 @@ return {
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a Hell Caina that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
-        local function names(l) local n = {}; for i, x in ipairs(l) do n[i] = x[1] end return n end
-        c, tune.swing = imgui.combo("  The kick's swing", tune.swing, names(SWINGS)); ch = ch or c
-        c, tune.voice = imgui.combo("  Dante's voice", tune.voice, names(VOICES)); ch = ch or c
-        if imgui.button("Play both") and not s then cues(); trial = 0 end
         if imgui.button("For tests: a Hell Caina") then ordered = ordered + 1 end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()

@@ -208,6 +208,24 @@ cannot satisfy these, which is why the mod sends real style-change inputs.
   events aren't in his bank. The mod keeps change 2, which has a working sound, and swaps
   `SlideState[2]` to `SLIDE_OUT` for that one `update` call.
 
+## 4c. The Controls screen (`app.ui4000GUI`)
+
+Read from the code, nothing of it run for Dante yet. How V's screen was changed: Blake-Warks, `src/controls.lua` and
+`docs/MIRAGE_EDGE.md`, *Button menu*.
+
+- Dante's list (`KeyAssign.init`, TargetID 1), GameActions in the order of the rows: 0 1 2 12 16 5 4 13 14 8 9 10 11 15. Keyboard: the same,
+  then 3 (Taunt), 18 to 25. Keys: mouse left, mouse right, Space, mouse middle, F, LCtrl, LShift, E, Q, Z, C, V, X, LAlt, R, WASD, arrows.
+- Row names go by position from Dante's first text, Options_menu_5000 `371287ae-5a3e-4aec-9025-5fa4dd2d24f0`, in that same order.
+- The four style rows (8 to 11) are free for our own actions: `checkButton` can be given another button for these flags
+  (GamePadButton bits 0x10000000 to 0x80000000 are JoyCon buttons, unused on a pad here), so style changes don't need a real button.
+- **Two rows with the same button:** `isUniqueKeyAssign` / `isUniqueKeyboardAssign` compare within one character's list and skip rows without a
+  button. While they say no, `get_IsCanExit` is false: the screen can't be left.
+- **Keys the screen takes** (`ActionKeyList`, set in `.cctor`): A to Z, 0 to 9, arrows, mouse 1 to 5, Backspace, Enter, Space, left / right Shift, Ctrl, Alt,
+  F1 to F12, comma, period, minus, slash. Not Tab, not Caps Lock. The scroll wheel is no `KeyboardKey`, so it can't be in a row.
+- Keyboard to pad (`HIDManager.applySimulatePadFromKeyboard`): for each KeyLink with GameAction < 18 the pad button in `keyAssignArray[GameAction]`;
+  an action without a pad button is dead on the keyboard, too.
+- `keyAssignArray` has 26 entries, `PadInput.update` checks 0 to 16 only.
+
 ## 5. HUD
 
 - The style HUD reads the style through `PlayerDante.get_currentStyle` (the getter). Gameplay never

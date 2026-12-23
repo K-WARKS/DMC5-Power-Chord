@@ -23,7 +23,7 @@ First worked out for the PS2 version by others: `luismateusvargas/dmc-model-extr
 - **Enemy dead, up or moved more than 24 to 28 cm:** the kick at once.
 - 8-35 (foot off without a kick) isn't played.
 
-The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick there.
+The heel is planted, the boot tilted 32 degrees up. The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick there.
 
 ## Free Ride (state 0x228f90, start 0x243710)
 - **Start:** falling, less than 1 m over the ground, a downed enemy within 1 m to the side and less than 1 m below. No button, **no weapon asked for**; only the spin needs Ebony & Ivory in hand.

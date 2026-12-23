@@ -215,7 +215,8 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
 
 - Dante's list (`KeyAssign.init`, TargetID 1), GameActions in the order of the rows: 0 1 2 12 16 5 4 13 14 8 9 10 11 15. Keyboard: the same,
   then 3 (Taunt), 18 to 25. Keys: mouse left, mouse right, Space, mouse middle, F, LCtrl, LShift, E, Q, Z, C, V, X, LAlt, R, WASD, arrows.
-- Row names go by position from Dante's first text, Options_menu_5000 `371287ae-5a3e-4aec-9025-5fa4dd2d24f0`, in that same order.
+- Row names go by position from Dante's first text, Options_menu_5000 `371287ae-5a3e-4aec-9025-5fa4dd2d24f0`, in that same order; the descriptions
+  under the list, too, from Options_txt_5000 `38048882-88ac-4902-9b87-0edd4f24ef97` (V: look up Options_txt_6000).
 - The four style rows (8 to 11) are free for our own actions: `checkButton` can be given another button for these flags
   (0x10000000, 0x20000000, 0x40000000 are JoyCon buttons, 0x80000 the Home button: never set on a PC), so style changes don't need a real button.
 - **Two rows with the same button:** `isUniqueKeyAssign` / `isUniqueKeyboardAssign` compare within one character's list and skip rows without a

@@ -29,14 +29,17 @@ OPEN, CLOSE = 'hooked("app.ui4000GUI:doOnOpen", {})', 'hooked("app.ui4000GUI:doO
 def name(row, guid='{0x371287ae, 0x5a3e, 0x4aec}'):
     return ev('(function() local said; local t=obj("via.gui.Text", {}, { set_Message=function(x) said=x end }); local a=hooked("app.MenuBase:setMessageId(via.gui.Text, System.Guid, System.Int32)", {0,0,t,%s,%d}); return said or a[5] end)()' % (guid, row))
 expect('names only while the options are open', name(4), 4); L.execute(OPEN)
-expect('row names (a number: the game\'s own text)', [name(i) for i in range(23)], [0, 1, 2, 3, 'STYLISH CHORD', 'HOME STYLE', 4, 6, 5, 'NEXT SWORD', 'PREVIOUS SWORD', 'NEXT GUN', 'PREVIOUS GUN', 13, 14, *range(15, 23)])
+expect('row names (a number: the game\'s own text)', [name(i) for i in range(23)], [0, 1, 2, 'HOME STYLE ACTION', 'POWER CHORD', 'SET HOME STYLE', 4, 6, 5, 'NEXT SWORD', 'PREVIOUS SWORD', 'NEXT GUN', 'PREVIOUS GUN', 13, 14, *range(15, 23)])
+DESC = '{0x38048882, 0x88ac, 0x4902}'; d = [name(i, DESC) for i in range(23)]
+expect('descriptions: the game\'s where the action is the game\'s', [x for x in d if isinstance(x, int)], [0, 1, 2, 4, 6, 5, 13, 14, *range(15, 23)])
+expect('and ours', (d[3], d[4][:14], d[5][-16:], d[9], d[12]), ('Attack using your Home Style.', 'Hold and press', 'your Home Style.', 'Change to the next close-range weapon.', 'Change to the previous long-range weapon.'))
 expect("V's texts left alone", name(4, '{0x2defb578, 0x0fb9, 0x4906}'), 4)
 L.execute('C1, C2 = assign("app.config.KeyAssign", 1), assign("app.config.KeyAssign", 0); UI = obj("app.ui4000GUI", { KeyAssignList=list({ C2, C1 }), KeyboardAssignList=list({}) }, {}); P.t[1].f.Button = 0x4000; hooked("app.ui4000GUI:setupKeyConfigList", { 0, UI })')
 expect("the screen's own copies: ours with the player's buttons, others' not", (order('C1'), ev('C1.t[1].f.Button'), order('C2')), (ORDER, 0x4000, VANILLA))
 L.execute('P.t[5].f.Button, P.t[7].f.Button = 0x100, 0x200; follow(); ' + CLOSE + '; run(90)'); expect('the player\'s own changes stay, and are kept', (pad()[8], pad()[16], ev('FILES["dante_power_chord_controls.json"].ours.pad["8"]')), (256, 512, 256))
 L.execute('P:call("init"); K:call("init"); follow()'); expect("the menu's default button: the mod's layout", (order(), pad(), keys()), (ORDER, PAD, KEYS))
 L.execute('TEXTS = {}; for i=0,13 do TEXTS[i+1] = obj("via.gui.Text", { say="game" }, {}); local t=TEXTS[i+1]; t.call=function(_,k,x) assert(k=="set_Message"); t.f.say=x end end; hooked("app.ui3105GUI:updateControllerInfo", { 0, obj("app.ui3105GUI", { playerID=1, padInfoText=list(TEXTS) }, {}) })')
-expect('pause overview: ours named, the rest the game\'s', [ev(f'TEXTS[{i}].f.say') for i in range(1, 15)], ['game'] * 5 + ['HOME STYLE', 'STYLISH CHORD', 'game', 'NEXT GUN', 'PREVIOUS GUN', 'PREVIOUS SWORD', 'NEXT SWORD', 'game', 'game'])
+expect('pause overview: ours named, the rest the game\'s', [ev(f'TEXTS[{i}].f.say') for i in range(1, 15)], ['game'] * 3 + ['HOME STYLE ACTION', 'game', 'SET HOME STYLE', 'POWER CHORD', 'game', 'NEXT GUN', 'PREVIOUS GUN', 'PREVIOUS SWORD', 'NEXT SWORD', 'game', 'game'])
 errors()
 
 print('--- a player with buttons of his own'); game('P.t[1].f.Button, P.t[2].f.Button, P.t[3].f.Button = 0x40, 0x10, 0x400; P.t[7].f.Button = 0x20; K.t[8].f.Key = 0x47; K.t[1].f.Key = 0x43; follow()')

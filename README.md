@@ -1,25 +1,25 @@
 # DMC5 Power Chord
 
 A unified control scheme for Dante in Devil May Cry 5. Instead of switching styles on the D-pad,
-hold the **Stylish Chord** button to turn the face buttons into each style's action. A **Home Style**
+hold the **Power Chord** button to turn the face buttons into each style's action. A **Home Style**
 covers the plain Style button.
 
 Each chord sends exactly what a frame-perfect vanilla player would: the style switch, then Style
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Version 1.1.0.
+Version 1.1.1.
 
 ## Controls
 
 All buttons and keys are in the game's own **Controls screen**, on Dante's page. The four style-change rows, which
-the scheme doesn't need, are Stylish Chord, Home Style, Previous Sword and Previous Gun there.
+the scheme doesn't need, are Power Chord, Set Home Style, Previous Sword and Previous Gun there.
 
 | Action | Pad | Keyboard & mouse |
 |---|---|---|
-| Stylish Chord (hold) + Melee / Gun / Jump / Style: Swordmaster / Gunslinger / Trickster / Royal Guard action | LT | Ctrl |
-| Home Style (hold) + Melee / Gun / Jump / Style: set the Home Style to that style | RB | Alt |
-| Style: Home Style action | B | Middle mouse |
+| Power Chord (hold) + Melee / Gun / Jump / Style: Swordmaster / Gunslinger / Trickster / Royal Guard action | LT | Ctrl |
+| Set Home Style (hold) + Melee / Gun / Jump / Style: set the Home Style to that style | RB | Alt |
+| Home Style Action | B | Middle mouse |
 | Devil Trigger (hold for Sin Devil Trigger) | LB | F |
 | Lock-On | RT | Shift |
 | Next / Previous Sword | D-pad Right / Left | 2 / 1 |
@@ -32,7 +32,7 @@ your own bindings for the game's actions. If one of them sits on a button the mo
 had never changed move to the new layout. Your vanilla layout is put away and comes back when you turn the controls off.
 
 **Before uninstalling, turn "Power Chord controls" off in the mod menu.** The layout is part of your save. Without the
-mod, Stylish Chord, Home Style and the previous-weapon buttons would be the game's style changes; the Controls screen's
+mod, Power Chord, Set Home Style and the previous-weapon buttons would be the game's style changes; the Controls screen's
 default button puts that right, too.
 
 ## Options
@@ -40,15 +40,15 @@ default button puts that right, too.
 In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
 - **Power Chord controls** (default on): the control scheme itself. Off brings back your own vanilla layout.
-- **Buttons while Stylish Chord is held:** each of the four style actions can have a button of its own. A button the chord
+- **Buttons while Power Chord is held:** each of the four style actions can have a button of its own. A button the chord
   doesn't use keeps its normal job, so with Trickster on RB, for example, Jump still jumps (and jump-cancels) in the chord.
 - **Scroll wheel = Change Target** (default on).
 - **Chord indicator** (default on): while the chord is on, the style letters and their glass turn red.
   Letter colour, brightness (above 1 glows) and whether the glass is coloured too are in the menu.
 - **Twosome Time Streamline** (default on): with Ebony & Ivory in Gunslinger, tapping Style is still
-  Power Shot and mashing it gives Twosome Time, without holding Gun. This also covers Stylish Chord + Gun.
+  Power Shot and mashing it gives Twosome Time, without holding Gun. This also covers Power Chord + Gun.
   It works on its own too: with the controls off, it's the only thing the mod changes.
-- **Toggle chord:** tap Stylish Chord to turn the style layer on, tap again to turn it off. For players
+- **Toggle chord:** tap Power Chord to turn the style layer on, tap again to turn it off. For players
   who would rather not hold a button.
 - **Chord also locks on** (default off): holding the chord also locks on. Neutral style moves are
   unchanged; moving the stick gives the locked-on directional moves, and Trickster dashes toward the

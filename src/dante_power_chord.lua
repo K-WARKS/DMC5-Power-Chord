@@ -1,10 +1,10 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v1.1.0
+-- v1.1.1
 --
 -- Controls. All buttons and keys are in the game's Controls screen for Dante (src/controls.lua): the four
--- style-change rows, which the scheme doesn't need, are Stylish Chord, Home Style, Previous Sword and Previous
+-- style-change rows, which the scheme doesn't need, are Power Chord, Set Home Style, Previous Sword and Previous
 -- Gun there. Defaults in brackets:
---   Stylish Chord  [LT]   Home Style [RB]   Devil Trigger [LB]   Lock-On [RT]
+--   Power Chord  [LT]   Home Style [RB]   Devil Trigger [LB]   Lock-On [RT]
 --   Next / Previous Sword [D-pad Right / Left]   Next / Previous Gun [D-pad Up / Down]
 --   Chord + Melee / Gun / Jump / Style = Swordmaster / Gunslinger / Trickster / Royal Guard action
 --           (other buttons for these in the mod menu; a button the chord doesn't use keeps its normal job)
@@ -71,7 +71,7 @@ local PD  = sdk.find_type_definition("app.PlayerDante")
 local HID = sdk.find_type_definition("via.hid.GamePad")
 
 -- GameActions (app.PadInput.GameAction). On the four style changes (8 to 11) the scheme has its own actions
-local GA = { chord = 8, home = 9, swordPrev = 10, gunPrev = 11, sword = 13, gun = 14, dt = 16, lockOn = 4, target = 5, camera = 15 }
+local GA = { chord = 8, home = 9, swordPrev = 10, gunPrev = 11, sword = 13, gun = 14, dt = 16, style = 12, lockOn = 4, target = 5, camera = 15 }
 -- Style changes are fired through bits that no pad on a PC sets (three JoyCon buttons, the Home button): action flag -> bit
 local VIRTUAL = { [1 << 8] = 0x10000000, [1 << 9] = 0x20000000, [1 << 10] = 0x40000000, [1 << 11] = 0x80000 }
 local VIRTUAL_ALL = 0x70080000
@@ -175,8 +175,14 @@ do
         first = { 0x371287ae, 0x5a3e, 0x4aec },           -- Options_menu_5000, MELEE ATTACK
         text = { [0] = 0, [1] = 1, [2] = 2, [12] = 3, [16] = 4, [5] = 5, [4] = 6, [13] = 7, [14] = 8, [15] = 13, [3] = 14,
                  [18] = 15, [19] = 16, [20] = 17, [21] = 18, [22] = 19, [23] = 20, [24] = 21, [25] = 22 },
-        names = { [GA.chord] = "STYLISH CHORD", [GA.home] = "HOME STYLE", [GA.sword] = "NEXT SWORD", [GA.swordPrev] = "PREVIOUS SWORD",
+        first_desc = { 0x38048882, 0x88ac, 0x4902 },      -- Options_txt_5000, "Close-range attacks."
+        names = { [GA.style] = "HOME STYLE ACTION", [GA.chord] = "POWER CHORD", [GA.home] = "SET HOME STYLE", [GA.sword] = "NEXT SWORD", [GA.swordPrev] = "PREVIOUS SWORD",
                   [GA.gun] = "NEXT GUN", [GA.gunPrev] = "PREVIOUS GUN" },
+        descs = { [GA.style] = "Attack using your Home Style.",
+                  [GA.chord] = "Hold and press Melee, Gun, Jump or Style for a Swordmaster,\r\nGunslinger, Trickster or Royalguard action.",
+                  [GA.home] = "Hold and press Melee, Gun, Jump or Style to make Swordmaster,\r\nGunslinger, Trickster or Royalguard your Home Style.",
+                  [GA.sword] = "Change to the next close-range weapon.", [GA.swordPrev] = "Change to the previous close-range weapon.",
+                  [GA.gun] = "Change to the next long-range weapon.", [GA.gunPrev] = "Change to the previous long-range weapon." },
         order = { 0, 1, 2, 12, GA.chord, GA.home, GA.dt, GA.lockOn, GA.target, GA.sword, GA.swordPrev, GA.gun, GA.gunPrev, GA.camera },
         defaults = { pad = PAD_DEFAULTS, keys = KEY_DEFAULTS }, first_layout = firstLayout })
 end
@@ -531,7 +537,7 @@ do
         end)
     end
 end
-L("v1.1.0 loaded")
+L("v1.1.1 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -670,7 +676,7 @@ local BUTTON_OPTS = {
 }
 local CHORD_ROWS = { { "sword", "Swordmaster", "Melee" }, { "gun", "Gunslinger", "Gun" }, { "trick", "Trickster", "Jump" }, { "guard", "Royal Guard", "Style" } }
 
-local VERSION = "1.1.0"
+local VERSION = "1.1.1"
 local function chordCombo(row)
     local names, idx = { "same as " .. row[3] }, 1
     for i, o in ipairs(BUTTON_OPTS) do names[i + 1] = o[1]; if o[2] == cfg.chordButtons[row[1]] then idx = i + 1 end end
@@ -694,14 +700,14 @@ re.on_draw_ui(function()
 
     if imgui.tree_node("Buttons") then
         imgui.text("All buttons and keys: the game's own Controls screen, on Dante's page.")
-        imgui.text("While Stylish Chord is held (a button not used here keeps its normal job):")
+        imgui.text("While Power Chord is held (a button not used here keeps its normal job):")
         for _, row in ipairs(CHORD_ROWS) do if chordCombo(row) then ch = true end end
         c, cfg.kbm.scrollTarget = imgui.checkbox("Scroll wheel = Change Target", cfg.kbm.scrollTarget); ch = ch or c
         imgui.tree_pop()
     end
 
     if imgui.tree_node("Options") then
-        c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Stylish Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
+        c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Power Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
         c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving the stick gives directional moves)", cfg.chordLocksOn); ch = ch or c
         c, cfg.indicator = imgui.checkbox("Chord indicator: style letters change colour while the chord is on", cfg.indicator); ch = ch or c
         if cfg.indicator then

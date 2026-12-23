@@ -25,4 +25,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v0.42 | Lock-On role (default RT); new defaults: Chord LT, Home RB, DT LB, Lock-On RT, red letters + glass indicator, settle 0, mash window 14 | Pending test. |
 | v1.0.0 | Release. Same code as v0.42. | Released. |
 | v1.0.1 | Fix: previous weapon went to the next one when the change came late (guns while shooting) or after a second press. The slot index itself now goes back at the press (NATIVE_NOTES 4b). Added tools/test_weapons.py. | Pending test. |
-| v1.1.0 | All buttons and keys in the game's own Controls screen (`src/controls.lua`, shared module); own or vanilla layout, swapped with the controls on / off; keys Q / E guns, 1 / 2 swords; the chord's four buttons can be set in the mod menu. build.py replaces build.ps1. | Pending test. |
+| v1.1.0 | All buttons and keys in the game's own Controls screen (`src/controls.lua`, shared module); own or vanilla layout, swapped with the controls on / off; keys Q / E guns, 1 / 2 swords; the chord's four buttons can be set in the mod menu. build.py replaces build.ps1. | Rows, names, icons, saving: confirmed by K. |
+| v1.1.1 | Rows renamed (Home Style Action, Power Chord, Set Home Style); the descriptions follow the rows. | Pending test. |

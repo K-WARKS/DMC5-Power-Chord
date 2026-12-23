@@ -5,10 +5,10 @@
 -- Rules, all from the game's code (docs/NATIVE_NOTES.md, 4c):
 --   * Only a link's place in the list and its button are changed. ID and Default stay: other parts of the game find an action by them (texts, the pause menu's overview).
 --     So whether a list is the mod's is seen by its order.
---   * Row names go by position: the i-th text after the character's first one. Here each row gets the text of the action that is on it.
+--   * Row names and their descriptions go by position: the i-th text after the character's first one. Here each row gets the texts of the action that is on it.
 --   * The pause menu's overview names a button by its action's Default, so renamed actions get their name written there afterwards.
 -- spec: tag, player (app.PlayerID), file, wanted() -> bool, first = { mData1, mData2, mData3 } of the character's first row text, text = { GameAction = its text after the first },
---   names = { GameAction = "OUR NAME" }, order = { GameActions, top to bottom; what isn't in it follows as the game has it },
+--   names = { GameAction = "OUR NAME" }, first_desc and descs = the same for the descriptions (their texts are in the order of the names), order = { GameActions, top to bottom; what isn't in it follows as the game has it },
 --   defaults = { pad = { GameAction = button }, keys = { GameAction = key } } (only what differs from the game's),
 --   first_layout(kind, now, default) -> { GameAction = button or key }: the mod's layout for a save that has never had it (kind "pad" / "keys"; both tables by GameAction)
 -- returns { ready() -> the pad's list is the mod's, sync() -> switch at once after wanted() has changed }
@@ -137,7 +137,7 @@ return function(spec)
         end, function(r) return r end)
     end
 
-    -- 4) the rows' names: MenuBase.setMessageId(text, id, offset); its other form calls this one. Other mods may hook it, too: this one's storage has its own name
+    -- 4) the rows' names and descriptions: MenuBase.setMessageId(text, id, offset); its other form calls this one. Other mods may hook it, too: this one's storage has its own name
     local key = "controls" .. spec.player
     local function rowAction(i)                          -- keyboard and pad share their beginning; the keyboard's list is the longer one
         local x = links(saved(KEYS))[i + 1]; return x and x:get_field("GameAction")
@@ -147,9 +147,11 @@ return function(spec)
         if not open or not spec.wanted() then return end
         guarded("names", function()
             local g = sdk.to_valuetype(args[4], "System.Guid")
-            if not g or g:get_field("mData1") ~= spec.first[1] or g:get_field("mData2") ~= spec.first[2] or g:get_field("mData3") ~= spec.first[3] then return end
+            local a, b, c = g:get_field("mData1"), g:get_field("mData2"), g:get_field("mData3")
+            local function is(first) return a == first[1] and b == first[2] and c == first[3] end
+            local ours = is(spec.first) and spec.names or is(spec.first_desc) and spec.descs; if not ours then return end
             local ga = rowAction(sdk.to_int64(args[5]) & 0xFFFFFFFF)
-            if spec.names[ga] then st[key] = { text = args[3], say = spec.names[ga] } elseif spec.text[ga] then args[5] = sdk.to_ptr(spec.text[ga]) end
+            if ours[ga] then st[key] = { text = args[3], say = ours[ga] } elseif spec.text[ga] then args[5] = sdk.to_ptr(spec.text[ga]) end
         end)
     end, function(r)
         local n = thread.get_hook_storage()[key]

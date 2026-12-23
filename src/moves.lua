@@ -1,4 +1,4 @@
--- moves 10
+-- moves 11
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -34,7 +34,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, reach = REACH }
+local tune = { stomp = true, straight = false, reach = REACH, out = {} }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -49,10 +49,11 @@ local function turn(c, yaw) local a = math.rad(yaw) / 2.0; c:call("set_rotation"
 local OTHER = { Chest = "Chest1" }                          -- Hell Judecca's chest has two joints and other names
 local function joint(c, n) local tr = c:call("get_GameObject"):call("get_Transform"); local j = tr:call("getJointByName", n) or OTHER[n] and tr:call("getJointByName", OTHER[n]); return j and j:call("get_Position") or error("no joint " .. n) end
 local function lies(e) local n = node(e); return n:find("DownLoopFace", 1, true) ~= nil or n:find("DamageDownFace", 1, true) ~= nil end
--- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for a while in the same motion. By demon and motion: from which frame on the boot can take it (under 0.7 m and slow), and from which on it is flat for good (tools/landing_frames.py). In between the boot presses it down
+-- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for a while in the same motion. By demon and motion: from which frame on the boot can take it (near the ground and slow), and from which on it is flat for good (tools/landing_frames.py). In between the boot presses it down
 local LANDS = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "CollapseFace", "DamageSlam", "DamageWall", "DamageStraightBlown" }
 local EMPUSA = { [202] = { 35, 73 }, [205] = { 34, 86 }, [212] = { 34, 55 }, [215] = { 30, 71 }, [232] = { 8, 41 }, [251] = { 34, 86 }, [252] = { 75, 85 }, [303] = { 0, 19 }, [402] = { 34, 86 }, [403] = { 35, 73 }, [500] = { 110, 138 }, [600] = { 105, 105 } }
 local ANGELO = { [202] = { 32, 54 }, [205] = { 39, 52 }, [212] = { 40, 53 }, [251] = { 39, 52 }, [252] = { 39, 52 }, [303] = { 1, 13 }, [402] = { 4, 34 }, [403] = { 4, 34 }, [500] = { 51, 58 } }
+local RIOT = { [202] = { 68, 85 }, [205] = { 22, 70 }, [212] = { 34, 47 }, [215] = { 22, 70 }, [232] = { 34, 47 }, [251] = { 22, 70 }, [252] = { 22, 70 }, [303] = { 0, 17 }, [402] = { 22, 70 }, [403] = { 68, 85 }, [500] = { 134, 134 }, [600] = { 109, 128 } }
 -- Which demons he can stomp on
 local DEMONS = {
     ["app.Em0000"] = { [202] = { 20, 59 }, [205] = { 30, 50 }, [212] = { 0, 67 }, [215] = { 32, 35 }, [232] = { 5, 27 }, [251] = { 30, 50 }, [252] = { 57, 57 }, [303] = { 0, 22 }, [402] = { 5, 19 }, [403] = { 5, 34 }, [500] = { 53, 57 }, [600] = { 83, 89 } },      -- Hell Caina
@@ -60,8 +61,15 @@ local DEMONS = {
     ["app.Em0002"] = { [202] = { 46, 55 }, [205] = { 41, 56 }, [212] = { 46, 62 }, [215] = { 41, 70 }, [232] = { 49, 59 }, [251] = { 43, 61 }, [252] = { 99, 112 }, [303] = { 1, 23 }, [402] = { 35, 50 }, [403] = { 0, 3 }, [500] = { 163, 167 } },      -- Hell Judecca
     ["app.Em0100"] = EMPUSA, ["app.Em0101"] = EMPUSA, ["app.Em0102"] = EMPUSA,      -- Empusa, Green Empusa, Red Empusa
     ["app.Em0600"] = ANGELO, ["app.Em0601"] = ANGELO,                              -- Scudo Angelo, Proto Angelo
+    ["app.Em0200"] = RIOT, ["app.Em0201"] = RIOT, ["app.Em0202"] = RIOT, ["app.Em0300"] = RIOT,      -- Riot, Chaos, Fury, Baphomet
+    ["app.Em0500"] = { [202] = { 23, 32 }, [205] = { 32, 49 }, [212] = { 36, 58 }, [215] = { 16, 18 }, [251] = { 32, 49 }, [252] = { 32, 49 }, [303] = { 0, 18 }, [403] = { 23, 32 }, [500] = { 87, 109 } },      -- Nobody
 }
+-- The thick ones: the boot goes onto the flank on his side, this far from the middle, in metres: { on its front, on its back }
+local OUT = { ["app.Em0001"] = { 0.35, 0.0 }, ["app.Em0200"] = { 0.45, 0.45 }, ["app.Em0201"] = { 0.55, 0.5 }, ["app.Em0202"] = { 0.5, 0.5 }, ["app.Em0300"] = { 0.35, 0.3 }, ["app.Em0500"] = { 0.3, 0.3 } }
+local SIDEWAYS = 50.0                                     -- and there he looks at most so many degrees off straight across the body: from the head's or the feet's end he would stand in it
 local function kindOf(e) return e:get_type_definition():get_full_name() end
+local function onBack(e) local n = node(e); return (n:find("DownLoopFaceUp", 1, true) or n:find("DamageDownFaceUp", 1, true) or n:find("CollapseFaceUp", 1, true)) ~= nil end      -- not by "BlownFaceUpLand": all but Hell Caina end on their front there
+local function outOf(e) local k, up = kindOf(e), onBack(e); local key = k .. (up and " back" or " front"); local o = OUT[k]; return tune.out[key] or o and o[up and 2 or 1] or 0.0, key end
 local function flatOf(e, id) local d = DEMONS[kindOf(e)]; return d and d[id] end
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
 -- true: the boot can take it; false: not yet, and how far it is; nil: neither
@@ -163,17 +171,23 @@ local function finish(why)
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
 
-local land
+local land, last
 local function start(d, e, far, off)
     e:add_ref(); d:add_ref(); land()
-    local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
+    local p, q, c, m, h = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"), joint(e, "Hip"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
     local yaw, now = math.deg(math.atan(mx - p.x, mz - p.z)), yawOf(d); if (mx - p.x) ^ 2 + (mz - p.z) ^ 2 < 0.0025 then yaw = now end
-    local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); local how = select(2, down(e)) or "lies"
+    local out, key = outOf(e); last = key; local nx, nz = 0.0, 0.0                      -- from the middle of the body to the place of the boot
+    if out > 0.0 then
+        nx, nz = c.z - h.z, h.x - c.x; local n = math.sqrt(nx * nx + nz * nz); if n < 0.05 then nx, nz, n = p.x - mx, p.z - mz, math.max(math.sqrt((p.x - mx) ^ 2 + (p.z - mz) ^ 2), 0.001) end
+        if nx * (p.x - mx) + nz * (p.z - mz) < 0.0 then n = -n end; nx, nz = nx / n, nz / n
+        local across = math.deg(math.atan(-nx, -nz)); yaw = across + math.max(-SIDEWAYS, math.min(SIDEWAYS, wrap(yaw - across))); nx, nz = nx * out, nz * out
+    end
+    local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
     s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s", kindOf(e), far, off, s.hp, node(d), how)
+    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, key)
 end
 
 local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
@@ -310,9 +324,16 @@ local function follow()
 end
 
 -- FOR TESTS: a demon at the press of a button (menu), beside the way he looks; the numbers are app.EnemyID
-local ZOO = { { "Hell Caina", 0 }, { "Hell Antenora", 1 }, { "Hell Judecca", 2 }, { "Empusa", 3 }, { "Green Empusa", 4 }, { "Red Empusa", 5 }, { "Scudo Angelo", 14 }, { "Proto Angelo", 15 }, { "Riot (no stomp yet)", 7 }, { "Chaos (no stomp yet)", 8 }, { "Fury (no stomp yet)", 9 }, { "Baphomet (no stomp yet)", 10 }, { "Nobody (no stomp yet)", 13 }, { "Pyrobat (no stomp yet)", 17 }, { "Hellbat (no stomp yet)", 18 } }
+local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat (no stomp yet)", 17, "app.Em0800" }, { "Hellbat (no stomp yet)", 18, "app.Em0801" } }
 local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
 local ordered, waited, side = {}, 0, 1
+-- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
+local felling = false
+local function fell()
+    felling = false; local d = getDante(); if not d then return end
+    local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
+    if best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false) end
+end
 local function deliver()
     local d, id = getDante(), ordered[1][2]; if not d then return end
     local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", id)
@@ -324,6 +345,7 @@ end
 
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
+    if felling then guarded("fell", fell) end
     if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
@@ -404,6 +426,12 @@ return {
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
+        imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
+        if last then
+            local k, side = last:match("^(%S+) (%S+)$"); local v = tune.out[last] or (OUT[k] or { 0.0, 0.0 })[side == "back" and 2 or 1]; local name = k; for _, x in ipairs(ZOO) do if x[3] == k then name = x[1] end end
+            imgui.text("The last one: " .. name .. ", on its " .. side .. ". From its middle to the boot, in metres (counts from the next stomp on):")
+            c, v = imgui.slider_float("##out", v, 0.0, 1.0, "%.2f"); if c then tune.out[last] = v; ch = true end
+        end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

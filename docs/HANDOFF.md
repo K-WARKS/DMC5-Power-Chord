@@ -13,8 +13,13 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 2. **Wild Stomp:** over a downed enemy, firing again and again makes him hold it down with his foot while he shoots it, in a coup-de-grace manner, then he kicks it away.
 
 **Settled with K (2026-12-23):** both moves are the right ones, though Free Ride lacks the attack after it. A private version for him, with Fluffy and manual zips as usual, the moves on by default, nothing to buy; the public one stays as it is.
-- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, perhaps only while locked on to it (asked). **How it ends: as in DMC3; if that is different from "kick when he stops tapping", K decides.**
-- *The kicked body is a projectile (K's wish):* it hurts other demons and knocks weaker ones back. Ordinary demons have no hits "for enemies" of their own (Blake-Warks' `IDEAS.md`), so it needs one of ours that goes with the body.
+- *Stomp:* the Gunslinger action with Ebony & Ivory near a downed enemy, as in DMC3, only while locked on to it; without lock-on Power Shot and Twosome Time stay. **How it ends: as in DMC3; if that is different from "kick when he stops tapping", K decides.**
+- *The kicked body is a projectile (K):* it flies at the nearest demon within 45 degrees to either side of the kick, or at a locked-on one if that is another (the stomp's own lock-on is on the body: K to say whether changing the target during the stomp aims the kick, as suggested); with nobody there straight on.
+  It goes through weaker demons and knocks them over, damages and staggers heavier ones, hits each once, stops at walls and big ones. Damage the kick's or more, tuned after the first test; style for every demon hit.
+  If the shots would kill: also a projectile. K's idea, the first to try: leave it at 1 HP and kill it at the end of the flight (`HitController.addHp(1 - hp, true)`, Blake-Warks' `IDEAS.md`).
+  Ordinary demons have no hits "for enemies" of their own (same place), so it needs one of ours that goes with the body.
+- *Code:* the script for the moves goes into this repo, never the motions; the public build leaves it out. The private zips stay on K's PC and take the public version's place, never both.
+- *Next:* K rips the PS2 Special Edition, **EU** (`SLES_541.86`: PR 49's addresses are for it: actions 0x263160, playing a motion script 0x250870), into the kit's `dmc3`. Has the US disc, too, if the EU one's speeds turn out to be made for 50 Hz.
 - *Enemies:* ordinary, man-sized ones with the shared downed state; first an Empusa or a Hell Caina.
 - *Ride:* Ebony & Ivory in hand, landing on a downed enemy with Jump held, any style. Steering, speed, others knocked aside and the end: as in DMC3.
 - DMC3 gives the timing and the number of hits, DMC5 the impact, effects and sounds.

@@ -1,0 +1,77 @@
+"""DMC3's moves for Dante as a motion list and motion bank of our own (private build only; the result is game data and stays out of the repo).
+usage: python3 tools/build_moves.py <out folder>       needs what tools/dante.py needs, and scipy
+Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39); 11, 12, 13 the same with the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film).
+The base is the game's own motion of Honeycomb Fire (300/5210): its joints and its sequence tracks, with our times in them. Key places are lent within the motion, the tables keep their size."""
+import os, sys, struct
+from dante import *
+sys.path.insert(0, BL + '/build'); import build_motions as bm
+BANK, BASE, KICK_SET = 390, 5210, 470                    # 470: the right leg's round kick out of Balrog's combo B (pl0100_dante.rcol): shapes on the right shin and foot, and before him from the floor up
+FOOT, SHOT, KICK = (8, 33, 0, 20), (8, 34, 21, 36), (8, 39, 45, 105)
+HOLD = 14                                                # frames the last pose goes on in 1 and 2: the script goes over before that, the state would end with the motion
+ON, OFF = (8, 16), (0, 8)                                # frames in which the boot goes up to the thicker body and back
+HIT = (17, 21)                                           # the boot goes through the body at 62 of 8-39
+RUMBLE = {2: ((3, 10), (5, -1)), 3: ((17, 5), (21, -1))} # a shot of Twosome Time's, a heavy kick of Balrog's
+# DMC3's times in 8-39: guard, style, dash from 80, melee, jump, gun from 81, walking from 100; a press is remembered for 10 frames before, as in the game's own moves
+FREE = dict(Style=35, Jump=36, Attack=36, Command=36, Gun=36, All=55)
+
+def lift():
+    """how much higher the boot has to stand on a Hell Caina, and where its sole is (x, z)"""
+    P, _ = retarget(frames3([SHOT], 0)[5:6]); W = world(BONES, P); own = BODY['bi'][np.arange(len(BODY['bi'])), BODY['bw'].argmax(1)]
+    boot = np.array([x in ('R_Foot', 'R_Toe', 'R_Foot_twist') for x in BODY['names']])[own]; sole = skin(BODY, W, 0)[boot]; ctr = sole[sole[:, 1] < sole[:, 1].min() + .03].mean(0)
+    EM = mesh(R + 'character/enemy/em0000/em0000.mesh.1808282334'); eids = motlist(R + 'animation/enemy/em0000/motlist/em0000_damage.motlist.85')[2]; tops = []
+    for i in (601, 501):                                 # face up, face down
+        W = world(eids[601].bones, local(eids[i], np.zeros(1))); v = skin(EM, W, 0); c = (W['Chest'][0][0] + W['Stomach'][0][0]) / 2; tops.append(np.percentile(v[np.hypot(v[:, 0] - c[0], v[:, 2] - c[2]) < .07, 1], 85))
+    return tops[0] - .015 - ctr[1], ctr, tops
+
+def pose(part, up, hold):
+    F = frames3([part], 0); F += [F[-1]] * hold
+    def feet(k, s, g):
+        if s != 'R_' or not up: return g
+        w = np.clip((k - ON[0]) / (ON[1] - ON[0]), 0, 1) if part is FOOT else 1.0 if part is SHOT else np.clip((OFF[1] - k) / (OFF[1] - OFF[0]), 0, 1); return g + [0, up * w, 0]
+    P, err = retarget(F, feet); return P
+
+def edit(buf, m, hit, frames):
+    C, = clips(m); end = float(frames); co, = U(buf, U(buf, m.clip, 'Q')[0] + 8, 'Q'); H = U(buf, co + 40, '3Q'); struct.pack_into('<f', buf, co + 8, end); kind = hit['id'] % 10
+    place = {}                                           # the free key places by type
+    want = {}
+    def ask(track, name, ks): want[track, name] = ks
+    ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(0, 0), (end, 0)])
+    for r, v in zip('1234', (5, 6, 11, 12)): ask('app.SequenceTracks.ColliderReqTracks', 'reqId' + r, [(0, v), (end, v)]); ask('app.player.dante.Em6100ColliderReqTrack', 'reqId' + r, [(0, v), (end, v)])
+    if kind in RUMBLE: ask('app.PlayerDanteTrack', 'PadShake', list(RUMBLE[kind]))
+    if kind == 3:
+        ask('app.SequenceTracks.ColliderReqTracks', 'reqId5', [(HIT[0], KICK_SET), (HIT[1], -1)])
+        for what, f in FREE.items():
+            if what != 'All': ask('app.PlayerDanteTrack', what + 'Reserve' + '00' * (what == 'Attack'), [(f - 10, 1), (f, 0)])
+            ask('app.PlayerDanteTrack', what + 'Start' + '00' * (what == 'Attack'), [(f, 1), (end, 1)])
+    else:                                                # dash, guard, jump get him out at any time
+        for what in ('Style', 'Jump'): ask('app.PlayerDanteTrack', what + 'Start', [(0, 1), (end, 1)])
+    P = C['P']
+    for p in P:
+        if p['cm'] and p['ty'] not in (19, 22): place.setdefault(p['ty'], []).extend(range(p['cs'], p['cs'] + p['cm']))
+    for ti, t in enumerate(C['T']):
+        last = -1.0
+        for i in range(t['pi'], t['pi'] + t['pc']):
+            p = P[i]; q = H[1] + 112 * i; ks = want.pop((t['name'], p['name']), [])
+            if p['ty'] in (19, 22):                      # a property with parts of its own (ActionData): its parts stay, empty
+                struct.pack_into('<ff', buf, q + 4, -1, -1); todo = list(range(p['cs'], p['cs'] + p['cm']))
+                for j in todo: z = H[1] + 112 * j; struct.pack_into('<ff', buf, z + 4, -1, -1); struct.pack_into('<H', buf, z + 80, 0)
+                continue
+            if not ks: struct.pack_into('<ff', buf, q + 4, -1, -1); struct.pack_into('<H', buf, q + 80, 0); continue
+            free = place[p['ty']]; at = next(a for a in free if all(a + k in free for k in range(len(ks))))      # keys that lie side by side
+            for k, (f, v) in enumerate(ks): free.remove(at + k); o = H[2] + 40 * (at + k); struct.pack_into('<f', buf, o, f); struct.pack_into('<q', buf, o + 16, v)
+            struct.pack_into('<ff', buf, q + 4, ks[0][0], ks[-1][0]); struct.pack_into('<QH', buf, q + 72, at, len(ks)); last = end
+        if ti: struct.pack_into('<ff', buf, H[0] + 96 * ti + 8, -1.0, last)
+        else: struct.pack_into('<f', buf, H[0] + 12, end)
+    assert not want, want
+
+def build(out):
+    up, ctr, tops = lift(); print('boot up by %.3f m; sole at x %.3f z %.3f; body face up %.3f, face down %.3f' % (up, ctr[0], ctr[2], *tops))
+    bm.edit_clips = edit; hits, motions = [], []
+    for add, h in ((0, 0.0), (10, up)):
+        for i, part, hold in ((1, FOOT, HOLD), (2, SHOT, HOLD), (3, KICK, 0)):
+            hit = dict(id=i + add, base=BASE, name='PC_Stomp_%d' % (i + add)); P = pose(part, h, hold); hits.append(hit); motions.append(bm.motion(hit, ids, P))
+    files = {'natives/x64/animation/player/pl0100/motlist/pl0100_pc_moves.motlist.85': bm.motion_list('pl0100_PC_Moves', hits, motions, ids[BASE].col[3]),
+             'natives/x64/animation/player/pl0100/pl0100_pc_moves.motbank.1': bm.motion_bank([('Animation/Player/pl0100/motlist/pl0100_PC_Moves.motlist', BANK)])}
+    for rel, data in files.items(): p = os.path.join(out, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(data); print(len(data), rel)
+
+if __name__ == '__main__': build(sys.argv[1])

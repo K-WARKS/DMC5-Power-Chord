@@ -76,3 +76,37 @@ function key(k) HELD[k] = true; run(3); HELD[k] = nil; run(3) end
 loadout({0,2,3,4}, {0,1,2,5}); follow(); UPDATES = 0
 function rows(a, field) local r={}; for i, l in ipairs(a.t) do r[i]=l.f.GameAction..":"..l.f[field] end return table.concat(r," ") end
 function sums(a) local r={}; for i, l in ipairs(a.t) do r[l.f.GameAction]=l.f.ID.."/"..l.f.Default end; local s={}; for g=0,25 do s[#s+1]=r[g] or "-" end return table.concat(s," ") end
+-- For the moves (src/moves.lua, private build): Dante's place, motion layer and state machine, one demon with its own
+MOVES = { b=0, i=0, f=0, node="BaseMove.Wait", slots={}, count=1, shells={}, ignore={}, foe=nil, ground=true, lock=true, len={ [2]={ [700]=221 }, [390]={ 34, 29, 60, [11]=34, [12]=29, [13]=60 } }, set={ DamageValue=80, GuardDmgValue=1, DmgReactionValue=100,
+  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64 } }
+do
+  local M = MOVES; local function P(x,y,z) return { x=x, y=y, z=z } end; Vector3f.new = P; Quaternion = { new=function(w,x,y,z) return { w=w, x=x, y=y, z=z } end }; managed = 0
+  sdk.PreHookResult = { SKIP_ORIGINAL="skip" }; sdk.create_managed_string = function(x) return x end; re.on_script_reset = function(f) RESET=f end; imgui.slider_float = function(_,v) return false, v end
+  re.on_pre_application_entry = function(n,f) if n=="UpdateMotion" then M.update=f end end
+  local function ref(o) o.add_ref=function() return o end; return o end
+  sdk.create_resource = function(k,p) assert(p=="Animation/Player/pl0100/pl0100_PC_Moves.motbank", p); return ref({ create_holder=function() return ref({}) end }) end
+  sdk.create_instance = function(k) if k=="app.ShellTrack" then return ref(obj(k, { ShellID=0 }, { updateInitialize=function() end })) end; return ref(obj(k, {}, { set_MotionBank=function() end })) end
+  local layer = obj("Layer", {}, { get_MotionBankID=function() return M.b end, get_MotionID=function() return M.i end, get_Frame=function() return M.f end,
+    changeMotion=function(b,i,f,blend) assert(M.len[b] and M.len[b][i], "no motion "..b.."/"..i); M.b, M.i, M.f = b, i, f; M.played = (M.played or "").." "..b.."/"..i end })
+  local motion = obj("Motion", {}, { getLayer=layer, hasMotion=function(b,i) return M.slots[1]~=nil end, getDynamicMotionBankCount=function() return M.count end, setDynamicMotionBankCount=function(n) M.count=n end,
+    getDynamicMotionBank=function(i) return M.slots[i] end, setDynamicMotionBank=function(i,x) assert(i<M.count); M.slots[i]=x end })
+  local function body(who, at) local tr = obj("Transform", {}, { get_AxisZ=function() return P(math.sin(at.yaw),0,math.cos(at.yaw)) end, getJointByName=function(n) local j=at.joints and at.joints[n]; return j and obj("Joint", {}, { get_Position=function() return P(at.x+j[1],at.y+j[2],at.z+j[3]) end }) end })
+    local go = obj("GameObject", {}, { get_Transform=tr }); go.who=who; M.ignore[who]={}
+    local hc = obj("HitController", {}, { isIgnoreHitObject=function(g,k) return (M.ignore[who][g.who] or 0) & k ~= 0 end, addIgnoreHitObject=function(g,k) M.ignore[who][g.who]=k end, removeIgnoreHitObject=function(g) M.ignore[who][g.who]=nil end })
+    return go, hc end
+  M.d = { x=0, y=0, z=0, yaw=0 }; local go, hc = body("dante", M.d); local fsm = obj("Fsm", {}, { getCurrentNodeName=function() return M.node end })
+  local UD = ref(obj("AttackUserData", M.set, {})); local get = DANTE.call; DANTE.add_ref = function() return DANTE end
+  local m = { get_cachedMotion=motion, get_isLockOn=function() return M.lock end, isGround=function() return M.ground end, get_position=function() return P(M.d.x,M.d.y,M.d.z) end, set_position=function(p) M.d.x,M.d.y,M.d.z=p.x,p.y,p.z end,
+    set_rotation=function(q) M.d.yaw=2*math.atan(q.y,q.w) end, get_GameObject=go, get_cachedHitController=hc, get_cachedRequestSetCollider=obj("Rsc", {}, { getRequestSetUserData=function(i) assert(i==470); return UD end }),
+    setActionFullName=function(n) assert(n=="StyleGunSlinger.Pose"); M.node, M.soon = n, 1 end, createShell=function(t) assert(t.f.ShellID==59); M.shells[#M.shells+1]=M.f; if M.onshell then M.onshell() end end }
+  DANTE.call = function(o,k,...) local n=k:gsub("%(.*",""); local x=m[n]; if x==nil then return get(o,k,...) end; if type(x)=="function" then return x(...) end return x end
+  local f = DANTE.f; f["<cachedMotionFSM2>"..BF], f["<_currentDevilTrigger>"..BF] = fsm, 0
+  function demon(x, z, kind) local at = { x=x, y=0, z=z, yaw=0, joints={ Hip={0,.13,0}, Stomach={0,.11,-.28}, Chest={.08,.12,-.58} } }; local e; local go2, hc2 = body("demon", at); M.foe = at; at.node, at.hp = "Damages.DownLoopFaceUp", 1000
+    e = ref(obj(kind or "app.Em0000", { ["<cachedMotionFSM2>"..BF]=obj("Fsm", {}, { getCurrentNodeName=function() return at.node end }) }, { get_position=function() return P(at.x,at.y,at.z) end, get_GameObject=go2, get_cachedHitController=hc2, get_hp=function() return at.hp end }))
+    at.e = e; f["<lockOnTarget>"..BF] = obj("LockOnObject", { ["<_target>"..BF]=obj("Work", { ["<cachedCharacter>"..BF]=e }, {}) }, {}); return at end
+  demon(50, 50); M.foe.node = "Locomotions.Walk"
+  function special0() local st = {}; S = st; local h = HOOK["app.PlayerDante:checkSpecial0"]; local skip = h and h[1][1]({ 0, DANTE }) == "skip"; if not skip then M.vanilla = (M.vanilla or 0) + 1 end; S = st; return h and h[1][2](skip and 0 or 1) or 1 end
+  function downloop() local a = obj("DownLoop", { Timer=1.0 }, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; HOOK["app.fsm2.enemy.DownLoop:update"][1][1]({ 0, a }); return a.f.Timer end
+  function motionstep() if M.soon then M.soon=M.soon-1; if M.soon<0 then M.soon=nil; M.b, M.i, M.f = 2, 700, 0 end end      -- the state begins with the next motions
+    if M.update then M.update() end; if M.b==390 or M.b==2 and M.i==700 then M.f=M.f+1; if M.f>=M.len[M.b][M.i] then M.ended=M.b.."/"..M.i; M.b, M.i, M.f, M.node = 0, 0, 0, "BaseMove.Wait" end end end
+end

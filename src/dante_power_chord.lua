@@ -206,6 +206,7 @@ local plainStyleTap = -1    -- frame of a plain Style press that needs a switch 
 local homeStyle = nil       -- the mod's Home Style (initialised from Dante's style)
 local actualStyle = nil
 local currentGun = nil      -- app.PlayerDante.WeaponL (Ebony_Ivory = 0)
+local moves = nil           -- more moves for Dante (src/moves.lua), only in the private build
 local frameNo = 0
 local prevRaw = 0
 local chordOn = false        -- the chord layer is active (held, or toggled on)
@@ -223,7 +224,7 @@ local function twosomeGun(styleHeld)
         ts.lastDown = frameNo
     end
     ts.prevHeld = styleHeld
-    return styleHeld and ts.mash and cfg.twosomeChord and currentGun == 0 and actualStyle == 2
+    return styleHeld and ts.mash and cfg.twosomeChord and currentGun == 0 and actualStyle == 2 and not (moves and moves.wants())
 end
 
 local prevChordHeld = false
@@ -318,7 +319,7 @@ local function buildSynth(R, scrollTap)
                     if age >= 8 then S = S | styleB end                                 -- give up waiting
                 elseif frameNo - Lt.landed >= cfg.settleFrames or Lt.landed < Lt.start then
                     S = S | styleB                                                      -- the action, held with the face
-                    if cfg.twosomeChord and f.flag == A.AttackL and currentGun == 0 then
+                    if cfg.twosomeChord and f.flag == A.AttackL and currentGun == 0 and not (moves and moves.wants()) then
                         S = S | B(A.AttackL, GP.X)                                      -- E&I: Gun + Style = Twosome Time
                     end
                 end
@@ -354,6 +355,8 @@ local function getDante()
     if p and p:get_type_definition():get_full_name() == "app.PlayerDante" then return p end
     return nil
 end
+
+--@@MOVES@@
 
 -- Keyboard & mouse. The game turns each keyboard key into the pad button bound to the same action
 -- (HIDManager.applySimulatePadFromKeyboard, app.config.KeyLink) and ORs those bits into padButton right before the
@@ -729,6 +732,8 @@ re.on_draw_ui(function()
         if cr then cfg.returnDelay = rv; ch = true end
         imgui.tree_pop()
     end
+
+    if moves then moves.menu() end
 
     if imgui.tree_node("Debug") then
         c, cfg.debug    = imgui.checkbox("Live readout", cfg.debug); ch = ch or c

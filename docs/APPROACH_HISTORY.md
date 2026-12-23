@@ -30,3 +30,4 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.2 | Descriptions of Power Chord and Set Home Style as lists with icons that follow the bindings (pad or keyboard page); box made taller for them. | Confirmed by K; pad icons turned into keys once the keyboard was touched. |
 | v1.1.3 | Pad icons stay pad icons (CFG_ tags). Release. | Pending test of the icons. |
 | v1.1.4 | Descriptions: "Hold and press". Release. | - |
+| v1.1.4-private.1 | DMC3's moves (`src/moves.lua`, `tools/build_moves.py`, `build.py --private`): first Wild Stomp in the game, on Hell Cainas. In the state `StyleGunSlinger.Pose` instead of Honeycomb Fire's; shots through `PlayerDante.createShell`; kick = Balrog's hit 470 with heavier numbers. No flying body, aiming, time limit, sound of the kick. | Pending test. |

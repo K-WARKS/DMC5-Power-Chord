@@ -16,6 +16,8 @@ DMC5_FUNCS=<path to funcs.tsv>
 | `disasm.py PlayerDante::checkSpecial0` | Disassemble a function (by address or name substring) with call targets named. |
 | `callers.py 0x...` | Direct call sites of a function. Zero usually means it is called virtually or through a delegate, so hook its entry. |
 | `test_weapons.py`, `test_controls.py dist/dante_power_chord.lua` | Run the built script against a stand-in game (`standin.lua`, needs `lupa`). `build.py` runs both. |
+| `build_moves.py <out>` | DMC3's motions as a motion list and bank for DMC5's Dante, for the private build. `python3 build.py --private <out>` then puts them and `src/moves.lua` together. The result is game data: never in the repo. |
+| `test_moves.py dist/private/dante_power_chord.lua` | The moves against the stand-in game; `build.py --private` runs it. |
 | `aob_check.py AOBList.ini` | Check a trainer's AOB cache against the current exe. |
 
 IL2CPP calling convention in this build: `rcx` = VM context, `rdx` = `this`, `r8`/`r9`/stack = parameters.

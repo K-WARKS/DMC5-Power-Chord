@@ -36,4 +36,11 @@ The toe stands 30 cm up and 46 cm ahead of him: the enemy is about 27 cm thick t
 - **Steering:** he turns towards the stick by up to 6 degrees a frame, for 110 frames; after a spin no more.
 - **End:** after 110 frames (a spin is finished first), up to four times sooner when he is stopped (slower than half speed, a wall); on Jump; when the enemy is gone.
 - In 8-55 the toes are at floor height (3 cm), in 0-11 at 29: when put on a body, 8-55 has to be raised by 26.
+- **The ridden body** has no motion of its own, at least the basic Hell (`em000.pac`, slot 35): lying down it has two loops (55, 56) and two short hits (57, 58), nothing else. DMC5's have the same: 501, 601, 503, 603.
 - **Not found:** what the ridden body does to others and to itself, all damage (in the enemies' code).
+
+## Onto DMC5's Dante (`tools/dante.py`, film: `tools/dante_film.py`)
+- Both games hold the guns alike: the barrel lies along the arm, the top towards the thumb; left gun along +x of `L_WeaponHand` (`wp01_001_00`), right one along -x of `R_WeaponHand` (`wp01_001_01`). So the hand follows from DMC3's exactly; fingers from Honeycomb's (300/5230).
+- Every joint takes DMC3's turn from the pose with arms out and legs straight; elbows and knees are laid by the axis they bend round. Size 0.972 (legs), feet then put where DMC3 has them (2 to 6 cm). DMC3's joint 2 is the waist, 3 the chest, 14 the pelvis.
+- The coat is cloth in the game and stiff in the film. K's model is a costume mod, loose in `natives`; the archive's entries for body and head are blanked by Fluffy.
+- **Hell Caina lying on its back:** body 28 cm high where he stands, DMC3's 27: the foot fits with 7 cm more. Reaction to a shot while lying: 603 (face up), 503 (face down).

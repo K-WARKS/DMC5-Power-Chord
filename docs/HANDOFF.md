@@ -46,7 +46,7 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 
 ### Steps
 1. **Done (2026-12-23), K to look at the stick figures:** read one motion out of DMC3: find Dante's `.pac` with Ebony & Ivory's moves, understand skeleton and tracks, show the move as a stick figure beside a clip of the real one. Stop there and tell K if it can't be done with reasonable effort.
-2. **Put it on DMC5 Dante's model** in a film or the viewer, with DMC3's timing. K judges.
+2. **Done, K to judge:** Wild Stomp on Dante's model as a film (`tools/dante_film.py`; game data: kit `dn_paths.txt`, unpacked in `outdn.tar`, `outdn2.tar`).
 3. How DMC5 handles a downed enemy: read. The grill-me round with K is under way.
 4. **Wild Stomp first:** he stands still, so it needs the downed enemy, one looping motion, shots and a kick. **Then Free Ride,** which adds a moving enemy under him, steering and the camera.
 

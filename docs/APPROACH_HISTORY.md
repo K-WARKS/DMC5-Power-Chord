@@ -27,4 +27,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.0.1 | Fix: previous weapon went to the next one when the change came late (guns while shooting) or after a second press. The slot index itself now goes back at the press (NATIVE_NOTES 4b). Added tools/test_weapons.py. | Pending test. |
 | v1.1.0 | All buttons and keys in the game's own Controls screen (`src/controls.lua`, shared module); own or vanilla layout, swapped with the controls on / off; keys Q / E guns, 1 / 2 swords; the chord's four buttons can be set in the mod menu. build.py replaces build.ps1. | Rows, names, icons, saving: confirmed by K. |
 | v1.1.1 | Rows renamed (Home Style Action, Power Chord, Set Home Style); the descriptions follow the rows. | Weapons, on / off, chord buttons, texts fit: confirmed by K. |
-| v1.1.2 | Descriptions of Power Chord and Set Home Style as lists with icons that follow the bindings (pad or keyboard page); box made taller for them. | Pending test. |
+| v1.1.2 | Descriptions of Power Chord and Set Home Style as lists with icons that follow the bindings (pad or keyboard page); box made taller for them. | Confirmed by K; pad icons turned into keys once the keyboard was touched. |
+| v1.1.3 | Pad icons stay pad icons (CFG_ tags). Release. | Pending test of the icons. |

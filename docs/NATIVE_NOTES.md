@@ -226,7 +226,8 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
 - **The description box** is `m_description` of layout `ui0010` (Text, 1000 x 50, font 22, top left): two lines; what doesn't fit goes to a next page
   (`PageIndex`) that is never shown. `set_RegionSize` makes room; the controller picture begins about 140 below it.
 - **Icons in texts:** `<ICON tag>`, tags of the icon font `ui0010.ift`: BtnU/D/L/R, DirU/D/L/R, LB, LT, RB, RT, LStP, RStP, CenL, CenR, LS, RS, KEY_A,
-  KEY_1_L, KEY_CTRL_L, MOUSE_1 ... The `ACT_` tags of the game's own texts are turned into them by `app.IconTagConverter` (by GameAction, following the
+  KEY_1_L, KEY_CTRL_L, MOUSE_1 ... A plain pad tag becomes a key of the menus when the keyboard was used last (BtnL: B, BtnU: V, LB / RB: Tab);
+  with `CFG_` before it (CFG_BtnL) it stays the pad's button. The `ACT_` tags of the game's own texts are turned into them by `app.IconTagConverter` (by GameAction, following the
   bindings). Static helpers there: `getKeyAssignIconTag(GameAction, UserPad.Button)` (what the pad has now), `getKeyboardIconTag(key, isBindKey)`.
 - `setupKeyConfigList` is called for the pad's page only, `setupKeyboardConfigList` for the keyboard's only.
 - **Who else reads the list, and by what:** `getParamString`'s neighbour (`LogDataSnapshotOriginal.getKeyAssign`) finds links by `ID`. The pause

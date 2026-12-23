@@ -146,6 +146,7 @@ return function(spec)
         local x = links(saved(KEYS))[i + 1]; return x and x:get_field("GameAction")
     end
     -- Icons in texts: <ICON tag>, the tags of the game's icon font (ui0010.ift). For keys the game has a function, IconTagConverter.getKeyboardIconTag(key, isBindKey)
+    -- Pad buttons with CFG_: always the button. Without it the game shows a key of its menus as soon as the keyboard is touched (BtnL: B, BtnU: V)
     local TAG = { [0x1] = "DirU", [0x2] = "DirD", [0x4] = "DirL", [0x8] = "DirR", [0x10] = "BtnU", [0x20] = "BtnD", [0x40] = "BtnL", [0x80] = "BtnR", [0x100] = "LB", [0x200] = "LT",
                   [0x400] = "RB", [0x800] = "RT", [0x1000] = "LStP", [0x2000] = "RStP", [0x4000] = "CenL", [0x8000] = "CenR" }
     local function icons(ui)                             -- from the lists the menu is working on: a button just changed is already in them
@@ -165,11 +166,11 @@ return function(spec)
                     tag = sdk.find_type_definition("app.IconTagConverter"):get_method("getKeyboardIconTag"):call(nil, keys[ga], true)
                     if tag and type(tag) ~= "string" then tag = tag:call("ToString") end
                 end
-            else tag = TAG[pads[ga]] end
+            else tag = TAG[pads[ga]] and "CFG_" .. TAG[pads[ga]] end
             return tag and "<ICON " .. tag .. ">" or "-"
         end
         local function iconOf(button)                    -- on the keyboard: the key of the action that has this pad button
-            if not keys then return TAG[button] and "<ICON " .. TAG[button] .. ">" or "-" end
+            if not keys then return TAG[button] and "<ICON CFG_" .. TAG[button] .. ">" or "-" end
             for ga, b in pairs(pads) do if b == button then return icon(ga) end end
             return "-"
         end

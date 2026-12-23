@@ -1,6 +1,6 @@
 [size=5][b]Every style. One stance. No D-pad gymnastics.[/b][/size]
 
-Dante has four styles and you only ever get to use one at a time, unless you can dance on the D-pad mid-combo. [b]Power Chord[/b] puts all four under your fingers at once: hold the [b]Stylish Chord[/b] button and every face button becomes a different style's action. Let go and Dante is back in his [b]Home Style[/b] before you've even thought about it.
+Dante has four styles and you only ever get to use one at a time, unless you can dance on the D-pad mid-combo. [b]Power Chord[/b] puts all four under your fingers at once: hold the [b]Power Chord[/b] button and every face button becomes a different style's action. Let go and Dante is back in his [b]Home Style[/b] before you've even thought about it.
 
 [b]No new moves, no faked states.[/b] Power Chord presses the game's own style-change and Style Action inputs for you, frame-perfectly. That means everything vanilla still works: style-switch cancels, the Devil Sword Dante Swordmaster moves, the HUD letters and the style callouts. It's vanilla Dante, played with perfect execution.
 
@@ -8,7 +8,7 @@ Dante has four styles and you only ever get to use one at a time, unless you can
 
 [size=4][b]How it plays[/b][/size]
 
-[b]Stylish Chord + a face button[/b] = that style's action
+[b]Power Chord + a face button[/b] = that style's action
 [list]
 [*][b]Melee[/b] → Swordmaster
 [*][b]Gun[/b] → Gunslinger
@@ -17,7 +17,7 @@ Dante has four styles and you only ever get to use one at a time, unless you can
 [/list]
 Hold the chord and keep going: strings, holds and follow-ups work like they do in that style. Release the chord and Dante snaps back to the Home Style.
 
-[b]Home Style + a face button[/b] = make that style your Home Style (same mapping as above).
+[b]Set Home Style + a face button[/b] = make that style your Home Style (same mapping as above).
 [b]Style on its own[/b] = your Home Style's action.
 
 The D-pad is free now, so it switches weapons instead, forwards [i]and[/i] backwards:
@@ -28,30 +28,36 @@ The D-pad is free now, so it switches weapons instead, forwards [i]and[/i] backw
 
 [size=4][b]Default layout (controller)[/b][/size]
 [list]
-[*][b]LT[/b] → Stylish Chord
-[*][b]RB[/b] → Home Style
+[*][b]LT[/b] → Power Chord
+[*][b]RB[/b] → Set Home Style
 [*][b]LB[/b] → Devil Trigger (hold for Sin Devil Trigger)
 [*][b]RT[/b] → Lock-On
 [*][b]D-pad[/b] → weapon switching
 [/list]
-Every one of these can be moved in the mod menu. Melee, Gun, Jump and Style follow [i]your[/i] in-game key config, so if you've remapped those, the mod uses your layout.
+[b]All buttons and keys are in the game's own Controls screen[/b], on Dante's page, with their names, descriptions and icons. Rebind them there like anything else. Buttons you've already remapped stay where you put them.
+
+Want to jump-cancel while holding the chord? The mod menu can move each of the four style actions to another button. Put Trickster on RB, for example, and Jump stays Jump.
 
 [size=4][b]Keyboard & mouse[/b][/size]
 [list]
-[*][b]Ctrl[/b] → Stylish Chord
-[*][b]Alt[/b] → Home Style (Alt's vanilla action, Reset Camera, is unbound while the mod is on)
-[*][b]Scroll wheel[/b] → Change Target (Ctrl's vanilla action)
+[*][b]Ctrl[/b] → Power Chord
+[*][b]Alt[/b] → Set Home Style
+[*][b]Q / E[/b] → previous / next Gun
+[*][b]1 / 2[/b] → previous / next Devil Arm
+[*][b]Scroll wheel[/b] or [b]V[/b] → Change Target
+[*][b]C[/b] → Reset Camera
 [/list]
-Both keys can be changed in the mod menu. Every other key follows the game's keyboard config.
+Keys you've already changed yourself stay as they are, so a row can start out empty if its key was taken. The Controls screen's default button gives you the full layout above.
 
 [line]
 
 [size=4][b]Options[/b][/size]
 Open the REFramework menu with [b]Insert[/b] and go to [b]Script Generated UI → DMC5 Power Chord[/b].
 [list]
-[*][b]Power Chord controls[/b]: the control scheme itself. Switch it off to get vanilla controls back on the spot (Twosome Time Streamline has its own switch).
+[*][b]Power Chord controls[/b]: the control scheme itself. Switch it off and your own vanilla layout is back on the spot (Twosome Time Streamline has its own switch).
 [*][b]Twosome Time Streamline[/b] (on by default): with Ebony & Ivory in Gunslinger, tapping Style is still Power Shot, but mashing it starts Twosome Time. No need to hold Gun. Works with the chord too, and works on its own if you switch the controls off.
 [*][b]Chord indicator[/b] (on by default): the style letters on the HUD change colour while the chord is held. Pick your own colour and brightness (above 1 glows), and choose whether the glass is coloured too.
+[*][b]Buttons while Power Chord is held[/b]: a button of its own for each style action. Anything the chord doesn't use keeps its normal job.
 [*][b]Toggle chord[/b]: tap the chord button to switch the style layer on and off instead of holding it.
 [*][b]Chord also locks on[/b]: holding the chord locks on, so the stick gives you directional moves.
 [*][b]Settle frames[/b] and [b]Return to Home Style delay[/b]: fine-tuning for how quickly the switch and the return happen.
@@ -77,16 +83,17 @@ Open the REFramework menu with [b]Insert[/b] and go to [b]Script Generated UI �
 [*]Check that you now have [b]reframework\autorun\dante_power_chord.lua[/b] in that folder.
 [/list]
 
-Start the game. If the mod loaded, [b]DMC5 Power Chord[/b] shows up in the REFramework menu (Insert). Your settings are saved to [b]reframework\data\dante_power_chord.json[/b].
+Start the game. If the mod loaded, [b]DMC5 Power Chord[/b] shows up in the REFramework menu (Insert). Your settings are saved to [b]reframework\data[/b].
 
-[b]Uninstall:[/b] disable the mod in Fluffy Mod Manager, or delete [b]dante_power_chord.lua[/b] (and the .json if you don't want to keep your settings).
+[b]Updating from 1.0:[/b] just install over it. The buttons you'd set in the mod menu move to the Controls screen by themselves.
+
+[b]Uninstall:[/b] [b]first untick "Power Chord controls" in the mod menu and let the game save[/b], then disable the mod in Fluffy Mod Manager or delete [b]dante_power_chord.lua[/b]. The layout is part of your save, and this puts your vanilla one back. If you forgot, the Controls screen's default button fixes it.
 
 [line]
 
 [size=4][b]Good to know[/b][/size]
 [list]
 [*]Dante only. Nero, V and Vergil play exactly as vanilla.
-[*]The game's own Controls menu still shows the vanilla layout. The mod's buttons are set in the REFramework menu.
 [/list]
 
 [size=4][b]Credits[/b][/size]
@@ -94,4 +101,16 @@ Start the game. If the mod loaded, [b]DMC5 Power Chord[/b] shows up in the REFra
 [*][b]praydog[/b] for REFramework.
 [*][b]FluffyQuack[/b] for Fluffy Mod Manager.
 [*][b]SheriffSnake82[/b] ([i]Dante Style HUD Colors[/i]) for showing how the style letters can be recoloured.
+[/list]
+
+[line]
+
+[size=4][b]Changelog[/b][/size]
+[b]1.1.3[/b]
+[list]
+[*]All buttons and keys are in the game's own Controls screen.
+[*]Fixed: previous weapon sometimes switched to the next one, mostly with guns.
+[*]Keyboard keys for the previous gun and Devil Arm.
+[*]Each style action can have a button of its own while the chord is held.
+[*]Switching the mod's controls off brings your own vanilla layout back.
 [/list]

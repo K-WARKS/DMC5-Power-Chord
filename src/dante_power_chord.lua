@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v1.1.2
+-- v1.1.3
 --
 -- Controls. All buttons and keys are in the game's Controls screen for Dante (src/controls.lua): the four
 -- style-change rows, which the scheme doesn't need, are Power Chord, Set Home Style, Previous Sword and Previous
@@ -543,7 +543,7 @@ do
         end)
     end
 end
-L("v1.1.2 loaded")
+L("v1.1.3 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
@@ -682,7 +682,7 @@ local BUTTON_OPTS = {
 }
 local CHORD_ROWS = { { "sword", "Swordmaster", "Melee" }, { "gun", "Gunslinger", "Gun" }, { "trick", "Trickster", "Jump" }, { "guard", "Royal Guard", "Style" } }
 
-local VERSION = "1.1.2"
+local VERSION = "1.1.3"
 local function chordCombo(row)
     local names, idx = { "same as " .. row[3] }, 1
     for i, o in ipairs(BUTTON_OPTS) do names[i + 1] = o[1]; if o[2] == cfg.chordButtons[row[1]] then idx = i + 1 end end

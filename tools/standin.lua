@@ -3,7 +3,8 @@ LOG, HOOK, FRAME, ENTRY, BLOCK, SDT, RAW, HELD, FILES, UPDATES, CLOCK, WHEEL = {
 local BF = "k__BackingField"
 STATIC = { ["app.PadInput"] = { AttackS=1, AttackL=2, Jump=4, LockOn=0x10, ChangeLockOn=0x20, ChgStyleTS=0x100, ChgStyleRG=0x200, ChgStyleGS=0x400, ChgStyleSM=0x800, Style=0x1000, ChangeWeaponS=0x2000,
   ChangeWeaponL=0x4000, DevilTrigger=0x10000 }, ["app.PlayerDante"] = { SlotChangeMinimum=2 }, ["app.ui1018GUI.Watcher"] = {}, ["app.ui3105GUI"] = {}, ["app.ui8001GUI"] = {} }
-local function td(n) return { get_full_name=function() return n end, get_method=function(_,m) return n..":"..m end,
+local function td(n) return { get_full_name=function() return n end, get_method=function(_,m)
+    if m == "getKeyboardIconTag" then return { call=function(_,none,k,bind) assert(none==nil and bind==true); return k < 7 and "MOUSE_"..k or "KEY_"..k end } end return n..":"..m end,
   get_methods=function() return { { get_name=function() return "checkButton" end, key=n..":checkButton" } } end,
   get_field=function(_,f) local v = STATIC[n] and STATIC[n][f]; if v == nil then return nil end return { get_data=function() return v end } end } end
 function obj(kind, f, m) local o; o = { f=f, kind=kind, get_type_definition=function() return td(kind) end, get_address=function() return o end, get_size=function() return m.size end,
@@ -37,6 +38,7 @@ sdk = { find_type_definition=td, to_managed_object=function(x) return x end, to_
   hook=function(m,a,b) m = type(m)=="table" and m.key or m; HOOK[m] = HOOK[m] or {}; table.insert(HOOK[m], {a,b}) end, get_native_singleton=function(n) return n end,
   get_managed_singleton=function(n) if n=="app.PlayerManager" then return obj(n, {}, { get_manualPlayer=function() return DANTE end }) end; if n=="app.SaveDataManager" then return SAVE end; if n=="app.GameManager" then return GM end end,
   call_native_func=function(s,t,m) if s == "via.SceneManager" then return nil end return { call=function(_,k) assert(k=="get_WheelDelta", k) return WHEEL end } end }
+ValueType = { new=function(t) return { type=t.get_full_name(), set_field=function(o,k,v) assert(k=="w" or k=="h"); o[k]=v end } end }
 thread = { get_hook_storage=function() return S end }
 re = { on_frame=function(f) FRAME=f end, on_draw_ui=function(f) MENU=f end, on_pre_application_entry=function() end, on_application_entry=function(n,f) ENTRY[n]=f end }
 log = { info=function(x) LOG[#LOG+1]=x end }; Vector3f, Vector4f = { new=function() end }, { new=function() end }

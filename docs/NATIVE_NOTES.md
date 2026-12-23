@@ -223,6 +223,12 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
   button. While they say no, `get_IsCanExit` is false: the screen can't be left.
 - **Keys the screen takes** (`ActionKeyList`, set in `.cctor`): A to Z, 0 to 9, arrows, mouse 1 to 5, Backspace, Enter, Space, left / right Shift, Ctrl, Alt,
   F1 to F12, comma, period, minus, slash. Not Tab, not Caps Lock. The scroll wheel is no `KeyboardKey`, so it can't be in a row.
+- **The description box** is `m_description` of layout `ui0010` (Text, 1000 x 50, font 22, top left): two lines; what doesn't fit goes to a next page
+  (`PageIndex`) that is never shown. `set_RegionSize` makes room; the controller picture begins about 140 below it.
+- **Icons in texts:** `<ICON tag>`, tags of the icon font `ui0010.ift`: BtnU/D/L/R, DirU/D/L/R, LB, LT, RB, RT, LStP, RStP, CenL, CenR, LS, RS, KEY_A,
+  KEY_1_L, KEY_CTRL_L, MOUSE_1 ... The `ACT_` tags of the game's own texts are turned into them by `app.IconTagConverter` (by GameAction, following the
+  bindings). Static helpers there: `getKeyAssignIconTag(GameAction, UserPad.Button)` (what the pad has now), `getKeyboardIconTag(key, isBindKey)`.
+- `setupKeyConfigList` is called for the pad's page only, `setupKeyboardConfigList` for the keyboard's only.
 - **Who else reads the list, and by what:** `getParamString`'s neighbour (`LogDataSnapshotOriginal.getKeyAssign`) finds links by `ID`. The pause
   menus' button overview (`ui3105GUI` / `ui8001GUI.updateControllerInfo`) goes over the static `ActionButtonList`: text i of `padInfoText` belongs to
   the link whose `Button` is entry i, and its name is picked by that link's **`Default`** (its place in the same list). So never change a link's ID or

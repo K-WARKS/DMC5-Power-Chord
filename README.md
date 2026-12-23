@@ -8,7 +8,7 @@ Each chord sends exactly what a frame-perfect vanilla player would: the style sw
 Action. Cancels, buffers, follow-ups, strings, holds and Devil Sword Dante all behave as in vanilla,
 because they are vanilla. Dante returns to the Home Style when you release the chord.
 
-Version 1.1.1.
+Version 1.1.2.
 
 ## Controls
 

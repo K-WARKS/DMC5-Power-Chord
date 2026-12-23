@@ -8,7 +8,8 @@
 --   * Row names and their descriptions go by position: the i-th text after the character's first one. Here each row gets the texts of the action that is on it.
 --   * The pause menu's overview names a button by its action's Default, so renamed actions get their name written there afterwards.
 -- spec: tag, player (app.PlayerID), file, wanted() -> bool, first = { mData1, mData2, mData3 } of the character's first row text, text = { GameAction = its text after the first },
---   names = { GameAction = "OUR NAME" }, first_desc and descs = the same for the descriptions (their texts are in the order of the names), order = { GameActions, top to bottom; what isn't in it follows as the game has it },
+--   names = { GameAction = "OUR NAME" }, first_desc and descs = the same for the descriptions (their texts are in the order of the names);
+--   a description can be a function(icon, iconOf): icon(GameAction) and iconOf(pad button) give the icon tag of what is bound now, on the keyboard's page the key's; order = { GameActions, top to bottom; what isn't in it follows as the game has it },
 --   defaults = { pad = { GameAction = button }, keys = { GameAction = key } } (only what differs from the game's),
 --   first_layout(kind, now, default) -> { GameAction = button or key }: the mod's layout for a save that has never had it (kind "pad" / "keys"; both tables by GameAction)
 -- returns { ready() -> the pad's list is the mod's, sync() -> switch at once after wanted() has changed }
@@ -111,6 +112,7 @@ return function(spec)
         next_ = os.clock() + 1.0; sync(false)
     end)
 
+    local page = PAD                                     -- which of the two pages is shown
     -- 3) the options menu: open or not, and its own copies of the lists (made with the game's defaults when it opens; it counts its rows from them)
     local UI = sdk.find_type_definition("app.ui4000GUI")
     sdk.hook(UI:get_method("doOnOpen"), function() open = true end, function(r) return r end)
@@ -120,6 +122,7 @@ return function(spec)
             open = true
             if not spec.wanted() then return end
             guarded("menu lists", function()
+                page = name == "setupKeyConfigList" and PAD or KEYS
                 local ui = sdk.to_managed_object(args[2])
                 for _, s in ipairs(BOTH) do
                     local all = ui:get_field(s.menu)
@@ -142,6 +145,40 @@ return function(spec)
     local function rowAction(i)                          -- keyboard and pad share their beginning; the keyboard's list is the longer one
         local x = links(saved(KEYS))[i + 1]; return x and x:get_field("GameAction")
     end
+    -- Icons in texts: <ICON tag>, the tags of the game's icon font (ui0010.ift). For keys the game has a function, IconTagConverter.getKeyboardIconTag(key, isBindKey)
+    local TAG = { [0x1] = "DirU", [0x2] = "DirD", [0x4] = "DirL", [0x8] = "DirR", [0x10] = "BtnU", [0x20] = "BtnD", [0x40] = "BtnL", [0x80] = "BtnR", [0x100] = "LB", [0x200] = "LT",
+                  [0x400] = "RB", [0x800] = "RT", [0x1000] = "LStP", [0x2000] = "RStP", [0x4000] = "CenL", [0x8000] = "CenR" }
+    local function icons(ui)                             -- from the lists the menu is working on: a button just changed is already in them
+        local function now(s)
+            local all = ui:get_field(s.menu)
+            for i = 0, (all and all:call("get_Count") or 0) - 1 do
+                local ka = all:call("get_Item", i)
+                if ka and ka:get_field("TargetID") == spec.player then local t = links(ka); if isOurs(t) then return read(t, s.field) end end
+            end
+            return read(links(saved(s)), s.field)
+        end
+        local pads, keys = now(PAD), page == KEYS and now(KEYS) or nil
+        local function icon(ga)
+            local tag
+            if keys then
+                if (keys[ga] or 0) ~= 0 then
+                    tag = sdk.find_type_definition("app.IconTagConverter"):get_method("getKeyboardIconTag"):call(nil, keys[ga], true)
+                    if tag and type(tag) ~= "string" then tag = tag:call("ToString") end
+                end
+            else tag = TAG[pads[ga]] end
+            return tag and "<ICON " .. tag .. ">" or "-"
+        end
+        local function iconOf(button)                    -- on the keyboard: the key of the action that has this pad button
+            if not keys then return TAG[button] and "<ICON " .. TAG[button] .. ">" or "-" end
+            for ga, b in pairs(pads) do if b == button then return icon(ga) end end
+            return "-"
+        end
+        return icon, iconOf
+    end
+    local function makeRoom(text)                        -- the box holds two lines (1000 x 50, layout ui0010); more would go to a page that is never shown. It has 140 below it
+        local size = ValueType.new(sdk.find_type_definition("via.Size")); size:set_field("w", 1000.0); size:set_field("h", 160.0)
+        text:call("set_RegionSize", size)
+    end
     sdk.hook(sdk.find_type_definition("app.MenuBase"):get_method("setMessageId(via.gui.Text, System.Guid, System.Int32)"), function(args)
         local st = thread.get_hook_storage(); st[key] = nil
         if not open or not spec.wanted() then return end
@@ -151,11 +188,16 @@ return function(spec)
             local function is(first) return a == first[1] and b == first[2] and c == first[3] end
             local ours = is(spec.first) and spec.names or is(spec.first_desc) and spec.descs; if not ours then return end
             local ga = rowAction(sdk.to_int64(args[5]) & 0xFFFFFFFF)
-            if ours[ga] then st[key] = { text = args[3], say = ours[ga] } elseif spec.text[ga] then args[5] = sdk.to_ptr(spec.text[ga]) end
+            local say = ours[ga]; if type(say) == "function" then say = say(icons(sdk.to_managed_object(args[2]))) end
+            if say then st[key] = { text = args[3], say = say } elseif spec.text[ga] then args[5] = sdk.to_ptr(spec.text[ga]) end
         end)
     end, function(r)
         local n = thread.get_hook_storage()[key]
-        if n then guarded("our names", function() sdk.to_managed_object(n.text):call("set_Message", n.say) end) end
+        if n then guarded("our names", function()
+            local text = sdk.to_managed_object(n.text)
+            if select(2, n.say:gsub("\n", "")) > 1 then makeRoom(text) end
+            text:call("set_Message", n.say)
+        end) end
         return r
     end)
 

@@ -19,6 +19,7 @@ DMC5_FUNCS=<path to funcs.tsv>
 | `build_moves.py <out>` | DMC3's motions as a motion list and bank for DMC5's Dante, for the private build. `python3 build.py --private <out>` then puts them and `src/moves.lua` together. The result is game data: never in the repo. |
 | `test_moves.py dist/private/dante_power_chord.lua` | The moves against the stand-in game; `build.py --private` runs it. |
 | `twosome_pose.py <pl0100_pc_moves.motlist> <out.png>` | The stomp with Twosome Time's right arm laid over it, as pictures. |
+| `boot_distance.py` | How far from the middle of a thick lying demon the boot meets its body, by the direction Dante comes from: `OUT` in `src/moves.lua`. |
 | `landing_frames.py 0000:0000_damage ...` | From which frame of each landing the boot can take a demon, and from which on it is flat: the tables in `src/moves.lua`. |
 | `lying_sheet.py <pl0100_pc_moves.motlist> <out.png>` | The stomp on every demon that can lie, as pictures. |
 | `aob_check.py AOBList.ini` | Check a trainer's AOB cache against the current exe. |

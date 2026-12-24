@@ -1,4 +1,4 @@
--- moves 11
+-- moves 12
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -64,12 +64,24 @@ local DEMONS = {
     ["app.Em0200"] = RIOT, ["app.Em0201"] = RIOT, ["app.Em0202"] = RIOT, ["app.Em0300"] = RIOT,      -- Riot, Chaos, Fury, Baphomet
     ["app.Em0500"] = { [202] = { 23, 32 }, [205] = { 32, 49 }, [212] = { 36, 58 }, [215] = { 16, 18 }, [251] = { 32, 49 }, [252] = { 32, 49 }, [303] = { 0, 18 }, [403] = { 23, 32 }, [500] = { 87, 109 } },      -- Nobody
 }
--- The thick ones: the boot goes onto the flank on his side, this far from the middle, in metres: { on its front, on its back }
-local OUT = { ["app.Em0001"] = { 0.35, 0.0 }, ["app.Em0200"] = { 0.45, 0.45 }, ["app.Em0201"] = { 0.55, 0.5 }, ["app.Em0202"] = { 0.5, 0.5 }, ["app.Em0300"] = { 0.35, 0.3 }, ["app.Em0500"] = { 0.3, 0.3 } }
-local SIDEWAYS = 50.0                                     -- and there he looks at most so many degrees off straight across the body: from the head's or the feet's end he would stand in it
+-- The thick ones: the boot stops where it meets the body, so far from the middle (metres), by where he comes from: every 30 degrees from the head on (tools/boot_distance.py); on its front, on its back.
+-- He never turns or walks round for it (K): he looks at the middle like on Hell Caina, and is never pushed back; where it doesn't fit, the boot is in the body
+local OUT = {
+    ["app.Em0001"] = { { 0.70, 0.60, 0.46, 0.46, 0.46, 0.46, 0.67, 0.49, 0.39, 0.42, 0.46, 0.63 } },      -- Antenora: on her back like the others, on the middle
+    ["app.Em0200"] = { { 0.98, 0.67, 0.49, 0.39, 0.46, 0.56, 1.09, 0.81, 0.49, 0.42, 0.60, 0.98 }, { 0.88, 0.88, 0.49, 0.49, 0.49, 0.63, 0.77, 0.56, 0.53, 0.46, 0.88, 0.91 } },      -- Riot
+    ["app.Em0201"] = { { 1.12, 0.91, 0.70, 0.67, 0.70, 0.98, 0.95, 1.09, 0.84, 0.74, 0.91, 1.05 }, { 0.53, 0.77, 0.53, 0.49, 0.53, 0.67, 0.53, 0.67, 0.84, 0.77, 0.95, 0.77 } },      -- Chaos
+    ["app.Em0202"] = { { 1.05, 0.70, 0.60, 0.46, 0.49, 0.63, 1.09, 0.63, 0.46, 0.53, 0.77, 1.05 }, { 0.95, 0.91, 0.53, 0.46, 0.46, 0.60, 0.84, 0.67, 0.53, 0.56, 0.91, 0.91 } },      -- Fury
+    ["app.Em0300"] = { { 1.02, 0.67, 0.49, 0.32, 0.35, 0.49, 1.02, 0.42, 0.32, 0.32, 0.53, 0.95 }, { 0.67, 0.84, 0.39, 0.35, 0.35, 0.42, 0.56, 0.35, 0.39, 0.39, 0.49, 0.91 } },      -- Baphomet
+    ["app.Em0500"] = { { 0.77, 0.63, 0.46, 0.60, 1.02, 0.77, 0.98, 0.63, 0.39, 0.28, 0.56, 0.74 }, { 0.77, 0.63, 0.46, 0.60, 1.02, 0.77, 0.98, 0.63, 0.39, 0.28, 0.56, 0.74 } },      -- Nobody
+}
 local function kindOf(e) return e:get_type_definition():get_full_name() end
 local function onBack(e) local n = node(e); return (n:find("DownLoopFaceUp", 1, true) or n:find("DamageDownFaceUp", 1, true) or n:find("CollapseFaceUp", 1, true)) ~= nil end      -- not by "BlownFaceUpLand": all but Hell Caina end on their front there
-local function outOf(e) local k, up = kindOf(e), onBack(e); local key = k .. (up and " back" or " front"); local o = OUT[k]; return tune.out[key] or o and o[up and 2 or 1] or 0.0, key end
+-- x, z: from the middle of the body to him; ax, az: along the body, hip to chest
+local function outOf(e, x, z, ax, az)
+    local k, up = kindOf(e), onBack(e); local o = OUT[k] and OUT[k][up and 2 or 1]; if not o then return 0.0 end
+    local key, w = k .. (up and " back" or " front"), math.deg(math.atan(x * az - z * ax, x * ax + z * az)) % 360.0 / 30.0; local i = math.floor(w); local a, b = o[i % 12 + 1], o[(i + 1) % 12 + 1]
+    return math.max(0.0, math.min(a + (b - a) * (w - i) + (tune.out[key] or 0.0), math.sqrt(x * x + z * z) - SOLE[2])), key
+end
 local function flatOf(e, id) local d = DEMONS[kindOf(e)]; return d and d[id] end
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
 -- true: the boot can take it; false: not yet, and how far it is; nil: neither
@@ -176,18 +188,13 @@ local function start(d, e, far, off)
     e:add_ref(); d:add_ref(); land()
     local p, q, c, m, h = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"), joint(e, "Hip"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
     local yaw, now = math.deg(math.atan(mx - p.x, mz - p.z)), yawOf(d); if (mx - p.x) ^ 2 + (mz - p.z) ^ 2 < 0.0025 then yaw = now end
-    local out, key = outOf(e); last = key; local nx, nz = 0.0, 0.0                      -- from the middle of the body to the place of the boot
-    if out > 0.0 then
-        nx, nz = c.z - h.z, h.x - c.x; local n = math.sqrt(nx * nx + nz * nz); if n < 0.05 then nx, nz, n = p.x - mx, p.z - mz, math.max(math.sqrt((p.x - mx) ^ 2 + (p.z - mz) ^ 2), 0.001) end
-        if nx * (p.x - mx) + nz * (p.z - mz) < 0.0 then n = -n end; nx, nz = nx / n, nz / n
-        local across = math.deg(math.atan(-nx, -nz)); yaw = across + math.max(-SIDEWAYS, math.min(SIDEWAYS, wrap(yaw - across))); nx, nz = nx * out, nz * out
-    end
+    local nx, nz = p.x - mx, p.z - mz; local out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z); last = key; local n = out / math.max(math.sqrt(nx * nx + nz * nz), 0.001); nx, nz = nx * n, nz * n      -- from the middle of the body to the place of the boot
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
     s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, key)
+    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, key or "on the middle")
 end
 
 local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
@@ -428,9 +435,9 @@ return {
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         if last then
-            local k, side = last:match("^(%S+) (%S+)$"); local v = tune.out[last] or (OUT[k] or { 0.0, 0.0 })[side == "back" and 2 or 1]; local name = k; for _, x in ipairs(ZOO) do if x[3] == k then name = x[1] end end
-            imgui.text("The last one: " .. name .. ", on its " .. side .. ". From its middle to the boot, in metres (counts from the next stomp on):")
-            c, v = imgui.slider_float("##out", v, 0.0, 1.0, "%.2f"); if c then tune.out[last] = v; ch = true end
+            local k, side = last:match("^(%S+) (%S+)$"); local v = tune.out[last] or 0.0; local name = k; for _, x in ipairs(ZOO) do if x[3] == k then name = x[1] end end
+            imgui.text("The last one: " .. name .. ", on its " .. side .. ". The boot further in (-) or out (+), in metres; counts from the next stomp on:")
+            c, v = imgui.slider_float("##out", v, -0.5, 0.5, "%.2f"); if c then tune.out[last] = v; ch = true end
         end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()

@@ -126,8 +126,9 @@ def boot(kind, x, z, node='DownLoopFaceDown', tune=''):
     # the body lies along z, its middle (chest and stomach) 0.45 behind the root in z; gives the boot's place as seen from that middle, and which way he looks
     L = game(tune=tune); L.execute(f'demon(0, 0, "app.Em{kind}"); MOVES.foe.joints = {{ Hip={{0,.3,0}}, Stomach={{0,.3,-.3}}, Chest={{0,.3,-.6}} }}; MOVES.foe.node = "Damages.{node}"; MOVES.d.x, MOVES.d.z = {x}, {z}; MOVES.d.yaw = {math.atan2(-x, -.45 - z)}; press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end')
     assert not errors(L), errors(L); a = L.eval('MOVES.d.yaw'); return round(L.eval('MOVES.d.x') - 0.102 * math.cos(a) + 0.347 * math.sin(a), 2) + 0, round(L.eval('MOVES.d.z') + 0.102 * math.sin(a) + 0.347 * math.cos(a) + .45, 2) + 0, round(math.degrees(a))
-expect('Hell Caina: on the middle', boot('0000', 1.2, -.45), (0, 0, -90)); expect('Antenora on her front, from one side and the other', (boot('0001', 1.2, -.45), boot('0001', -1.2, -.45)), ((.35, 0, -90), (-.35, 0, 90))); expect('  on her back: on the middle', boot('0001', 1.2, -.45, 'DownLoopFaceUp'), (0, 0, -90))
-expect("Riot from the feet's end: from the side, turned", boot('0200', .1, .9), (.45, 0, -140)); expect('  a value from the menu counts', boot('0200', 1.2, -.45, tune='out = { ["app.Em0200 front"] = 0.7 }'), (.7, 0, -90))
+expect('Hell Caina: on the middle', boot('0000', 1.2, -.45), (0, 0, -90)); expect('Antenora on her front, from one side and the other', (boot('0001', 1.2, -.45), boot('0001', -1.2, -.45)), ((0.42, 0, -90), (-0.46, 0, 90))); expect('  on her back: on the middle', boot('0001', 1.2, -.45, 'DownLoopFaceUp'), (0, 0, -90))
+_, back, looks = boot('0200', 0, .9)
+expect("Riot from the feet's end: he stays where he is and looks along it", (back, looks), (1.0, 180)); expect('  too near for the boot to fit: not pushed back', boot('0200', .6, -.45), (.25, 0, -90)); expect('  a value from the menu counts', boot('0200', 1.2, -.45, tune='out = { ["app.Em0200 front"] = 0.2 }'), (0.62, 0, -90))
 L = game(); L.execute(f'demon(0.1, 1.4); press({B}); both(150); MOVES.felled = nil; CLICK = "knock the nearest one down"; MENU(); CLICK = nil; both(2)'); expect('the button that knocks one down', (L.eval('MOVES.felled'), errors(L)), (3010, []))
 
 print('-- the kick throws whatever he stands on')

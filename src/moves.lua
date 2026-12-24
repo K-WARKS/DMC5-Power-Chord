@@ -1,4 +1,4 @@
--- moves 12
+-- moves 13
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -25,6 +25,12 @@ local EBONY = 58                                         -- app.ShellID.EI_Twoso
 local SET, HITS, KICKED, HEAVY = 470, 17.0, 22.0, { HitBackDir = 4, DamageValue = 120.0, GuardDmgValue = 180.0, DmgReactionValue = 300.0, DamageTypeLean = 4, DamageTypeBlown = 4, HitEffType = 8, HitSeType = 5, HitStopTime = 5.0, StylishPoint = 250.0, DevilTriggerAdd = 96.0 }
 -- How hard a hit throws is its BlownTransType: which of four flights the demon takes (Animation/Enemy/CommonDamage: 0 S, 1 M, 2 L, 3 LL). The kick has S (12 m/s, down after 4.5 m), in Devil Trigger L (23 m/s, 9 m; K's pick)
 local DT_THROW = 2
+-- The heavy ones (K): Capcom's own weight class, CharacterParameter.BaseParameter.DefaultWeight Heavy0 to 3. The kick throws them as far as DMC3's threw a demon, 2.4 m to the ground and 2.5 m of sliding; in Devil Trigger like the light ones without it (S). air: the part of S that is (4.5 m; Judecca and Nobody have a list of their own, 3.05 m); by number the length of the slide in their landings
+local HEAVIES = {
+    ["app.Em0200"] = { air = 0.53, [202] = 7.02, [205] = 4.56 }, ["app.Em0201"] = { air = 0.53, [202] = 7.02, [205] = 4.56 }, ["app.Em0202"] = { air = 0.53, [202] = 7.02, [205] = 4.56 },      -- Riot, Chaos, Fury
+    ["app.Em0002"] = { air = 0.79, [202] = 4.90, [205] = 5.62 }, ["app.Em0500"] = { air = 0.79, [205] = 3.85 },      -- Hell Judecca, Nobody
+}
+local SLIDES = 2.5
 -- What the body does to a demon that it meets: the kick's numbers with these. A small one is thrown (Blown), one that stands that is staggered (NormalL); away from Dante (HitBackDir 7), who may have turned by then. No hit stop for him, he is far off
 local STRIKE = { DamageValue = 150.0, DamageTypeLean = 2, DamageTypeBlown = 4, HitBackDir = 7, HitStopTime = 0.0, AddDamageHitStopTime = 5.0, BlownTransType = 0 }
 local MEETS, BIG, SLOW = 1.2, 2.6, 0.07                  -- metres between the two; a demon whose head is higher up is big; metres a frame: slower than that the body only slides out
@@ -82,6 +88,8 @@ local function outOf(e, x, z, ax, az)
     local key, w = k .. (up and " back" or " front"), math.deg(math.atan(x * az - z * ax, x * ax + z * az)) % 360.0 / 30.0; local i = math.floor(w); local a, b = o[i % 12 + 1], o[(i + 1) % 12 + 1]
     return math.max(0.0, math.min(a + (b - a) * (w - i) + (tune.out[key] or 0.0), math.sqrt(x * x + z * z) - SOLE[2])), key
 end
+-- The ones with a long neck: he can step on their heads, too (K). Their head lies more than a metre before the middle of the body, nobody gets near that from there
+local NECK = { ["app.Em0200"] = true, ["app.Em0201"] = true, ["app.Em0202"] = true, ["app.Em0300"] = true, ["app.Em0500"] = true }
 local function flatOf(e, id) local d = DEMONS[kindOf(e)]; return d and d[id] end
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
 -- true: the boot can take it; false: not yet, and how far it is; nil: neither
@@ -111,18 +119,25 @@ local function locked(d)
 end
 local function each(f) local l = sdk.get_managed_singleton("app.EnemyManager"):call("getAliveEnemyList"); for i = 0, (l and l:call("get_Count") or 0) - 1 do local e = l:call("get_Item", i); if e then f(e) end end end
 
+-- How far it is to its body (not to its root: to the nearest place between hip and chest, or on to the head of one with a neck), and what he steps on: the middle between chest and stomach, or the head. The last three: is it the head, hip, chest
+local function place(e, p)
+    local h, c, m = joint(e, "Hip"), joint(e, "Chest"), joint(e, "Stomach")
+    local function to(a, b) local x, z = b.x - a.x, b.z - a.z; local k = math.max(0.0, math.min(1.0, ((p.x - a.x) * x + (p.z - a.z) * z) / math.max(x * x + z * z, 0.0001))); return math.sqrt((a.x + x * k - p.x) ^ 2 + (a.z + z * k - p.z) ^ 2), k end
+    local far = to(h, c)
+    if NECK[kindOf(e)] then local n = joint(e, "Head"); local near, k = to(c, n); if near < far then far = near; if k > 0.5 then return far, n.x, n.z, true, h, c end end end
+    return far, (c.x + m.x) / 2.0, (c.z + m.z) / 2.0, false, h, c
+end
+
 local settling = false                                    -- one within reach is about to lie: a mashed button isn't Twosome Time then
 -- Does it lie there for him? how far, how many degrees off; else nil, why not, how far
 local function near(d, e)
     local kind = kindOf(e); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
     if flat == nil then return nil end
-    -- to its body, not to its root: the nearest place between hip and chest
-    local h, c = joint(e, "Hip"), joint(e, "Chest"); local x, z = c.x - h.x, c.z - h.z; local k = math.max(0.0, math.min(1.0, ((p.x - h.x) * x + (p.z - h.z) * z) / math.max(x * x + z * z, 0.0001)))
-    local far = math.sqrt((h.x + x * k - p.x) ^ 2 + (h.z + z * k - p.z) ^ 2); if far > tune.reach then return nil, string.format("%.2f m away", far), far end
+    local far, x, z = place(e, p); if far > tune.reach then return nil, string.format("%.2f m away", far), far end
     if not DEMONS[kind] then return nil, kind .. " isn't one of its demons yet", far end
     if not flat then settling = true; return nil, "not down yet, " .. how, far end
     if math.abs(p.y - q.y) > HEIGHT then return nil, string.format("%.2f m higher or lower", p.y - q.y), far end
-    local m = joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0 - p.x, (c.z + m.z) / 2.0 - p.z; local off = wrap(math.deg(math.atan(mx, mz)) - yawOf(d))
+    local off = wrap(math.deg(math.atan(x - p.x, z - p.z)) - yawOf(d))
     if far > 0.3 and math.abs(off) > ANGLE then return nil, string.format("%.0f degrees to the side", off), far end
     return far, off
 end
@@ -173,7 +188,7 @@ local function heavy(d)
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
     local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
     for k, x in pairs(HEAVY) do put(k, x) end
-    if devil(d) then put("BlownTransType", DT_THROW) end
+    if devil(d) and not HEAVIES[kindOf(s.e)] then put("BlownTransType", DT_THROW) end
 end
 
 local function finish(why)
@@ -186,15 +201,17 @@ end
 local land, last
 local function start(d, e, far, off)
     e:add_ref(); d:add_ref(); land()
-    local p, q, c, m, h = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"), joint(e, "Hip"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
-    local yaw, now = math.deg(math.atan(mx - p.x, mz - p.z)), yawOf(d); if (mx - p.x) ^ 2 + (mz - p.z) ^ 2 < 0.0025 then yaw = now end
-    local nx, nz = p.x - mx, p.z - mz; local out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z); last = key; local n = out / math.max(math.sqrt(nx * nx + nz * nz), 0.001); nx, nz = nx * n, nz * n      -- from the middle of the body to the place of the boot
+    local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
+    local _, tx, tz, head, h = place(e, p); local nx, nz = p.x - tx, p.z - tz; local n = math.sqrt(nx * nx + nz * nz)      -- what he steps on; from there to him
+    local yaw, now = math.deg(math.atan(-nx, -nz)), yawOf(d); if n < 0.05 then yaw = now end
+    local out, key; if head then out, key = math.min(0.0, n - SOLE[2]), nil else out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z) end; last = key
+    n = out / math.max(n, 0.001); nx, nz = tx - mx + nx * n, tz - mz + nz * n              -- from the middle of the body to the place of the boot
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
     s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, key or "on the middle")
+    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, head and "on its head" or key or "on the middle")
 end
 
 local function play(l, which) l:call("changeMotion", BANK, which, 0.0, BLEND, 2, 1); s.phase = which == FOOT and "foot" or which == SHOT and "shot" or "kick"; s.fired = false end
@@ -280,9 +297,16 @@ end
 local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref(); h:call(".ctor"); h:call("copy(app.HitInfo)", from); return h end
 -- the kick has hit it
 local function away(info)
-    land(); s.sent = true
-    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position") }
+    land(); s.sent = true; slide = nil
+    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
+end
+-- A heavy one doesn't slide on as far as its landing would have it: of each frame's way it keeps a part
+local slide                                              -- { e, last, short, t }
+local function slides()
+    local x = slide; x.t = x.t + 1; if x.t > 150 or not lands(x.e) then slide = nil; return end
+    local q, long = x.e:call("get_position"), x.short[x.e:call("get_cachedMotion"):call("getLayer", 0):call("get_MotionID")]; local k = long and SLIDES / long or 1.0
+    x.last = Vector3f.new(x.last.x + (q.x - x.last.x) * k, q.y, x.last.z + (q.z - x.last.z) * k); if k < 1.0 then x.e:call("set_position", x.last) end
 end
 land = function() local f = fly; fly = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, f.e, x[1], x[2]) end end end
 
@@ -314,7 +338,7 @@ local function meet(f, o, at)
 end
 local function follow()
     local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local moved = f.last and math.sqrt((q.x - f.last.x) ^ 2 + (q.z - f.last.z) ^ 2) or 0.0; f.last = q
-    if up then f.seen = true elseif f.seen then f.down = true end                             -- down: it has touched the ground and slides
+    if up then f.seen = true elseif f.seen then if not f.down and f.short and not f.stop and lands(f.e) then slide = { e = f.e, last = q, short = f.short, t = 0 } end; f.down = true end                             -- down: it has touched the ground and slides
     if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
     if f.t > 240 or f.down and moved < SLOW then land(); return end
     if f.stop then f.e:call("set_position", Vector3f.new(f.stop.x, q.y, f.stop.z)); return end
@@ -352,6 +376,7 @@ end
 
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
+    if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
     if felling then guarded("fell", fell) end
     if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
@@ -376,7 +401,7 @@ local function flying(hc) return fly ~= nil and hc == fly.hc and not fly.down en
 local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
 
 -- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and in Devil Trigger for everything until the kick begins.
--- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight. The damage stays, always.
+-- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight; until it has lifted no hit does, his last bullets come in with the kick. The damage stays, always.
 -- The kick throws the demon under the boot, however tough (K). The type goes through a table of the demon's (CharCommonParam.DamageTypeConvert), which can make something else of it: so the answer of that is set, too (setDamageType: DamageActType, 11 is Blown; its flag 3 is "no reaction")
 local thrown                                             -- the DamageInfo of the kick on the demon under the boot
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("getReactionDamageType"), function(args)
@@ -388,7 +413,7 @@ end, function(r)
     local store = thread.get_hook_storage(); local info = store.info; if not info then return r end
     local give = guarded("reaction", function()
         local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
-        if flying(store.hc) then if by then give = -1 end
+        if flying(store.hc) then if by or not fly.seen then give = -1; if not by and kind >= 0 then say("a hit right after the kick (%d, attack %s) would have taken it down", kind, tostring(num(info:call("get_AttackUserData"):get_field("AttackID")))) end end
         elseif kind > 0 and (by or s.phase ~= "kick" and devil(s.d)) then give = 0
         elseif not by and s.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(s.e), kind) end
@@ -409,6 +434,14 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType
     return r
 end)
 
+-- The flight of a heavy one is shorter: updateMotionTransScaling writes TransScaleXZ into the character every frame, setMotionTransScaling has set it at the start of the flight
+sdk.hook(sdk.find_type_definition("app.fsm2.character.TransScalingDamage"):get_method("updateMotionTransScaling"), function(args)
+    if fly and fly.short and not fly.scaled then guarded("shorter", function()
+        local x = sdk.to_managed_object(args[2]); local c = x:call("get_cachedCharacter"); if not c or c:get_address() ~= fly.e:get_address() then return end
+        fly.scaled = true; x:call("set_transScaleXZ", x:call("get_transScaleXZ") * fly.short.air)
+    end) end
+end, function(r) return r end)
+
 -- His shots leave it alive, and the swords until it has touched down (HitController.checkNoDieAttack, asked for every hit on the one that is hit): killed under the boot it bursts there and doesn't fly (K). Killed by the kick it flies first, that is the game's own way
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAttack"), function(args)
     local store = thread.get_hook_storage(); store.spare = nil
@@ -421,7 +454,7 @@ sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"
     if s then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if s.phase ~= "kick" and x:read_qword(0x40) == s.at then x:set_field("Timer", 60.0) end end) end
 end, function(r) return r end)
 
-re.on_script_reset(function() if s then finish("script reset") end; putBack(); land() end)
+re.on_script_reset(function() if s then finish("script reset") end; putBack(); land(); slide = nil end)
 
 return {
     -- a press now is the stomp's: the scheme leaves out the Gun button, which would make it Twosome Time

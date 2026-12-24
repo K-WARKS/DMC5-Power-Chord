@@ -124,12 +124,22 @@ for kind, motion, early, at in (('0001', 205, 20, 40), ('0002', 212, 30, 50), ('
 print('-- the thick ones: the boot on the near flank')
 def boot(kind, x, z, node='DownLoopFaceDown', tune=''):
     # the body lies along z, its middle (chest and stomach) 0.45 behind the root in z; gives the boot's place as seen from that middle, and which way he looks
-    L = game(tune=tune); L.execute(f'demon(0, 0, "app.Em{kind}"); MOVES.foe.joints = {{ Hip={{0,.3,0}}, Stomach={{0,.3,-.3}}, Chest={{0,.3,-.6}} }}; MOVES.foe.node = "Damages.{node}"; MOVES.d.x, MOVES.d.z = {x}, {z}; MOVES.d.yaw = {math.atan2(-x, -.45 - z)}; press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end')
+    L = game(tune=tune); L.execute(f'demon(0, 0, "app.Em{kind}"); MOVES.foe.joints = {{ Hip={{0,.3,0}}, Stomach={{0,.3,-.3}}, Chest={{0,.3,-.6}}, Head={{0,.2,-1.7}} }}; MOVES.foe.node = "Damages.{node}"; MOVES.d.x, MOVES.d.z = {x}, {z}; MOVES.d.yaw = {math.atan2(-x, -.45 - z)}; press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end')
     assert not errors(L), errors(L); a = L.eval('MOVES.d.yaw'); return round(L.eval('MOVES.d.x') - 0.102 * math.cos(a) + 0.347 * math.sin(a), 2) + 0, round(L.eval('MOVES.d.z') + 0.102 * math.sin(a) + 0.347 * math.cos(a) + .45, 2) + 0, round(math.degrees(a))
 expect('Hell Caina: on the middle', boot('0000', 1.2, -.45), (0, 0, -90)); expect('Antenora on her front, from one side and the other', (boot('0001', 1.2, -.45), boot('0001', -1.2, -.45)), ((0.42, 0, -90), (-0.46, 0, 90))); expect('  on her back: on the middle', boot('0001', 1.2, -.45, 'DownLoopFaceUp'), (0, 0, -90))
 _, back, looks = boot('0200', 0, .9)
 expect("Riot from the feet's end: he stays where he is and looks along it", (back, looks), (1.0, 180)); expect('  too near for the boot to fit: not pushed back', boot('0200', .6, -.45), (.25, 0, -90)); expect('  a value from the menu counts', boot('0200', 1.2, -.45, tune='out = { ["app.Em0200 front"] = 0.2 }'), (0.62, 0, -90))
 L = game(); L.execute(f'demon(0.1, 1.4); press({B}); both(150); MOVES.felled = nil; CLICK = "knock the nearest one down"; MENU(); CLICK = nil; both(2)'); expect('the button that knocks one down', (L.eval('MOVES.felled'), errors(L)), (3010, []))
+
+L = game(); L.execute(f'demon(0, 0, "app.Em0200"); MOVES.foe.joints = {{ Hip={{0,.3,0}}, Stomach={{0,.3,-.3}}, Chest={{0,.3,-.6}}, Head={{0,.2,-1.7}} }}; MOVES.foe.node = "Damages.DownLoopFaceDown"; MOVES.d.x, MOVES.d.z, MOVES.d.yaw = 0, -2.7, 0; press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end')
+expect('from the head, 2.1 m from the chest: on the head', (round(L.eval('MOVES.d.z') + .347, 2), round(L.eval('MOVES.d.x') - .102, 2) + 0, errors(L)), (-1.7, 0, []))
+
+print('-- heavy ones fly less far')
+def heavy(kind, dt=0):
+    L = game(); L.execute(f'DANTE.f["<_currentDevilTrigger>k__BackingField"] = {dt}; demon(0, 1.4, "app.Em{kind}"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); {ON}; {KICKING}'); size = L.eval('MOVES.set.BlownTransType'); L.eval('reaction(MOVES.foe, "kick", 4)'); return L, size, round(L.eval('scaled(MOVES.foe, 1.0)'), 2)
+for kind, dt, want in (('0200', 0, (0, .53)), ('0002', 0, (0, .79)), ('0200', 1, (0, 1)), ('0000', 0, (0, 1)), ('0000', 1, (2, 1))): L, size, k = heavy(kind, dt); expect(f'em{kind}{" in Devil Trigger" if dt else ""}: size and part of the flight', (size, k, errors(L)), want + ([],))
+L, _, _ = heavy('0200'); L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3); MOVES.foe.node, MOVES.foe.motion = "Damages.DamageBlownFaceUpLand", 205; both(1); Z = MOVES.foe.z; for _ = 1, 20 do MOVES.foe.z = MOVES.foe.z + 0.1; both(1) end'); expect('it slides on for less', (round(L.eval('MOVES.foe.z - Z'), 2), errors(L)), (round(2 * 2.5 / 4.56, 2), []))
+L, _, _ = heavy('0200'); expect('a last bullet with the kick does nothing to it; in the air it does', (L.eval('reaction(MOVES.foe, "shot", 2)'), L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3)'), L.eval('reaction(MOVES.foe, "shot", 2)')), (-1, None, 2))
 
 print('-- the kick throws whatever he stands on')
 def struck(by, kind, table, phase=KICKING): L, hit = stomp(0); L.execute(ON + '; ' + phase); r = L.eval(f'{{struck(MOVES.foe, "{by}", {kind}, {table})}}'); assert not errors(L), errors(L); return r[1], r[2]

@@ -1,4 +1,4 @@
--- moves 16
+-- moves 17
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -438,10 +438,12 @@ local function deliver()
     table.remove(ordered, 1)
 end
 
+local watch
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
     if splat and not guarded("splat", function() splats(); return true end) then splat = nil end
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
+    if watch then guarded("recorder", watch) end
     if felling then guarded("fell", fell) end
     if weakening then guarded("weaken", weaken) end
     if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
@@ -450,12 +452,35 @@ re.on_pre_application_entry("UpdateMotion", function()
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
 
+-- TEMPORARY, a recorder for the Hellbat (K can't stomp it, the log says nothing): every change of its state, and what the stomp saw at each press
+local seen, told = nil, 0
+local function batNear(d) local p = d:call("get_position"); local best, far = nil, 8.0; each(function(e) if hellbat(e) then local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end end); return best, far end
+local function batLine(d, e, far)
+    local p, q, h, c = d:call("get_position"), e:call("get_position"), joint(e, "Hip"), joint(e, "Chest"); local l = e:call("get_cachedMotion"):call("getLayer", 0)
+    return string.format("%s, motion %d/%d at %.0f, root %.2f hip %.2f chest %.2f over him, %.2f m away, hp %.0f, armed %s, variable %s, weak spot broken %s", node(e), l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame"), q.y - p.y, h.y - p.y, c.y - p.y, far, e:call("get_hp"),
+        tostring(e:get_field("IsPrepareExplode")), tostring(e:get_field("VariableIsPrepareExplode"):call("get_data")), tostring(e:call("get_isWeakBroken")))
+end
+watch = function()
+    local d = getDante(); if not d or told > 400 then return end
+    local e, far = batNear(d); if not e then return end
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local key = node(e) .. l:call("get_MotionBankID") .. "/" .. l:call("get_MotionID"); if key == seen then return end
+    seen = key; if node(e):find("Damage", 1, true) or node(e):find("Down", 1, true) or node(e):find("GetUp", 1, true) or node(e):find("Stun", 1, true) or node(e):find("Dy", 1, true) or node(e):find("Die", 1, true) then told = told + 1; say("bat: %s", batLine(d, e, far)) end
+end
+local function pressed(d)
+    local e, far = batNear(d); if not e or told > 400 then return end
+    told = told + 1; local lock = d:call("get_isLockOn"); local at = lock and locked(d); local f, o = near(d, e)
+    say("bat, a press: style %s, gun %s, devil %s, on the ground %s, locked on %s (%s); it: %s; the stomp says %s, %s", tostring(d:get_field(b("currentStyle"))), tostring(d:get_field(b("currentWeaponL"))), tostring(num(d:get_field(b("_currentDevilTrigger")))), tostring(d:call("isGround")), tostring(lock),
+        at and (at:get_address() == e:get_address() and "on it" or "on " .. kindOf(at)) or "nobody", batLine(d, e, far), tostring(f), tostring(o))
+end
+
 -- The Gunslinger action without a direction (PlayerDante.checkSpecial0; it has asked for the buttons and the cancel windows already). While he stomps, a press is a shot and nothing else
 sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0"), function(args)
     local store = thread.get_hook_storage(); store.answer = nil
     guarded("press", function()
         if not s and not tune.stomp then return end
-        local d = getDante(); local me = sdk.to_managed_object(args[2]); if not d or not me or me:get_address() ~= d:get_address() or d:get_field(b("currentStyle")) ~= 2 then return end
+        local d = getDante(); local me = sdk.to_managed_object(args[2]); if not d or not me or me:get_address() ~= d:get_address() then return end
+        if not s then guarded("press recorder", pressed, d) end
+        if d:get_field(b("currentStyle")) ~= 2 then return end
         if s then if s.phase ~= "kick" then store.answer = 0 end return end
         local e, far, off = foe(d)
         if e then if ready(d) then start(d, e, far, off); store.answer = 1 else say("the motions aren't there yet") end elseif far then say("no: %s", far) end
@@ -514,11 +539,14 @@ sdk.hook(sdk.find_type_definition("app.fsm2.character.TransScalingDamage"):get_m
     end) end
 end, function(r) return r end)
 
--- His shots leave it alive, and the swords until it has touched down (HitController.checkNoDieAttack, asked for every hit on the one that is hit): killed under the boot it bursts there and doesn't fly (K). Killed by the kick it flies first, that is the game's own way
+-- Until the kick has thrown it, nothing but the kick may kill it (HitController.checkNoDieAttack, asked for every hit on the one that is hit); on its way the swords may not. Killed under the boot it bursts there and doesn't fly (K), and his last bullets still come in while the kick has begun. Killed by the kick it flies first, that is the game's own way
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAttack"), function(args)
     local store = thread.get_hook_storage(); store.spare = nil
-    if s and s.phase ~= "kick" then guarded("spare", function() store.spare = sdk.to_int64(args[2]) == s.hc end) end
-    if not store.spare and (s or fly) then guarded("spare", function() store.spare = (flying(sdk.to_int64(args[2])) or under(sdk.to_int64(args[2]))) and sword(sdk.to_managed_object(args[3])) end) end
+    if s or fly then guarded("spare", function()
+        local hc, info = sdk.to_int64(args[2]), sdk.to_managed_object(args[3])
+        if under(hc) or flying(hc) and not fly.seen then store.spare = s == nil or s.phase ~= "kick" or num(info:call("get_AttackUserData"):get_field("AttackID")) ~= kickId
+        elseif flying(hc) then store.spare = sword(info) end
+    end) end
 end, function(r) if thread.get_hook_storage().spare then return sdk.to_ptr(1) end return r end)
 
 -- The Hellbat doesn't arm itself under the boot, and at its last health it isn't taken off it (3010 DamageCollapse: every shot would do that; 3103 is the flinch lying on its front)

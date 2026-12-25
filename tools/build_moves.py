@@ -1,15 +1,17 @@
 """DMC3's moves for Dante as a motion list and motion bank of our own (private build only; the result is game data and stays out of the repo).
 usage: python3 tools/build_moves.py <out folder>       needs what tools/dante.py needs, and scipy
-Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
+Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
 The base is the game's own motion of Honeycomb Fire (300/5210): its joints and its sequence tracks, with our times in them. Key places are lent within the motion, the tables keep their size."""
 import os, sys, struct
 from dante import *
 sys.path.insert(0, BL + '/build'); import build_motions as bm
+from twosome_pose import twosome
 BANK, BASE, KICK_SET = 390, 5210, 470                    # 470: the right leg's round kick out of Balrog's combo B (pl0100_dante.rcol): shapes on the right shin and foot, and before him from the floor up
 FOOT, SHOT, KICK = (8, 33, 0, 20), (8, 34, 21, 36), (8, 39, 45, 105)
 HOLD = 14                                                # frames the last pose goes on in 1 and 2: the script goes over before that, the state would end with the motion
 ON, OFF = (8, 16), (0, 8)                                # frames in which the boot goes up to the thicker body and back
 HIT = (17, 21)                                           # the boot goes through the body at 62 of 8-39
+LEAD = 4                                                 # frames before the shot of 10 to 17 in which the arm gets to a new direction; without a new one the script begins after them
 RUMBLE = {2: ((3, 10), (5, -1)), 3: ((17, 5), (21, -1))} # a shot of Twosome Time's, a heavy kick of Balrog's
 # DMC3's times in 8-39: guard, style, dash from 80, melee, jump, gun from 81, walking from 100; a press is remembered for 10 frames before, as in the game's own moves
 FREE = dict(Style=35, Jump=36, Attack=36, Command=36, Gun=36, All=55)
@@ -38,6 +40,7 @@ def edit(buf, m, hit, frames):
     ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(0, 0), (end, 0)])
     for r, v in zip('1234', (5, 6, 11, 12)): ask('app.SequenceTracks.ColliderReqTracks', 'reqId' + r, [(0, v), (end, v)]); ask('app.player.dante.Em6100ColliderReqTrack', 'reqId' + r, [(0, v), (end, v)])
     if kind in RUMBLE: ask('app.PlayerDanteTrack', 'PadShake', list(RUMBLE[kind]))
+    if kind >= 10: ask('app.PlayerDanteTrack', 'PadShake', [(f + LEAD, v) for f, v in RUMBLE[2]])
     if kind == 3:
         ask('app.SequenceTracks.ColliderReqTracks', 'reqId5', [(HIT[0], KICK_SET), (HIT[1], -1)])
         for what, f in FREE.items():
@@ -69,6 +72,8 @@ def build(out):
     bm.edit_clips = edit; hits, motions = [], []
     for i, part, hold in ((1, FOOT, HOLD), (2, SHOT, HOLD), (3, KICK, 0)):
         hit = dict(id=i, base=BASE, name='PC_Stomp_%d' % i); P = pose(part, up, hold); hits.append(hit); motions.append(bm.motion(hit, ids, P))
+    for k, (P, off) in enumerate(twosome(pose(SHOT, up, HOLD))):
+        P = {n: tuple(np.concatenate([np.repeat(x[:1], LEAD, 0), x]) for x in v) for n, v in P.items()}; hit = dict(id=10 + k, base=BASE, name='PC_Stomp_Twosome_%d' % k); hits.append(hit); motions.append(bm.motion(hit, ids, P))
     files = {'natives/x64/animation/player/pl0100/motlist/pl0100_pc_moves.motlist.85': bm.motion_list('pl0100_PC_Moves', hits, motions, ids[BASE].col[3]),
              'natives/x64/animation/player/pl0100/pl0100_pc_moves.motbank.1': bm.motion_bank([('Animation/Player/pl0100/motlist/pl0100_PC_Moves.motlist', BANK)])}
     for rel, data in files.items(): p = os.path.join(out, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(data); print(len(data), rel)

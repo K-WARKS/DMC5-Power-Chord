@@ -136,15 +136,15 @@ do
   function arms() local a = obj("Em0801Explode", {}, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; return HOOK["app.fsm2.enemy.em0801.Em0801Explode:update"][1][1]({ 0, a }) ~= "skip" end
   function blow(act) local h, st = HOOK["app.Em0801:getDamageAction"][1], {}; S = st; h[1]({ 0, M.foe.e, 0 }); S = st; return h[2](act) end
   -- Balrog: once a frame he reads from the motion's track which parts are on; gives what he reads, and what the track holds after
-  M.burning = false; M.track = obj("BalrogTrack", { ConstParts=1 }, {}); M.gloves = ref(obj("app.WeaponBalrog", { ["<punchCount>"..BF]=3 }, { get_isBurningMode=function() return M.burning end, get_uniqueTrack=function() return M.track end,
+  M.burning = false; M.track = obj("BalrogTrack", { ConstParts=1 }, {}); M.gloves = ref(obj("app.WeaponBalrog", { ["<punchCount>"..BF]=3 }, { get_isBurningMode=function() return M.burning end, get_uniqueTrack=function() return M.track end, triggerSE=function(id) M.swung = (M.swung or "")..string.format("%X", id).."@"..M.f.." " end,
     addPouchCount=function(id) if id == M.lastblow then return end; M.lastblow = id; if M.burning then M.longer = true return end; local g = M.gloves.f; g["<punchCount>"..BF] = math.min(10, g["<punchCount>"..BF] + 1); M.said = g["<punchCount>"..BF] end,
     setBurningMode=function(mode, time) assert(mode==1 and time==0.0); M.burning = true end }))
-  f["<weaponBalrog>"..BF] = 0; local fires = list({ obj("Element", { ID=153 }, { CopyTo=function(o) o.copied=true end }) })      -- Dante's effects of Balrog: container 4
+  f["<weaponBalrog>"..BF] = 0; local function like(id) return obj("Element", { ID=id }, { CopyTo=function(o) o.copied=id end }) end; local fires = list({ like(153), like(82), like(88), like(45) })      -- Dante's effects of Balrog: container 4
   local effects = obj("EPVStandardData", { Elements=fires }, { getElementFromID=function(id) for _, x in ipairs(fires.t) do if x.f.ID == id then return x end end end })
   m.get_cachedEffect = obj("ObjectEffectManager", {}, { getStandardData=function(c) assert(c==4); return effects end, requestEffectFromFsm=function(c, id) assert(c==4 and effects:call("getElementFromID", id)); M.fires = (M.fires or "")..id.."@"..M.f.." "; return {} end })
   do local make, load = sdk.create_instance, sdk.create_resource; sdk.create_instance = function(k) if k ~= "via.effect.script.EPVStandardData.Element" then return make(k) end
-      local e; e = ref(obj(k, { ID=0 }, { [".ctor"]=function() end, setResourcesCount=function() end, setResources=function(i, r) assert(i==0 and e.copied and r) end })); return e end
-    sdk.create_resource = function(k, p) if k ~= "via.effect.EffectResource" then return load(k, p) end; assert(p=="VFX/EffectEditer/EFD_Player/EFD_pl0100/efd_03_pl0100_pc_fire.efx", p); return ref({ create_holder=function() return ref({}) end }) end end
+      local e; e = ref(obj(k, { ID=0, Offset=0, Rotation=0, RotationOrder=0, Scale=0 }, { [".ctor"]=function() end, setResourcesCount=function() end, setResources=function(i, r) assert(i==0 and e.copied and r) end })); return e end
+    sdk.create_resource = function(k, p) if k ~= "via.effect.EffectResource" then return load(k, p) end; assert(p:find("^VFX/EffectEditer/EFD_Player/EFD_pl0100/efd_03_pl0100_[%w_]+%.efx$"), p); return ref({ create_holder=function() return ref({}) end }) end end
   function greave() local h, st = HOOK["app.WeaponBalrog:updateConstParts"][1], {}; S = st; h[1]({ 0, M.gloves }); local read = M.track.f.ConstParts; S = st; h[2](0); return read, M.track.f.ConstParts end
   function downloop() local a = obj("DownLoop", { Timer=1.0 }, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; HOOK["app.fsm2.enemy.DownLoop:update"][1][1]({ 0, a }); return a.f.Timer end
   function motionstep() if M.soon then M.soon=M.soon-1; if M.soon<0 then M.soon=nil; M.b, M.i, M.f = 2, 700, 0 end end      -- the state begins with the next motions

@@ -1,4 +1,4 @@
--- moves 20
+-- moves 21
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -46,7 +46,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false }
+local tune = { stomp = true, straight = false, arc = 1, swing = 1 }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -207,23 +207,33 @@ local BALROG, GLOVES, BURNS = 3, 1.25, { DamageValue = 110.0 / 80.0, GuardDmgVal
 local gloves                                             -- app.WeaponBalrog, from the hook below
 local TEN, HEAT = 10, 1                                  -- so many strikes light him; WeaponBalrog.BurningMode
 local function balrog(d) return gloves ~= nil and num(d:get_field(b("currentWeaponS"))) == BALROG and gloves or nil end
--- The game doesn't count our kick (log). So it is given to the very function that counts his: one more, his voice says the number, the ten seconds until he forgets begin anew, and while he burns it makes that last longer. His own rule stays: the same blow twice running counts once.
+-- The game doesn't count our kick (log). So it is given to the very function that counts his: one more, his voice says the number, the ten seconds until he forgets begin anew, and while he burns it makes that last longer. Kicks one after the other count each (log, 0 to 10)
 -- At ten his fists light him by themselves; in kick mode nobody looks at the count, so it is done here
 local function strike()
     local g = balrog(s.d); if not g then return end
     g:call("addPouchCount", kickId)
     if num(s.d:get_field(b("weaponBalrog"))) == 1 and g:get_field(b("punchCount")) >= TEN and g:call("get_isBurningMode") ~= true then g:call("setBurningMode", HEAT, 0.0) end
 end
--- The fire on his foot: Capcom's for his burning straight kicks (4-153), a copy that hangs on the right foot instead of the left (tools/build_fire.py), as one more entry in Dante's effects of Balrog. Theirs begins 7 frames before the hit
-local FIRE = { at = 10.0, set = 4, like = 153, id = 390, path = "VFX/EffectEditer/EFD_Player/EFD_pl0100/efd_03_pl0100_pc_fire.efx" }
-local function blaze(d)
-    local oem = d:call("get_cachedEffect"); local data = oem:call("getStandardData", FIRE.set, -1); if not data then error("Balrog's effects aren't there") end
-    if not data:call("getElementFromID", FIRE.id) then
-        local r = sdk.create_resource("via.effect.EffectResource", FIRE.path); if not r then error("file not found: " .. FIRE.path) end; r = r:add_ref():create_holder("via.effect.EffectResourceHolder"):add_ref()
-        local el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); data:call("getElementFromID", FIRE.like):call("CopyTo", el)
-        el:set_field("ID", FIRE.id); el:call("setResourcesCount", 1); el:call("setResources", 0, r); data:get_field("Elements"):call("Add", el)
+-- The fire of the kick while he burns, all Capcom's, as more entries in Dante's effects of Balrog (container 4). On the foot: what his burning straight kicks have on theirs (4-153), a copy that hangs on the right foot instead of the left (tools/build_fire.py).
+-- Along the way of the foot: the arc of flames of one of his round kicks, turned and sized so that our foot goes through it as theirs does (tools/arc_fit.py; at: the frame at which it has to begin for that). K picks one of the three
+local PLACE = "VFX/EffectEditer/EFD_Player/EFD_pl0100/efd_03_pl0100_"
+local FOOT_FIRE = { at = 10.0, like = 153, id = 390, file = "pc_fire" }
+local ARC, TILT = { 0.16, 1.01, -0.22 }, { 24.2, -19.6, 39.9 }      -- metres from Null_Offset; degrees, turned about z, x, y in this order (RotationOrder 2)
+local ARCS = { { at = 12.0, like = 82, id = 391, file = "005_82", size = 1.08 }, { at = 14.0, like = 88, id = 392, file = "005_126", size = 1.09 }, { at = 10.0, like = 45, id = 393, file = "005_13", size = 0.75 } }
+local ARC_NAMES = { "Whirlwind Kick", "Flaming Kick", "Capoeira", "none, only the foot" }
+-- His own swings, from his own container: its switch BURNING_MODE adds the fire to them by itself while he burns. At as many frames before the hit as in his moves. K picks one
+local SWINGS = { { 0x8E8D512B, 5.0 }, { 0x2A3CC31A, 5.0 }, { 0xFACDB208, 11.0 }, { 0x778ABFE0, 12.0 } }
+local SWING_NAMES = { "Whirlwind Kick, first leg", "Whirlwind Kick, second leg", "Somersault", "Flaming Kick" }
+local function blaze(d, x)
+    local oem = d:call("get_cachedEffect"); local data = oem:call("getStandardData", 4, -1); if not data then error("Balrog's effects aren't there") end
+    local el = data:call("getElementFromID", x.id)
+    if not el then
+        local path = PLACE .. x.file .. ".efx"; local r = sdk.create_resource("via.effect.EffectResource", path); if not r then error("file not found: " .. path) end; r = r:add_ref():create_holder("via.effect.EffectResourceHolder"):add_ref()
+        el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); data:call("getElementFromID", x.like):call("CopyTo", el)
+        el:set_field("ID", x.id); el:call("setResourcesCount", 1); el:call("setResources", 0, r); data:get_field("Elements"):call("Add", el)
     end
-    if not oem:call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", FIRE.set, FIRE.id, -1) then error("the fire did not start") end
+    if x.size then el:set_field("Offset", Vector3f.new(table.unpack(ARC))); el:set_field("Rotation", Vector3f.new(table.unpack(TILT))); el:set_field("RotationOrder", 2); el:set_field("Scale", Vector3f.new(x.size, x.size, x.size)) end
+    if not oem:call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", 4, x.id, -1) then error("fire " .. x.id .. " did not start") end
 end
 local function heavy(d)
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
@@ -231,7 +241,7 @@ local function heavy(d)
     local g = balrog(d); local burning = g ~= nil and g:call("get_isBurningMode") == true
     for k, x in pairs(HEAVY) do put(k, x * (g and k == "DamageValue" and GLOVES or 1) * (burning and BURNS[k] or 1)) end
     if burning then put("AttrElement", 0) end
-    if g then s.gloves = { g:get_field(b("punchCount")), burning } end
+    s.burning = burning
     if devil(d) and not HEAVIES[kindOf(s.e)] then put("BlownTransType", DT_THROW) end
 end
 
@@ -247,7 +257,6 @@ local function release(e) if hellbat(e) and e:get_field("IsPrepareExplode") ~= t
 local function finish(why)
     local x = s; s = nil; if not x then return end
     guarded("release", release, x.e); putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
-    if x.gloves and gloves then guarded("gloves", function() say("Balrog in hand: his strikes %s before the kick, %s now; burning %s before, %s now; fire %s", tostring(x.gloves[1]), tostring(gloves:get_field(b("punchCount"))), tostring(x.gloves[2]), tostring(gloves:call("get_isBurningMode")), tostring(x.gloves[3])) end) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
@@ -283,8 +292,11 @@ local function fire()
 end
 
 local function sounds(d, f)
-    if s.gloves and s.gloves[2] and f >= FIRE.at and not s.gloves[3] then s.gloves[3] = true; guarded("fire", blaze, d) end
-    for _, x in ipairs({ WHOOSH, SHOUT }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end end
+    if s.burning then
+        for _, x in ipairs({ FOOT_FIRE, ARCS[tune.arc] }) do if f >= x.at and not s.heard[x] then s.heard[x] = true; guarded("fire", blaze, d, x) end end
+        local x = SWINGS[tune.swing]; if f >= x[2] and not s.heard[x] then s.heard[x] = true; guarded("swing", function() gloves:call("triggerSE(System.UInt32)", x[1]) end) end
+    end
+    for _, x in ipairs(s.burning and { SHOUT } or { WHOOSH, SHOUT }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end end
 end
 -- The kick: where to, in degrees from where he looks now
 local function kick(d, l)
@@ -452,7 +464,7 @@ local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em00
 local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
 local ordered, waited, side = {}, 0, 1
 -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
-local weakening = false
+local weakening, lighting = false, false
 local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
 local function fell()
     felling = false; local d = getDante(); if not d then return end
@@ -481,6 +493,7 @@ re.on_pre_application_entry("UpdateMotion", function()
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
     if felling then guarded("fell", fell) end
     if weakening then guarded("weaken", weaken) end
+    if lighting then lighting = false; guarded("light", function() local d = getDante(); if d and balrog(d) then gloves:call("setBurningMode", HEAT, 0.0) end end) end
     if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
     if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
@@ -596,6 +609,9 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
+        c, tune.arc = imgui.combo("Balrog burns: fire of the kick", tune.arc, ARC_NAMES); ch = ch or c
+        c, tune.swing = imgui.combo("Balrog burns: sound of the kick", tune.swing, SWING_NAMES); ch = ch or c
+        if imgui.button("For tests: light Balrog") then lighting = true end
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end

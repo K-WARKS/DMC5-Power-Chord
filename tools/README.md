@@ -21,6 +21,7 @@ DMC5_FUNCS=<path to funcs.tsv>
 | `twosome_pose.py <pl0100_pc_moves.motlist> <out.png>` | The stomp with Twosome Time's right arm laid over it, as pictures. |
 | `boot_distance.py` | How far from the middle of a thick lying demon the boot meets its body, by the direction Dante comes from: `OUT` in `src/moves.lua`. |
 | `build_fire.py <effect> <out>` | Balrog's fire for his burning straight kicks, moved to the right foot (private build). |
+| `arc_fit.py <private folder>` | How Balrog's arcs of flames lie against his foot, and how one has to be turned for our kick. |
 | `landing_frames.py 0000:0000_damage ...` | From which frame of each landing the boot can take a demon, and from which on it is flat: the tables in `src/moves.lua`. |
 | `lying_sheet.py <pl0100_pc_moves.motlist> <out.png>` | The stomp on every demon that can lie, as pictures. |
 | `aob_check.py AOBList.ini` | Check a trainer's AOB cache against the current exe. |

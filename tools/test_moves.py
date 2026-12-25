@@ -118,6 +118,8 @@ def bat(others='', extra='MOVES.foe.hp = 1', frames=12):
 ONE = 'A = demon(0.3, 5, nil, true)'
 L = bat(ONE); expect('Hellbat at its last health: kept down, not armed under the boot, not taken off it by a shot', [L.eval(f'UNDER[{i}]') for i in range(1, 5)], [True, False, 3103, 3020])
 expect('  armed in the air, goes off at the first demon, no other hit', (1.4 < L.eval('MOVES.foe.armed') < 3, 3 < L.eval('MOVES.foe.boom') < 5, len(who(L))), (True, True, 0))
+def writhe(frame, kind='0801'): L = game(); L.execute(f'demon(0, 1.0, "app.Em{kind}"); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.GetUpFaceDown", 502, {frame}; press({B}, 3, 0)'); assert not errors(L), errors(L); return L.eval('MOVES.node') == 'StyleGunSlinger.Pose', L.eval('MOVES.foe.node')
+expect('  writhing in the state of getting up: the stomp puts it back; about to fly up: no', (writhe(60), writhe(60, '0800'), writhe(158)), ((True, 'Damages.DownLoopFaceDown'), (True, 'Damages.DownLoopFaceDown'), (False, 'Damages.GetUpFaceDown')))
 L = bat(); a = L.eval('MOVES.foe.boom'); x = L.eval('MOVES.foe.e.f.TimerExplode'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  nobody there: swells on its way, goes off where it comes down', (a, .1 < x <= 1, L.eval('MOVES.foe.boom') > 5, errors(L)), (None, True, True, []))
 L = bat(); L.execute('MOVES.foe.node = "Damages.DamageWall"; both(2)'); expect('  at a wall, too', L.eval('MOVES.foe.boom') > 5, True)
 L = bat(extra='MOVES.foe.hp = 1; do local f = MOVES.foe.e.f; f.IsPrepareExplode, f.IsSwelled, f.TimerExplode = true, true, 3.4 end'); expect('  swollen before the stomp: goes down again under the boot', (L.eval('UNDER[5]'), L.eval('UNDER[6]')), (0, False))

@@ -1,4 +1,4 @@
--- moves 17
+-- moves 18
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -60,7 +60,13 @@ local function yawOf(c) local z = c:call("get_GameObject"):call("get_Transform")
 local function turn(c, yaw) local a = math.rad(yaw) / 2.0; c:call("set_rotation", Quaternion.new(math.cos(a), 0.0, math.sin(a), 0.0)) end
 local OTHER = { Chest = "Chest1" }                          -- Hell Judecca's chest has two joints and other names
 local function joint(c, n) local tr = c:call("get_GameObject"):call("get_Transform"); local j = tr:call("getJointByName", n) or OTHER[n] and tr:call("getJointByName", OTHER[n]); return j and j:call("get_Position") or error("no joint " .. n) end
-local function lies(e) local n = node(e); return n:find("DownLoopFace", 1, true) ~= nil or n:find("DamageDownFace", 1, true) ~= nil end
+-- The bats lie still for a moment only (the Hellbat for a frame), then they writhe on the ground for more than two seconds in the state of getting up: motions 502 and 602, up into the air from frame 160 on
+local BAT_KIND, RISES = { ["app.Em0800"] = true, ["app.Em0801"] = true }, 150
+local function writhes(e)
+    if not BAT_KIND[e:get_type_definition():get_full_name()] or not node(e):find("GetUpFace", 1, true) then return false end
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id = l:call("get_MotionID"); return (id == 502 or id == 602) and l:call("get_Frame") < RISES
+end
+local function lies(e) local n = node(e); return writhes(e) or n:find("DownLoopFace", 1, true) ~= nil or n:find("DamageDownFace", 1, true) ~= nil end
 -- Before that state it lands: thrown, slammed or felled it bounces, rolls out and then lies flat for a while in the same motion. By demon and motion: from which frame on the boot can take it (near the ground and slow), and from which on it is flat for good (tools/landing_frames.py). In between the boot presses it down
 local LANDS = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "CollapseFace", "DamageSlam", "DamageWall", "DamageStraightBlown" }
 local EMPUSA = { [202] = { 35, 73 }, [205] = { 34, 86 }, [212] = { 34, 55 }, [215] = { 30, 71 }, [232] = { 8, 41 }, [251] = { 34, 86 }, [252] = { 75, 85 }, [303] = { 0, 19 }, [402] = { 34, 86 }, [403] = { 35, 73 }, [500] = { 110, 138 }, [600] = { 105, 105 } }
@@ -80,9 +86,7 @@ local DEMONS = {
 }
 -- The thick ones: the boot stops where it meets the body, so far from the middle (metres), by where he comes from: every 30 degrees from the head on (tools/boot_distance.py); on its front, on its back.
 -- He never turns or walks round for it (K): he looks at the middle like on Hell Caina, and is never pushed back; where it doesn't fit, the boot is in the body
-local BATS = {}; for i = 1, 12 do BATS[i] = 0.2 end      -- on the body between the wings, from every side
 local OUT = {
-    ["app.Em0800"] = { BATS, BATS }, ["app.Em0801"] = { BATS, BATS },
     ["app.Em0001"] = { { 0.70, 0.60, 0.46, 0.46, 0.46, 0.46, 0.67, 0.49, 0.39, 0.42, 0.46, 0.63 } },      -- Antenora: on her back like the others, on the middle
     ["app.Em0200"] = { { 0.98, 0.67, 0.49, 0.39, 0.46, 0.56, 1.09, 0.81, 0.49, 0.42, 0.60, 0.98 }, { 0.88, 0.88, 0.49, 0.49, 0.49, 0.63, 0.77, 0.56, 0.53, 0.46, 0.88, 0.91 } },      -- Riot
     ["app.Em0201"] = { { 1.12, 0.91, 0.70, 0.67, 0.70, 0.98, 0.95, 1.09, 0.84, 0.74, 0.91, 1.05 }, { 0.53, 0.77, 0.53, 0.49, 0.53, 0.67, 0.53, 0.67, 0.84, 0.77, 0.95, 0.77 } },      -- Chaos
@@ -129,13 +133,17 @@ local function locked(d)
 end
 local function each(f) local l = sdk.get_managed_singleton("app.EnemyManager"):call("getAliveEnemyList"); for i = 0, (l and l:call("get_Count") or 0) - 1 do local e = l:call("get_Item", i); if e then f(e) end end end
 
+-- The middle of the body, between chest and stomach. The bats writhe, there it is the average of the whole motion (501), as seen from the root; so is their head
+local MIDDLE, HEAD = { 0.12, 0.40 }, { 0.40, 1.01 }
+local function from(e, at) local q, a = e:call("get_position"), math.rad(yawOf(e)); return q.x + at[1] * math.cos(a) + at[2] * math.sin(a), q.z - at[1] * math.sin(a) + at[2] * math.cos(a) end
+local function middle(e) if BAT_KIND[kindOf(e)] then return from(e, MIDDLE) end local c, m = joint(e, "Chest"), joint(e, "Stomach"); return (c.x + m.x) / 2.0, (c.z + m.z) / 2.0 end
 -- How far it is to its body (not to its root: to the nearest place between hip and chest, or on to the head of one with a neck), and what he steps on: the middle between chest and stomach, or the head. The last three: is it the head, hip, chest
 local function place(e, p)
-    local h, c, m = joint(e, "Hip"), joint(e, "Chest"), joint(e, "Stomach")
+    local h, c = joint(e, "Hip"), joint(e, "Chest"); local mx, mz = middle(e)
     local function to(a, b) local x, z = b.x - a.x, b.z - a.z; local k = math.max(0.0, math.min(1.0, ((p.x - a.x) * x + (p.z - a.z) * z) / math.max(x * x + z * z, 0.0001))); return math.sqrt((a.x + x * k - p.x) ^ 2 + (a.z + z * k - p.z) ^ 2), k end
     local far = to(h, c)
-    if NECK[kindOf(e)] then local n = joint(e, "Head"); local near, k = to(c, n); if near < far then far = near; if k > 0.5 then return far, n.x, n.z, true, h, c end end end
-    return far, (c.x + m.x) / 2.0, (c.z + m.z) / 2.0, false, h, c
+    if NECK[kindOf(e)] then local n = joint(e, "Head"); local near, k = to(c, n); if near < far then far = near; if k > 0.5 then if BAT_KIND[kindOf(e)] then local x, z = from(e, HEAD); return far, x, z, true, h, c end return far, n.x, n.z, true, h, c end end end
+    return far, mx, mz, false, h, c
 end
 
 local settling = false                                    -- one within reach is about to lie: a mashed button isn't Twosome Time then
@@ -220,13 +228,13 @@ end
 local land
 local function start(d, e, far, off)
     e:add_ref(); d:add_ref(); land()
-    local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
+    local p, q, c = d:call("get_position"), e:call("get_position"), joint(e, "Chest"); local mx, mz = middle(e)
     local _, tx, tz, head, h = place(e, p); local nx, nz = p.x - tx, p.z - tz; local n = math.sqrt(nx * nx + nz * nz)      -- what he steps on; from there to him
     local yaw, now = math.deg(math.atan(-nx, -nz)), yawOf(d); if n < 0.05 then yaw = now end
     local out, key; if head then out, key = math.min(0.0, n - SOLE[2]), nil else out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z) end;
     n = out / math.max(n, 0.001); nx, nz = tx - mx + nx * n, tz - mz + nz * n              -- from the middle of the body to the place of the boot
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
-    calm(e)
+    calm(e); if writhes(e) then e:call(FULL, sdk.create_managed_string((node(e):gsub("GetUp", "DownLoop"))), 0, 0.0, BLEND, 2, 0, true, true, false, 0) end      -- back into lying
     s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
@@ -266,7 +274,7 @@ local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.
 local function place(f)
     local p = s.d:call("get_position")
     if s.phase == "kick" then s.stay = s.stay or { p.x, p.z }; s.d:call("set_position", Vector3f.new(s.stay[1], p.y, s.stay[2])); if f <= HITS + 2.0 then turn(s.d, s.kickYaw + s.kickTurn * smooth(f / HITS)) end return end
-    if s.sinks and s.phase == "foot" and f <= THERE then local c, m, q = joint(s.e, "Chest"), joint(s.e, "Stomach"), s.e:call("get_position"); s.to[1], s.to[2] = (c.x + m.x) / 2.0 - s.sole[1] - q.x, (c.z + m.z) / 2.0 - s.sole[2] - q.z end      -- the body moves while it goes flat
+    if s.sinks and s.phase == "foot" and f <= THERE then local x, z = middle(s.e); local q = s.e:call("get_position"); s.to[1], s.to[2] = x - s.sole[1] - q.x, z - s.sole[2] - q.z end      -- the body moves while it goes flat
     local k = s.phase == "foot" and smooth(f / THERE) or 1.0; local x, z = s.root[1] + s.to[1], s.root[2] + s.to[2]
     s.d:call("set_position", Vector3f.new(s.from[1] + (x - s.from[1]) * k, p.y, s.from[2] + (z - s.from[2]) * k)); if s.phase == "foot" then turn(s.d, s.from[3] + s.to[3] * k) end
 end
@@ -438,12 +446,10 @@ local function deliver()
     table.remove(ordered, 1)
 end
 
-local watch
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
     if splat and not guarded("splat", function() splats(); return true end) then splat = nil end
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
-    if watch then guarded("recorder", watch) end
     if felling then guarded("fell", fell) end
     if weakening then guarded("weaken", weaken) end
     if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
@@ -452,34 +458,12 @@ re.on_pre_application_entry("UpdateMotion", function()
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
 
--- TEMPORARY, a recorder for the Hellbat (K can't stomp it, the log says nothing): every change of its state, and what the stomp saw at each press
-local seen, told = nil, 0
-local function batNear(d) local p = d:call("get_position"); local best, far = nil, 8.0; each(function(e) if hellbat(e) then local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end end); return best, far end
-local function batLine(d, e, far)
-    local p, q, h, c = d:call("get_position"), e:call("get_position"), joint(e, "Hip"), joint(e, "Chest"); local l = e:call("get_cachedMotion"):call("getLayer", 0)
-    return string.format("%s, motion %d/%d at %.0f, root %.2f hip %.2f chest %.2f over him, %.2f m away, hp %.0f, armed %s, variable %s, weak spot broken %s", node(e), l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame"), q.y - p.y, h.y - p.y, c.y - p.y, far, e:call("get_hp"),
-        tostring(e:get_field("IsPrepareExplode")), tostring(e:get_field("VariableIsPrepareExplode"):call("get_data")), tostring(e:call("get_isWeakBroken")))
-end
-watch = function()
-    local d = getDante(); if not d or told > 400 then return end
-    local e, far = batNear(d); if not e then return end
-    local l = e:call("get_cachedMotion"):call("getLayer", 0); local key = node(e) .. l:call("get_MotionBankID") .. "/" .. l:call("get_MotionID"); if key == seen then return end
-    seen = key; if node(e):find("Damage", 1, true) or node(e):find("Down", 1, true) or node(e):find("GetUp", 1, true) or node(e):find("Stun", 1, true) or node(e):find("Dy", 1, true) or node(e):find("Die", 1, true) then told = told + 1; say("bat: %s", batLine(d, e, far)) end
-end
-local function pressed(d)
-    local e, far = batNear(d); if not e or told > 400 then return end
-    told = told + 1; local lock = d:call("get_isLockOn"); local at = lock and locked(d); local f, o = near(d, e)
-    say("bat, a press: style %s, gun %s, devil %s, on the ground %s, locked on %s (%s); it: %s; the stomp says %s, %s", tostring(d:get_field(b("currentStyle"))), tostring(d:get_field(b("currentWeaponL"))), tostring(num(d:get_field(b("_currentDevilTrigger")))), tostring(d:call("isGround")), tostring(lock),
-        at and (at:get_address() == e:get_address() and "on it" or "on " .. kindOf(at)) or "nobody", batLine(d, e, far), tostring(f), tostring(o))
-end
-
 -- The Gunslinger action without a direction (PlayerDante.checkSpecial0; it has asked for the buttons and the cancel windows already). While he stomps, a press is a shot and nothing else
 sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0"), function(args)
     local store = thread.get_hook_storage(); store.answer = nil
     guarded("press", function()
         if not s and not tune.stomp then return end
         local d = getDante(); local me = sdk.to_managed_object(args[2]); if not d or not me or me:get_address() ~= d:get_address() then return end
-        if not s then guarded("press recorder", pressed, d) end
         if d:get_field(b("currentStyle")) ~= 2 then return end
         if s then if s.phase ~= "kick" then store.answer = 0 end return end
         local e, far, off = foe(d)
@@ -505,7 +489,7 @@ end, function(r)
     local store = thread.get_hook_storage(); local info = store.info; if not info then return r end
     local give = guarded("reaction", function()
         local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
-        if flying(store.hc) then if by or not fly.seen then give = -1; if not by and kind >= 0 then say("a hit right after the kick (%d, attack %s) would have taken it down", kind, tostring(num(info:call("get_AttackUserData"):get_field("AttackID")))) end end
+        if flying(store.hc) then if by or not fly.seen then give = -1 end
         elseif kind > 0 and (by or s.phase ~= "kick" and devil(s.d)) then give = 0
         elseif not by and s.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(s.e), kind) end

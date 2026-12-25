@@ -1,4 +1,4 @@
--- moves 15
+-- moves 16
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -32,6 +32,9 @@ local HEAVIES = {
     ["app.Em0002"] = { air = 0.79, [202] = 4.90, [205] = 5.62 }, ["app.Em0500"] = { air = 0.79, [205] = 3.85 },      -- Hell Judecca, Nobody
 }
 local SLIDES = 2.5
+-- The lightest (K): half the way between the two throws further, without Devil Trigger and in it. S 4.5 m to the ground, L 9.0
+local LIGHTEST = { ["app.Em0800"] = true, ["app.Em0101"] = true }      -- Pyrobat, Green Empusa
+local function air(e, dt) local h = HEAVIES[e]; if h and not dt then return h.air end; return LIGHTEST[e] and (dt and 11.25 / 9.0 or 6.75 / 4.5) or nil end
 -- What the body does to a demon that it meets: the kick's numbers with these. A small one is thrown (Blown), one that stands that is staggered (NormalL); away from Dante (HitBackDir 7), who may have turned by then. No hit stop for him, he is far off
 local STRIKE = { DamageValue = 150.0, DamageTypeLean = 2, DamageTypeBlown = 4, HitBackDir = 7, HitStopTime = 0.0, AddDamageHitStopTime = 5.0, BlownTransType = 0 }
 local MEETS, SLOW = 1.2, 0.07                             -- metres between the two; metres a frame: slower than that the body only slides out
@@ -198,9 +201,18 @@ local function heavy(d)
     if devil(d) and not HEAVIES[kindOf(s.e)] then put("BlownTransType", DT_THROW) end
 end
 
+-- The Hellbat. Capcom: a blow that would kill it leaves it at 1 health; it comes down, arms itself (the action Em0801Explode in its states on the ground: health at most 1, weak spot not broken), swells for a second, and goes off after four, on the hard modes after two.
+-- Not armed it lies for a single frame: what keeps it down is a variable of its state machine, IsPrepareExplode. K: it swells only on its way from the kick. So under the boot it is kept down by that variable, and arming waits
+local FUSE = 1.0
+local function hellbat(e) return kindOf(e) == "app.Em0801" end
+local function flag(e, on) e:get_field("VariableIsPrepareExplode"):call("set_data", on) end
+local function armed(e) return hellbat(e) and e:get_field("IsPrepareExplode") == true and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true end
+local function ripe(e) return hellbat(e) and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true and num(e:call("getRegion", 0):get_field("Hp")) <= 1.0 end
+local function calm(e) if hellbat(e) then flag(e, true); if e:get_field("IsPrepareExplode") == true then e:set_field("TimerExplode", 0.0); e:set_field("IsSwelled", false) end end end
+local function release(e) if hellbat(e) and e:get_field("IsPrepareExplode") ~= true and not ripe(e) then flag(e, false) end end      -- it may get up again
 local function finish(why)
     local x = s; s = nil; if not x then return end
-    putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
+    guarded("release", release, x.e); putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
@@ -214,6 +226,7 @@ local function start(d, e, far, off)
     local out, key; if head then out, key = math.min(0.0, n - SOLE[2]), nil else out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z) end;
     n = out / math.max(n, 0.001); nx, nz = tx - mx + nx * n, tz - mz + nz * n              -- from the middle of the body to the place of the boot
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
+    calm(e)
     s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
@@ -263,13 +276,9 @@ local function hold()
     s.pulled = s.pulled + far; s.most = math.max(s.most, far); if far > 0.0005 then s.e:call("set_position", Vector3f.new(s.root[1], q.y, s.root[2])) end return true
 end
 
--- A Hellbat that lies on the ground is armed (Em0801Explode, IsPrepareExplode), whatever its health (Capcom's threshold is all of it), unless its weak spot is broken; 4 seconds later it goes off, on the hard modes 2. Not under his boot and not in the air: the fuse is held at one second
-local FUSE = 1.0
-local function armed(e) return kindOf(e) == "app.Em0801" and e:get_field("IsPrepareExplode") == true and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true end
-local function fuse(e) if armed(e) and num(e:get_field("TimerExplode")) > FUSE then e:set_field("TimerExplode", FUSE) end end
 local function step()
     local d = getDante(); if not d or d:get_address() ~= s.d:get_address() then finish("no Dante"); return end
-    fuse(s.e)
+    if not s.sent then calm(s.e) end
     local l = d:call("get_cachedMotion"):call("getLayer", 0); local bk, id, f = l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame"); s.t = s.t + 1
     local n = node(s.e); if n ~= s.last then s.last = n; if #s.nodes < 40 then s.nodes[#s.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), s.t) end end
     if bk == POSE_BANK and id == POSE and s.t <= 12 then play(l, FOOT); return end      -- the state has begun, with its own motion
@@ -310,7 +319,7 @@ local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref
 -- the kick has hit it
 local function away(info)
     land(); s.sent = true; slide = nil
-    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil }
+    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil, air = air(kindOf(s.e), devil(s.d)) }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
 end
 -- A heavy one doesn't slide on as far as its landing would have it: of each frame's way it keeps a part
@@ -374,10 +383,15 @@ local function boom(f, why)
     if not armed(f.e) then return false end
     f.e:call("requestExplodeFromPlayer", false); say("the Hellbat goes off: %s", why); land(); return true
 end
+-- In the air it is armed the way Capcom does it and swells twice as fast, the flight is short; then the fuse stands still
+local function swell(f)
+    if f.seen and not f.down and not armed(f.e) and ripe(f.e) then f.e:call("startExplode") end
+    if armed(f.e) then local x = num(f.e:get_field("TimerExplode")); f.e:set_field("TimerExplode", math.min(FUSE, x < FUSE and x + 1.0 / 60.0 or x)) end
+end
 local function follow()
     local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local vx, vz = f.last and q.x - f.last.x or 0.0, f.last and q.z - f.last.z or 0.0; local moved = math.sqrt(vx * vx + vz * vz); f.last = q
     if up then f.seen = true elseif f.seen then if not f.down and f.short and not f.stop and lands(f.e) then slide = { e = f.e, last = q, short = f.short, t = 0 } end; f.down = true end                             -- down: it has touched the ground and slides
-    fuse(f.e); if f.down and boom(f, node(f.e):find("DamageWall", 1, true) and "a wall" or "on the ground") then slide = nil; return end
+    swell(f); if f.down and boom(f, node(f.e):find("DamageWall", 1, true) and "a wall" or "on the ground") then slide = nil; return end
     if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
     if f.t > 240 or f.down and moved < SLOW then land(); return end
     if f.stop then f.last = Vector3f.new(f.stop.x, q.y, f.stop.z); f.e:call("set_position", f.last); return end
@@ -401,11 +415,19 @@ local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em00
 local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
 local ordered, waited, side = {}, 0, 1
 -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
-local felling = false
+local weakening = false
+local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
 local function fell()
     felling = false; local d = getDante(); if not d then return end
     local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
-    if best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false) end
+    if best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, 600 } end end
+end
+local function keep() local e = kept[1]; kept[2] = kept[2] - 1; if kept[2] <= 0 or s and s.at == e:get_address() or fly then if not s and not fly then release(e) end; kept = nil else flag(e, true) end end
+-- and one that leaves the nearest one with next to no health
+local function weaken()
+    weakening = false; local d = getDante(); if not d then return end
+    local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
+    if best then best:call("set_hp", 20.0) end
 end
 local function deliver()
     local d, id = getDante(), ordered[1][2]; if not d then return end
@@ -421,6 +443,8 @@ re.on_pre_application_entry("UpdateMotion", function()
     if splat and not guarded("splat", function() splats(); return true end) then splat = nil end
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
     if felling then guarded("fell", fell) end
+    if weakening then guarded("weaken", weaken) end
+    if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
     if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
@@ -482,11 +506,11 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType
     return r
 end)
 
--- The flight of a heavy one is shorter: updateMotionTransScaling writes TransScaleXZ into the character every frame, setMotionTransScaling has set it at the start of the flight
+-- The flight of a heavy one is shorter, of the lightest longer: updateMotionTransScaling writes TransScaleXZ into the character every frame, setMotionTransScaling has set it at the start of the flight
 sdk.hook(sdk.find_type_definition("app.fsm2.character.TransScalingDamage"):get_method("updateMotionTransScaling"), function(args)
-    if fly and fly.short and not fly.scaled then guarded("shorter", function()
+    if fly and fly.air and not fly.scaled then guarded("flight's length", function()
         local x = sdk.to_managed_object(args[2]); local c = x:call("get_cachedCharacter"); if not c or c:get_address() ~= fly.e:get_address() then return end
-        fly.scaled = true; x:call("set_transScaleXZ", x:call("get_transScaleXZ") * fly.short.air)
+        fly.scaled = true; x:call("set_transScaleXZ", x:call("get_transScaleXZ") * fly.air)
     end) end
 end, function(r) return r end)
 
@@ -496,6 +520,15 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAtt
     if s and s.phase ~= "kick" then guarded("spare", function() store.spare = sdk.to_int64(args[2]) == s.hc end) end
     if not store.spare and (s or fly) then guarded("spare", function() store.spare = (flying(sdk.to_int64(args[2])) or under(sdk.to_int64(args[2]))) and sword(sdk.to_managed_object(args[3])) end) end
 end, function(r) if thread.get_hook_storage().spare then return sdk.to_ptr(1) end return r end)
+
+-- The Hellbat doesn't arm itself under the boot, and at its last health it isn't taken off it (3010 DamageCollapse: every shot would do that; 3103 is the flinch lying on its front)
+sdk.hook(sdk.find_type_definition("app.fsm2.enemy.em0801.Em0801Explode"):get_method("update"), function(args)
+    if s and not s.sent and sdk.to_managed_object(args[2]):read_qword(0x40) == s.at then return sdk.PreHookResult.SKIP_ORIGINAL end
+end, function(r) return r end)
+sdk.hook(sdk.find_type_definition("app.Em0801"):get_method("getDamageAction"), function(args) thread.get_hook_storage().mine = s ~= nil and not s.sent and sdk.to_int64(args[2]) == s.at end, function(r)
+    if thread.get_hook_storage().mine and sdk.to_int64(r) & 0xFFFFFFFF == 3010 then return sdk.to_ptr(3103) end
+    return r
+end)
 
 -- It stays down as long as he stands on it: the time it lies there (app.fsm2.enemy.DownLoop) doesn't run out
 sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"), function(args)
@@ -515,6 +548,7 @@ return {
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
+        imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

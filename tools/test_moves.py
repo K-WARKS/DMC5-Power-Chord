@@ -112,13 +112,19 @@ L = fly('A = demon(0, 5, nil, true)', 1); expect('in Devil Trigger, too', len(wh
 L = fly('A = demon(0, 5, nil, true)'); L.execute('RESET()'); expect('script reset in the air: the lists as before', L.eval('MOVES.ignore.demon.other2'), None)
 
 print('-- the bats')
-def bat(others, armed='true', extra=''):
-    L = game(tune='straight = true'); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; do local f = MOVES.foe.e.f; f.IsPrepareExplode, f.IsExploded, f.TimerExplode = {armed}, false, 3.4 end; {extra}; press({B}, 3, 0); {ON}; {others}; {KICKING}; reaction(MOVES.foe, "kick", 4)')
-    L.execute('''FUSE = MOVES.foe.e.f.TimerExplode; MOVES.foe.node = "Damages.DamageBlown"; MOVES.foe.joints = { Hip={0,1,0}, Stomach={0,1,.2}, Chest={0,1,.3}, Head={0,1,.5} }; for _ = 1, 12 do MOVES.foe.z = MOVES.foe.z + 0.4; both(1) end'''); assert not errors(L), errors(L); return L
-L = bat('A = demon(0.3, 5, nil, true)'); expect('Hellbat: goes off at the first demon, no other hit; the fuse is held', (3 < L.eval('MOVES.foe.boom') < 5, len(who(L)), L.eval('FUSE'), L.eval('MOVES.ignore.demon.other2')), (True, 0, 1.0, None))
-L = bat(''); a = L.eval('MOVES.foe.boom'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  nobody there: where it comes down', (a, L.eval('MOVES.foe.boom') > 5, errors(L)), (None, True, []))
-L = bat(''); L.execute('MOVES.foe.node = "Damages.DamageWall"; both(2)'); expect('  at a wall, too', L.eval('MOVES.foe.boom') > 5, True)
-for what, L in (('not armed', bat('A = demon(0.3, 5, nil, true)', 'false')), ('weak spot broken', bat('A = demon(0.3, 5, nil, true)', extra='MOVES.foe.broken = true'))): expect(f'  {what}: a kicked body like any other', (L.eval('MOVES.foe.boom'), len(who(L))), (None, 1))
+def bat(others='', extra='MOVES.foe.hp = 1', frames=12):
+    L = game(tune='straight = true'); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; {extra}; press({B}, 3, 0); UNDER = {{ MOVES.foe.kept, arms(), blow(3010), blow(3020), MOVES.foe.e.f.TimerExplode, MOVES.foe.e.f.IsSwelled }}; {ON}; {others}; {KICKING}; reaction(MOVES.foe, "kick", 4)')
+    L.execute('''MOVES.foe.node = "Damages.DamageBlown"; MOVES.foe.joints = { Hip={0,1,0}, Stomach={0,1,.2}, Chest={0,1,.3}, Head={0,1,.5} }; for _ = 1, %d do MOVES.foe.z = MOVES.foe.z + 0.4; both(1) end''' % frames); assert not errors(L), errors(L); return L
+ONE = 'A = demon(0.3, 5, nil, true)'
+L = bat(ONE); expect('Hellbat at its last health: kept down, not armed under the boot, not taken off it by a shot', [L.eval(f'UNDER[{i}]') for i in range(1, 5)], [True, False, 3103, 3020])
+expect('  armed in the air, goes off at the first demon, no other hit', (1.4 < L.eval('MOVES.foe.armed') < 3, 3 < L.eval('MOVES.foe.boom') < 5, len(who(L))), (True, True, 0))
+L = bat(); a = L.eval('MOVES.foe.boom'); x = L.eval('MOVES.foe.e.f.TimerExplode'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  nobody there: swells on its way, goes off where it comes down', (a, .1 < x <= 1, L.eval('MOVES.foe.boom') > 5, errors(L)), (None, True, True, []))
+L = bat(); L.execute('MOVES.foe.node = "Damages.DamageWall"; both(2)'); expect('  at a wall, too', L.eval('MOVES.foe.boom') > 5, True)
+L = bat(extra='MOVES.foe.hp = 1; do local f = MOVES.foe.e.f; f.IsPrepareExplode, f.IsSwelled, f.TimerExplode = true, true, 3.4 end'); expect('  swollen before the stomp: goes down again under the boot', (L.eval('UNDER[5]'), L.eval('UNDER[6]')), (0, False))
+for what, x in (('healthy', 'MOVES.foe.hp = 300'), ('weak spot broken', 'MOVES.foe.hp = 1; MOVES.foe.broken = true')):
+    L = bat(ONE, x); y = (L.eval('MOVES.foe.boom'), L.eval('MOVES.foe.armed'), len(who(L)), L.eval('UNDER[1]')); L.execute('MOVES.d.node = "BaseMove.Wait"; ORIG = nil; both(3)'); expect(f'  {what}: kept down, a kicked body like any other', y, (None, None, 1, True))
+L = game(); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); both(2)'); L.execute('script_reset()') if L.eval('script_reset ~= nil') else None
+L = game(); L.execute('demon(0, 1.4, "app.Em0801"); CLICK = "knock the nearest one down"; MENU(); CLICK = "20 health for it"; MENU(); CLICK = nil; both(3)'); a = (L.eval('MOVES.foe.kept'), L.eval('MOVES.weak')); L.execute('both(620)'); expect('for tests: stays down ten seconds; 20 health', (a, L.eval('MOVES.foe.kept'), errors(L)), ((True, 20), False, []))
 
 print('-- the time he has')
 def shooting(rank):
@@ -151,7 +157,7 @@ expect('from the head, 2.1 m from the chest: on the head', (round(L.eval('MOVES.
 print('-- heavy ones fly less far')
 def heavy(kind, dt=0):
     L = game(); L.execute(f'DANTE.f["<_currentDevilTrigger>k__BackingField"] = {dt}; demon(0, 1.4, "app.Em{kind}"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); {ON}; {KICKING}'); size = L.eval('MOVES.set.BlownTransType'); L.eval('reaction(MOVES.foe, "kick", 4)'); return L, size, round(L.eval('scaled(MOVES.foe, 1.0)'), 2)
-for kind, dt, want in (('0200', 0, (0, .53)), ('0601', 0, (0, .79)), ('0600', 1, (2, 1)), ('0002', 0, (0, .79)), ('0200', 1, (0, 1)), ('0000', 0, (0, 1)), ('0000', 1, (2, 1))): L, size, k = heavy(kind, dt); expect(f'em{kind}{" in Devil Trigger" if dt else ""}: size and part of the flight', (size, k, errors(L)), want + ([],))
+for kind, dt, want in (('0200', 0, (0, .53)), ('0601', 0, (0, .79)), ('0600', 1, (2, 1)), ('0800', 0, (0, 1.5)), ('0800', 1, (2, 1.25)), ('0101', 0, (0, 1.5)), ('0801', 0, (0, 1)), ('0002', 0, (0, .79)), ('0200', 1, (0, 1)), ('0000', 0, (0, 1)), ('0000', 1, (2, 1))): L, size, k = heavy(kind, dt); expect(f'em{kind}{" in Devil Trigger" if dt else ""}: size and part of the flight', (size, k, errors(L)), want + ([],))
 L, _, _ = heavy('0200'); L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3); MOVES.foe.node, MOVES.foe.motion = "Damages.DamageBlownFaceUpLand", 205; both(1); Z = MOVES.foe.z; for _ = 1, 20 do MOVES.foe.z = MOVES.foe.z + 0.1; both(1) end'); expect('it slides on for less', (round(L.eval('MOVES.foe.z - Z'), 2), errors(L)), (round(2 * 2.5 / 4.56, 2), []))
 L, _, _ = heavy('0200'); expect('a last bullet with the kick does nothing to it; in the air it does', (L.eval('reaction(MOVES.foe, "shot", 2)'), L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3)'), L.eval('reaction(MOVES.foe, "shot", 2)')), (-1, None, 2))
 

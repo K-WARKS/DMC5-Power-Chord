@@ -52,4 +52,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.4-private.20 | The kick is counted by Balrog's own function, voice and all, in kick mode, too; Capcom's fire for his straight kicks on the right foot. | K: counting right; only a little fire on the foot, not like his flaming kicks, and the sound should burn, too. It was the part all his straight kicks share, the flames themselves are one effect more for each kick. |
 | v1.1.4-private.21 | Three of his arcs of flames, fitted to our kick, and four of his burning swings, to pick from. | K: Capoeira, and the Whirlwind Kick's first leg; without flames as before. |
 | v1.1.4-private.22 | His picks fixed, lists and test button gone. | |
-| v1.1.4-private.23 | Twosome Stomp: eight motions for the right gun, the arm turned up to the demon by the script. | |
+| v1.1.4-private.23 | Twosome Stomp: eight motions for the right gun, the arm turned up to the demon by the script. | K: the arm is right everywhere; both guns shoot at once instead of in turn; the right one's bullets almost never hit. |
+| v1.1.4-private.24 | One gun after the other (8 frames); the bullets go at the demon's own lock-on entry instead of straight on; limits for the arm by direction; a test switch for a stomp without end; a log of what the shots hit. | |

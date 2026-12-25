@@ -5,7 +5,7 @@ The base is the game's own motion of Honeycomb Fire (300/5210): its joints and i
 import os, sys, struct
 from dante import *
 sys.path.insert(0, BL + '/build'); import build_motions as bm
-from twosome_pose import twosome
+from twosome_pose import twosome, LATE
 BANK, BASE, KICK_SET = 390, 5210, 470                    # 470: the right leg's round kick out of Balrog's combo B (pl0100_dante.rcol): shapes on the right shin and foot, and before him from the floor up
 FOOT, SHOT, KICK = (8, 33, 0, 20), (8, 34, 21, 36), (8, 39, 45, 105)
 HOLD = 14                                                # frames the last pose goes on in 1 and 2: the script goes over before that, the state would end with the motion
@@ -40,7 +40,7 @@ def edit(buf, m, hit, frames):
     ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(0, 0), (end, 0)])
     for r, v in zip('1234', (5, 6, 11, 12)): ask('app.SequenceTracks.ColliderReqTracks', 'reqId' + r, [(0, v), (end, v)]); ask('app.player.dante.Em6100ColliderReqTrack', 'reqId' + r, [(0, v), (end, v)])
     if kind in RUMBLE: ask('app.PlayerDanteTrack', 'PadShake', list(RUMBLE[kind]))
-    if kind >= 10: ask('app.PlayerDanteTrack', 'PadShake', [(f + LEAD, v) for f, v in RUMBLE[2]])
+    if kind >= 10: ask('app.PlayerDanteTrack', 'PadShake', [(f + LEAD + d, v) for d in (0, LATE) for f, v in RUMBLE[2]])
     if kind == 3:
         ask('app.SequenceTracks.ColliderReqTracks', 'reqId5', [(HIT[0], KICK_SET), (HIT[1], -1)])
         for what, f in FREE.items():

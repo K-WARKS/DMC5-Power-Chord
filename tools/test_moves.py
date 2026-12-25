@@ -201,11 +201,11 @@ def dot(L, r):
 worst, wrong = 0, []
 for a in range(-180, 180, 5):
     L = twosome((a, 4, 1.3)); assert not errors(L), errors(L); i, off, way, up, f, whom = aimed(L); worst = max(worst, off)
-    if abs((way - a + 180) % 360 - 180) > 2 or i not in (10 + math.floor(a / 45 + .5) % 8, ) or f != 7 or whom != 0: wrong.append((a, i, way, f, whom))
+    if abs((way - a + 180) % 360 - 180) > 2 or i not in (10 + math.floor(a / 45 + .5) % 8, ) or f != 15 or not L.eval('MOVES.rights[#MOVES.rights].whom == O0.work'): wrong.append((a, i, way, f, whom))
 expect('all round, every 5 degrees: the bullet goes at him, out of the motion for that side', wrong, []); expect('  the barrel points where the bullet goes', (worst < 2, round(worst, 1)), (True, round(worst, 1)))
-L = twosome((30, 6, 5.5)); expect('one high up: barrel and bullet', (round(aimed(L)[1]) <= 2, round(aimed(L)[3])), (True, 34))
+L = twosome((-90, 6, 5.5)); expect('one high up: barrel and bullet', (round(aimed(L)[1]) <= 2, round(aimed(L)[3])), (True, 34)); L = twosome((50, 6, 5.5)); expect('  on the left the arm stops at 20 degrees, he still shoots it', (round(aimed(L)[1]), round(aimed(L)[3])), (14, 34)); expect('  higher still: not that one', twosome((50, 6, 9)).eval('#MOVES.rights'), 0)
 L = twosome((90, 4, 1.3)); expect('both guns every time', (L.eval('#MOVES.rights'), L.eval('#MOVES.shells')), (L.eval('#MOVES.shells'), L.eval('#MOVES.rights'))); expect('the left one into the body', (L.eval('MOVES.shot.y') < -0.7, abs(L.eval('MOVES.shot.x')) < .5), (True, True))
-P = L.eval('MOVES.played'); expect('a new side: from the beginning; the same again: after the lead', ('390/12' in P, [r.f for r in L.eval('MOVES.rights').values()][:3]), (True, [7, 7, 7]))
+P = L.eval('MOVES.played'); expect('a new side: from the beginning; the same again: after the lead', ('390/12' in P, [r.f for r in L.eval('MOVES.rights').values()][:3], list(L.eval('MOVES.shells').values())[:3]), (True, [15, 15, 15], [7, 7, 7]))
 L.execute('while MOVES.i ~= 3 do both(1) end; both(80)'); expect('then the kick as ever', (L.eval('MOVES.ended'), errors(L)), ('390/3', [])); print('    ' + [x for x in L.eval('LOG').values() if 'right gun' in x][-1])
 near = lambda L: round((aimed(L)[2] + 360) % 360)
 expect('no stick: the nearest', near(twosome((90, 6, 1.3), (180, 3, 1.3))), 180); expect('the stick says which', near(twosome((90, 6, 1.3), (180, 3, 1.3), more='stick(math.deg(MOVES.d.yaw) + 80)')), 90)
@@ -214,8 +214,10 @@ L = twosome((90, 6, 1.3), (180, 3, 1.3), more='DANTE.f["<lockOnTarget>k__Backing
 L = twosome((90, 3, 1.3), (180, 5, 1.3), shots=2); L.execute(f'O1.x, O1.z = MOVES.d.x, MOVES.d.z - 2; press({B}, 3, 11); press({B}, 3, 11)'); expect('it stays at the one it has, though another comes nearer', near(L), 90)
 L.execute(f'O0.hp = 0; press({B}, 3, 11); press({B}, 3, 11)'); expect('  until that one is dead', abs(near(L) - 180) < 5, True)
 expect('one behind a wall: the plain stomp', (twosome((90, 3, 1.3), more='O0.wall = true').eval('#MOVES.rights'), twosome((90, 40, 1.3)).eval('#MOVES.rights')), (0, 0))
-L = twosome((90, 3, 1.3)); L.execute(f'MOVES.nearest = obj("Work", {{}}, {{ get_cachedCharacter=O0.e }}); MOVES.nearest.get_address = function() return 5 end; press({B}, 3, 11)'); expect('the game would take the other one for the left gun, too: straight on instead', L.eval('MOVES.left'), 0)
-L.execute(f'MOVES.nearest = obj("Work", {{}}, {{ get_cachedCharacter=MOVES.foe.e }}); MOVES.nearest.get_address = function() return 5 end; press({B}, 3, 11)'); expect('  the one under the boot: as the game does it', L.eval('type(MOVES.left)'), 'table'); expect('errors', errors(L), [])
+L = twosome((90, 3, 1.3)); expect('the left gun: the one under the boot, whomever the game would take', L.eval('MOVES.left == MOVES.foe.work'), True); expect('errors', errors(L), [])
+L = twosome((90, 3, 1.3), more='O0.nowork = true'); expect('no entry of the game for it: straight on', L.eval('MOVES.rights[1].whom'), 0); expect('errors', errors(L), [])
+L = twosome((90, 3, 1.3), shots=1); L.execute('CLICK = "For tests: the stomp doesn\'t end, he shoots by himself (jump, dash or guard out; off again: the kick)"; MENU(); CLICK = nil; both(600)'); expect('the test switch: he goes on by himself', (L.eval('MOVES.i'), L.eval('#MOVES.rights') > 30), (12, True))
+L.execute('CLICK = "For tests: the stomp doesn\'t end, he shoots by himself (jump, dash or guard out; off again: the kick)"; MENU(); CLICK = nil; both(30)'); expect('  off again: the kick', (L.eval('MOVES.i'), errors(L)), (3, []))
 L = twosome((70, 3, 1.3), shots=1); L.execute('both(4); MOVES.pause = true; both(1); Q = MOVES.arm.y; both(30)'); expect('a pause doesn\'t turn the arm on and on', abs(L.eval('Q - MOVES.arm.y')) < 1e-6, True)
 print('-- a demon for tests')
 CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '

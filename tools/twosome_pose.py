@@ -1,27 +1,64 @@
-"""Twosome Stomp, still pictures: the stomp of the private build with Twosome Time's right arm (300/5000, 5010, 5020, 5030) laid over it.   usage: python3 tools/twosome_pose.py <pl0100_pc_moves.motlist.85> <out.png>   (needs what tools/dante.py needs)"""
+"""Twosome Stomp: Twosome Time's upper body on the stomp's legs, bent as he is there, and the stomp's left arm.   usage: python3 tools/twosome_pose.py <pl0100_pc_moves.motlist.85> <out.png>   (needs what tools/dante.py needs)
+  compose(S, T, ...): S local poses of the stomp, T of Twosome Time, both n frames -> local poses, and how far the left hand is off its place (m)"""
 import sys
 from dante import *
-from PIL import ImageDraw
-pc=motlist(sys.argv[1])[2]
-fr=np.array([5.]); S0=local(pc[2],fr); W0=world(BONES,S0)
-print('joints stomp',len(S0),'same names',set(S0)==set(NAMES))
-ARM=[n for n in NAMES if n.startswith('R_') and any(x in n for x in('UpperArm','Forearm','Hand','Palm','F1','F2','F3','Thumb','WeaponHand'))]
-out=[('now',S0)]; ang=lambda A,B:np.degrees(np.arccos(np.clip((np.trace(A.T@B)-1)/2,-1,1)))
-for i,nm in ((5000,'ahead'),(5010,'to the right'),(5020,'behind'),(5030,'to the left, across')):
-    T=local(ids[i],np.array([4.])); WT=world(BONES,T); P={k:(v[0].copy(),v[1].copy()) for k,v in S0.items()}
-    root=rm(WT['root'][1][0]); G={n:rm(W0[n][1][0]) for n in NAMES}
-    for n in NAMES:
-        if n not in ARM: continue
-        pn=NAMES[PAR[NAMES.index(n)]]
-        if n=='R_UpperArm':
-            G[n]=rm(W0['root'][1][0])@root.T@rm(WT[n][1][0]); rel=G[pn].T@G[n]; org=rm(T[n][1][0]); print(nm,'upper arm: turned against the shoulder %.0f degrees otherwise than in Twosome Time; chests differ by %.0f'%(ang(rel,org),ang(rm(W0['Chest'][1][0]),rm(WT['Chest'][1][0]))))
-        else: rel=rm(T[n][1][0]); G[n]=G[pn]@rel
-        P[n]=(P[n][0],np.repeat(quat(G[pn].T@G[n])[None],1,0))
-    W=world(BONES,P); d=W['R_WeaponHand']; print('   barrel (-x of R_WeaponHand)',np.round(-rm(d[1][0])[:,0],2),'hand',np.round(d[0][0],2)); out.append((nm,P))
-S=430; VIEW['game']=(207,20); VIEW['three']=(42,12)
-im=Image.new('RGB',(S*5,S*2),(225,225,225))
-for q,(nm,P) in enumerate(out):
-    b=bodies(P,{(0,'L_')} if q==0 else {(0,'L_'),(0,'R_')})[0]
-    for r,(v,sp) in enumerate((('three',2.7),('game',2.9))): im.paste(Image.fromarray(draw(b,v,S,span=sp,mid=.95)[0]),(q*S,r*S))
-    ImageDraw.Draw(im).text((q*S+8,6),nm,fill=(120,0,0))
-im.save(sys.argv[2])
+FINGERS=('Palm','F1','F2','F3','Thumb','WeaponHand','Hand')
+SPINE=['Waist','Stomach','Chest','Neck','Neck_Middle','Head']
+def arc(u,v): u,v=unit(u),unit(v); return rm(unit(np.r_[np.cross(u,v),1+u@v]))
+def part(A,B,w): return rm(slerp(quat(A),quat(B),np.array(float(w))))
+def compose(S,T,bend=1.0,hip=.35,level=1.0,head=0.0,reach=.985,left=(0,0,0),turn=0.0,chest=.4,gaze=None):
+    """bend: 1 = leans as far as in the stomp, 0 = upright; hip: how much of the turn the hips take (the feet stay); level: 1 = the right gun stays level, 0 = it goes down with the body; head: 1 = he looks where the stomp looks;
+    turn: degrees that the right arm goes further to the left (Twosome Time has four directions), chest: the part of that which the chest does; gaze: degrees to the left he looks at, level, as far as the neck goes (70 from the chest). The left gun points at what it points at in the stomp"""
+    WS,WT=world(BONES,S),world(BONES,T); n=len(S['root'][0]); P={k:(v[0].copy(),v[1].copy()) for k,v in S.items()}; off=[]
+    lean=lambda W:(W['Neck'][0]-W['Hip'][0]).mean(0); B=part(np.eye(3),arc(lean(WT),lean(WS)),bend); yaw=lambda w:mat((0,0,0),(0,np.sin(np.radians(turn*w)/2),0,np.cos(np.radians(turn*w)/2)))[:3,:3].T
+    ri=[x for x in NAMES if x.startswith('R_') and any(a in x for a in('Shoulder','UpperArm','Triceps','Forearm')+FINGERS)]
+    for k in range(n):
+        gs={x:rm(WS[x][1][k]) for x in NAMES}; gt={x:rm(WT[x][1][k]) for x in NAMES}; want={}
+        want['Hip']=part(gs['Hip'],B@gt['Hip'],hip)
+        for x,w in zip(SPINE,(.55,.85,1,1,1,1)): want[x]=yaw(chest*(w if x in SPINE[:3] else .5))@part(gs[x],B@gt[x],w)
+        want['Head']=part(want['Head'],gs['Head'],head); want['Neck_Middle']=part(want['Neck_Middle'],gs['Neck_Middle'],head/2)
+        if gaze is not None:
+            z=(want['Chest']@br('Chest').T)[:,2]; c=np.degrees(np.arctan2(z[0],z[2])); a=np.radians(c+np.clip((gaze-c+180)%360-180,-70,70)); f=np.array([np.sin(a),-.1,np.cos(a)]); f=unit(f); u=unit(np.array([0,1,0])-f*f[1])
+            want['Head']=np.stack([np.cross(u,f),u,f],1)@br('Head'); want['Neck_Middle']=part(want['Neck_Middle'],want['Head']@br('Head').T@br('Neck_Middle'),.5)
+        for x in('L_Shoulder','R_Shoulder'): want[x]=yaw(chest if x[0]=='L' else (1+chest)/2)@B@gt[x]
+        for x in('R_UpperArm','R_Forearm','R_Hand'): want[x]=yaw(1)@part(B@gt[x],gt[x],level)
+        for x in('L_UpperArm','L_Forearm','L_Hand','L_Thigh','L_Shin','L_Foot','R_Thigh','R_Shin','R_Foot'): want[x]=gs[x]
+        def run():
+            G,X={},{}
+            for j,x in enumerate(NAMES):
+                pn=NAMES[PAR[j]] if PAR[j]>=0 else None; src=T if x in ri or x in SPINE else S; t=src[x][0][k]
+                if x=='Hip': t=S[x][0][k]
+                pr=G[pn] if pn else np.eye(3); G[x]=want[x] if x in want else pr@rm(src[x][1][k]); X[x]=(X[pn] if pn else 0)+pr@t; P[x][0][k]=t; P[x][1][k]=quat(pr.T@G[x])
+            return X
+        X=run()
+        for a,b,c,goal in [(s+'Thigh',s+'Shin',s+'Foot',WS[s+'Foot'][0][k]) for s in('L_','R_')]+[('L_UpperArm','L_Forearm','L_Hand',WS['L_Hand'][0][k]+np.array(left))]:
+            if c=='L_Hand':
+                full=np.linalg.norm(X[b]-X[a])+np.linalg.norm(X[c]-X[b]); d=goal-X[a]; far=np.linalg.norm(d)
+                if far>full*reach: goal=X[a]+d/far*full*reach                  # out of reach: the hand stays on the line to its place, the arm nearly straight
+            u,v=ik(X[a],X[b],X[c],goal); want[a]=u@want[a]; want[b]=v@want[b]
+        X=run(); muzzle=lambda p,g:(p,g[:,0]); p0,d0=muzzle(WS['L_WeaponHand'][0][k],rm(WS['L_WeaponHand'][1][k])); goal=p0+d0*(p0[1]-.35)/-d0[1]      # a hand's breadth over the ground: in the body
+        for _ in range(3): g=want['L_Hand']@rm(S['L_Palm'][1][k])@rm(S['L_WeaponHand'][1][k]) if PAR[NAMES.index('L_WeaponHand')]==NAMES.index('L_Palm') else want['L_Hand']@rm(S['L_WeaponHand'][1][k]); want['L_Hand']=arc(g[:,0],goal-X['L_WeaponHand'])@want['L_Hand']; X=run()
+        off.append(np.linalg.norm(X['L_Hand']-WS['L_Hand'][0][k]))
+    return P,np.array(off)
+DIRS=((5000,0,'other demon ahead'),(5010,45,'ahead, right'),(5010,0,'to the right'),(5010,-45,'behind, right'),(5020,0,'behind'),(5020,-45,'behind, left'),(5030,0,'to the left'),(5000,45,'ahead, left'))
+if __name__=='__main__':
+    from PIL import ImageDraw
+    pc=motlist(sys.argv[1])[2]; S0=local(pc[2],np.array([4.]))
+    EM=mesh(R+'character/enemy/em0000/em0000.mesh.1808282334'); e=motlist(R+'animation/enemy/em0000/motlist/em0000_damage.motlist.85')[2][601]; W=world(e.bones,local(e,np.zeros(1))); v=skin(EM,W,0)
+    c=(W['Chest'][0][0]+W['Stomach'][0][0])/2; h=W['Hip'][0][0]; a=np.arctan2((c-h)[2],(c-h)[0]); C,s=np.cos(a),np.sin(a); v=(v-[c[0],0,c[2]])@np.array([[C,0,s],[0,1,0],[-s,0,C]]).T+[-.102,0,.347]
+    g=30; ground=[(v,EM['tri'],np.tile([112.,100,92],(len(v),1)),np.zeros(len(v),int)),(np.array([[-g,-.004,-g],[g,-.004,-g],[g,-.004,g],[-g,-.004,g]],float),np.array([[0,2,1],[0,3,2]]),np.tile([150.,150,155],(4,1)),np.zeros(4,int))]
+    sets=[('as K said it',{})] if len(sys.argv)<4 else eval(sys.argv[3]); S=int(sys.argv[4]) if len(sys.argv)>4 else 330; VIEW['game']=(207,20); VIEW['three']=(42,12); VIEW['fr']=(0,8); VIEW['left']=(90,6); views=('three','fr','game')
+    row=[]
+    for lab,kw in sets:
+        cells=[('the stomp now',S0)]
+        for i,tu,nm in DIRS:
+            P,o=compose(S0,local(ids[i],np.array([4.])),turn=tu,**kw); W=world(BONES,P); print(lab,nm,'left hand off by %.2f m, left barrel'%o[0],np.round(rm(W['L_WeaponHand'][1][0])[:,0],2),'right',np.round(-rm(W['R_WeaponHand'][1][0])[:,0],2),'head',np.round(W['Head'][0][0],2)); cells.append((nm,P))
+        im=Image.new('RGB',(S*(len(DIRS)+1),S*len(views)))
+        for q,(nm,P) in enumerate(cells):
+            b=bodies(P,{(0,'L_')}|({(0,'R_')} if q else set()))[0]+ground
+            for r,vw in enumerate(views): im.paste(Image.fromarray(draw(b,vw,S,span=2.6,mid=.95)[0]),(q*S,r*S))
+            ImageDraw.Draw(im).text((q*S+8,6),nm+('' if len(sets)<2 else ' / '+lab),fill=(120,0,0))
+        row.append(im)
+    o=Image.new('RGB',(row[0].width,sum(i.height for i in row))); y=0
+    for i in row: o.paste(i,(0,y)); y+=i.height
+    o.save(sys.argv[2])

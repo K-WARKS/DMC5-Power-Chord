@@ -111,6 +111,15 @@ L = fly('A = demon(0, 16, nil, true)'); L.execute(OVER + '; fly(20)'); expect('c
 L = fly('A = demon(0, 5, nil, true)', 1); expect('in Devil Trigger, too', len(who(L)), 1); expect('  errors', errors(L), [])
 L = fly('A = demon(0, 5, nil, true)'); L.execute('RESET()'); expect('script reset in the air: the lists as before', L.eval('MOVES.ignore.demon.other2'), None)
 
+print('-- the bats')
+def bat(others, armed='true', extra=''):
+    L = game(tune='straight = true'); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; do local f = MOVES.foe.e.f; f.IsPrepareExplode, f.IsExploded, f.TimerExplode = {armed}, false, 3.4 end; {extra}; press({B}, 3, 0); {ON}; {others}; {KICKING}; reaction(MOVES.foe, "kick", 4)')
+    L.execute('''FUSE = MOVES.foe.e.f.TimerExplode; MOVES.foe.node = "Damages.DamageBlown"; MOVES.foe.joints = { Hip={0,1,0}, Stomach={0,1,.2}, Chest={0,1,.3}, Head={0,1,.5} }; for _ = 1, 12 do MOVES.foe.z = MOVES.foe.z + 0.4; both(1) end'''); assert not errors(L), errors(L); return L
+L = bat('A = demon(0.3, 5, nil, true)'); expect('Hellbat: goes off at the first demon, no other hit; the fuse is held', (3 < L.eval('MOVES.foe.boom') < 5, len(who(L)), L.eval('FUSE'), L.eval('MOVES.ignore.demon.other2')), (True, 0, 1.0, None))
+L = bat(''); a = L.eval('MOVES.foe.boom'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  nobody there: where it comes down', (a, L.eval('MOVES.foe.boom') > 5, errors(L)), (None, True, []))
+L = bat(''); L.execute('MOVES.foe.node = "Damages.DamageWall"; both(2)'); expect('  at a wall, too', L.eval('MOVES.foe.boom') > 5, True)
+for what, L in (('not armed', bat('A = demon(0.3, 5, nil, true)', 'false')), ('weak spot broken', bat('A = demon(0.3, 5, nil, true)', extra='MOVES.foe.broken = true'))): expect(f'  {what}: a kicked body like any other', (L.eval('MOVES.foe.boom'), len(who(L))), (None, 1))
+
 print('-- the time he has')
 def shooting(rank):
     L = game(); L.execute(f'MOVES.rank = {rank}; demon(0, 1.4); press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end; T = 0; while MOVES.i == 2 and T < 400 do RAW = RAW ~ {B}; both(2); T = T + 2 end; RAW = 0; both(80)'); assert not errors(L), errors(L); return L.eval('T')
@@ -121,7 +130,7 @@ def heard(L): return [(L.eval(f'MOVES.sounds[{i}].f'), L.eval(f'MOVES.sounds[{i}
 L, hit = stomp(0); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('shout and whoosh, each once, before the hit', heard(L), [(9, True), (10, False)]); expect('  errors', errors(L), [])
 
 print('-- the other demons')
-for kind, motion, early, at in (('0001', 205, 20, 40), ('0002', 212, 30, 50), ('0100', 202, 20, 40), ('0101', 205, 20, 40), ('0102', 215, 20, 40), ('0600', 202, 20, 40), ('0601', 500, 40, 52), ('0202', 205, 10, 40), ('0300', 212, 20, 40), ('0500', 202, 10, 30)):
+for kind, motion, early, at in (('0001', 205, 20, 40), ('0002', 212, 30, 50), ('0100', 202, 20, 40), ('0101', 205, 20, 40), ('0102', 215, 20, 40), ('0600', 202, 20, 40), ('0601', 500, 40, 52), ('0202', 205, 10, 40), ('0300', 212, 20, 40), ('0500', 202, 10, 30), ('0800', 202, 10, 22), ('0801', 205, 20, 40)):
     J = '; MOVES.foe.joints = { Hip={0,.27,0}, Stomach={0,.25,-.23}, Chest1={0,.22,-.55}, Chest2={0,.2,-.8}, Head={0,.2,-1.2} }' if kind == '0002' else ''
     def begins(frame): L = game(); L.execute(f'demon(0, 1.4, "app.Em{kind}"){J}; MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.DamageBlownFaceUpLand", {motion}, {frame}; press({B}, 3, 0)'); assert not errors(L), errors(L); return L.eval('MOVES.node') == 'StyleGunSlinger.Pose'
     L = game(); L.execute(f'demon(0, 1.4, "app.Em{kind}"){J}; press({B}); while MOVES.i ~= 3 do both(1) end; both(5)'); expect(f'em{kind}: lying, stomp and kick; landing in frame {early} no, {at} yes', (L.eval('MOVES.i'), begins(early), begins(at), errors(L)), (3, False, True, []))

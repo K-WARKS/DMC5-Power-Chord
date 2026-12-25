@@ -1,4 +1,4 @@
--- moves 14
+-- moves 15
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -63,6 +63,7 @@ local LANDS = { "FaceDownLand", "FaceUpLand", "UpperLand", "SpinBlownLand", "Col
 local EMPUSA = { [202] = { 35, 73 }, [205] = { 34, 86 }, [212] = { 34, 55 }, [215] = { 30, 71 }, [232] = { 8, 41 }, [251] = { 34, 86 }, [252] = { 75, 85 }, [303] = { 0, 19 }, [402] = { 34, 86 }, [403] = { 35, 73 }, [500] = { 110, 138 }, [600] = { 105, 105 } }
 local ANGELO = { [202] = { 32, 54 }, [205] = { 39, 52 }, [212] = { 40, 53 }, [251] = { 39, 52 }, [252] = { 39, 52 }, [303] = { 1, 13 }, [402] = { 4, 34 }, [403] = { 4, 34 }, [500] = { 51, 58 } }
 local RIOT = { [202] = { 68, 85 }, [205] = { 22, 70 }, [212] = { 34, 47 }, [215] = { 22, 70 }, [232] = { 34, 47 }, [251] = { 22, 70 }, [252] = { 22, 70 }, [303] = { 0, 17 }, [402] = { 22, 70 }, [403] = { 68, 85 }, [500] = { 134, 134 }, [600] = { 109, 128 } }
+local BAT = { [202] = { 19, 26 }, [205] = { 36, 36 }, [212] = { 5, 5 }, [251] = { 35, 35 }, [252] = { 84, 92 }, [303] = { 3, 3 }, [403] = { 13, 13 } }
 -- Which demons he can stomp on
 local DEMONS = {
     ["app.Em0000"] = { [202] = { 20, 59 }, [205] = { 30, 50 }, [212] = { 0, 67 }, [215] = { 32, 35 }, [232] = { 5, 27 }, [251] = { 30, 50 }, [252] = { 57, 57 }, [303] = { 0, 22 }, [402] = { 5, 19 }, [403] = { 5, 34 }, [500] = { 53, 57 }, [600] = { 83, 89 } },      -- Hell Caina
@@ -72,10 +73,13 @@ local DEMONS = {
     ["app.Em0600"] = ANGELO, ["app.Em0601"] = ANGELO,                              -- Scudo Angelo, Proto Angelo
     ["app.Em0200"] = RIOT, ["app.Em0201"] = RIOT, ["app.Em0202"] = RIOT, ["app.Em0300"] = RIOT,      -- Riot, Chaos, Fury, Baphomet
     ["app.Em0500"] = { [202] = { 23, 32 }, [205] = { 32, 49 }, [212] = { 36, 58 }, [215] = { 16, 18 }, [251] = { 32, 49 }, [252] = { 32, 49 }, [303] = { 0, 18 }, [403] = { 23, 32 }, [500] = { 87, 109 } },      -- Nobody
+    ["app.Em0800"] = BAT, ["app.Em0801"] = BAT,                                    -- Pyrobat, Hellbat
 }
 -- The thick ones: the boot stops where it meets the body, so far from the middle (metres), by where he comes from: every 30 degrees from the head on (tools/boot_distance.py); on its front, on its back.
 -- He never turns or walks round for it (K): he looks at the middle like on Hell Caina, and is never pushed back; where it doesn't fit, the boot is in the body
+local BATS = {}; for i = 1, 12 do BATS[i] = 0.2 end      -- on the body between the wings, from every side
 local OUT = {
+    ["app.Em0800"] = { BATS, BATS }, ["app.Em0801"] = { BATS, BATS },
     ["app.Em0001"] = { { 0.70, 0.60, 0.46, 0.46, 0.46, 0.46, 0.67, 0.49, 0.39, 0.42, 0.46, 0.63 } },      -- Antenora: on her back like the others, on the middle
     ["app.Em0200"] = { { 0.98, 0.67, 0.49, 0.39, 0.46, 0.56, 1.09, 0.81, 0.49, 0.42, 0.60, 0.98 }, { 0.88, 0.88, 0.49, 0.49, 0.49, 0.63, 0.77, 0.56, 0.53, 0.46, 0.88, 0.91 } },      -- Riot
     ["app.Em0201"] = { { 1.12, 0.91, 0.70, 0.67, 0.70, 0.98, 0.95, 1.09, 0.84, 0.74, 0.91, 1.05 }, { 0.53, 0.77, 0.53, 0.49, 0.53, 0.67, 0.53, 0.67, 0.84, 0.77, 0.95, 0.77 } },      -- Chaos
@@ -92,7 +96,7 @@ local function outOf(e, x, z, ax, az)
     return math.max(0.0, math.min(a + (b - a) * (w - i), math.sqrt(x * x + z * z) - SOLE[2])), key
 end
 -- The ones with a long neck: he can step on their heads, too (K). Their head lies more than a metre before the middle of the body, nobody gets near that from there
-local NECK = { ["app.Em0200"] = true, ["app.Em0201"] = true, ["app.Em0202"] = true, ["app.Em0300"] = true, ["app.Em0500"] = true }
+local NECK = { ["app.Em0200"] = true, ["app.Em0201"] = true, ["app.Em0202"] = true, ["app.Em0300"] = true, ["app.Em0500"] = true, ["app.Em0800"] = true, ["app.Em0801"] = true }
 local function flatOf(e, id) local d = DEMONS[kindOf(e)]; return d and d[id] end
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
 -- true: the boot can take it; false: not yet, and how far it is; nil: neither
@@ -259,8 +263,13 @@ local function hold()
     s.pulled = s.pulled + far; s.most = math.max(s.most, far); if far > 0.0005 then s.e:call("set_position", Vector3f.new(s.root[1], q.y, s.root[2])) end return true
 end
 
+-- A Hellbat that lies on the ground is armed (Em0801Explode, IsPrepareExplode), whatever its health (Capcom's threshold is all of it), unless its weak spot is broken; 4 seconds later it goes off, on the hard modes 2. Not under his boot and not in the air: the fuse is held at one second
+local FUSE = 1.0
+local function armed(e) return kindOf(e) == "app.Em0801" and e:get_field("IsPrepareExplode") == true and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true end
+local function fuse(e) if armed(e) and num(e:get_field("TimerExplode")) > FUSE then e:set_field("TimerExplode", FUSE) end end
 local function step()
     local d = getDante(); if not d or d:get_address() ~= s.d:get_address() then finish("no Dante"); return end
+    fuse(s.e)
     local l = d:call("get_cachedMotion"):call("getLayer", 0); local bk, id, f = l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame"); s.t = s.t + 1
     local n = node(s.e); if n ~= s.last then s.last = n; if #s.nodes < 40 then s.nodes[#s.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), s.t) end end
     if bk == POSE_BANK and id == POSE and s.t <= 12 then play(l, FOOT); return end      -- the state has begun, with its own motion
@@ -360,9 +369,15 @@ local function hitsWall(f, m, p, nx, nz)
     e:call(FULL, sdk.create_managed_string((n:gsub("DamageBlown$", "DamageWall"))), 0, 0.0, 2.0, 2, 0, true, true, false, 0)
     splat = { e = e, x = p.x, z = p.z, nx = nx, nz = nz, t = 0 }; land()
 end
+-- Kicked it goes off at the first demon or wall, else where it comes down (K). As the player's explosion, like after a Buster of Nero's: it hits the demons (1200, 6.5 m) and not Dante
+local function boom(f, why)
+    if not armed(f.e) then return false end
+    f.e:call("requestExplodeFromPlayer", false); say("the Hellbat goes off: %s", why); land(); return true
+end
 local function follow()
     local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local vx, vz = f.last and q.x - f.last.x or 0.0, f.last and q.z - f.last.z or 0.0; local moved = math.sqrt(vx * vx + vz * vz); f.last = q
     if up then f.seen = true elseif f.seen then if not f.down and f.short and not f.stop and lands(f.e) then slide = { e = f.e, last = q, short = f.short, t = 0 } end; f.down = true end                             -- down: it has touched the ground and slides
+    fuse(f.e); if f.down and boom(f, node(f.e):find("DamageWall", 1, true) and "a wall" or "on the ground") then slide = nil; return end
     if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
     if f.t > 240 or f.down and moved < SLOW then land(); return end
     if f.stop then f.last = Vector3f.new(f.stop.x, q.y, f.stop.z); f.e:call("set_position", f.last); return end
@@ -374,7 +389,7 @@ local function follow()
         if not m then
             local far, at = between(mine, spots(o, BODY), o:call("get_position").y); local near = math.max(MEETS, radius(o) + f.r + 0.4); if far > near + 1.8 then return end
             if not f.passed[id] then f.passed[id] = true; f.passed[#f.passed + 1] = { o, truce(f.e, o) } end      -- it goes through them
-            if far > near then return end
+            if far > near or boom(f, "at " .. kindOf(o)) then return end
             m = { o = o, hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; guarded("meet", meet, f, o, at)
         end
         if m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER then local p, nx, nz = touches(f, o, q, vx, vz); if p then hitsWall(f, m, p, nx, nz) end end
@@ -382,7 +397,7 @@ local function follow()
 end
 
 -- FOR TESTS: a demon at the press of a button (menu), beside the way he looks; the numbers are app.EnemyID
-local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat (no stomp yet)", 17, "app.Em0800" }, { "Behemoth (as a wall)", 12, "app.Em0400" }, { "Empusa Queen (as a wall)", 6, "app.Em0103" }, { "Hellbat (no stomp yet)", 18, "app.Em0801" } }
+local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat", 17, "app.Em0800" }, { "Behemoth (as a wall)", 12, "app.Em0400" }, { "Empusa Queen (as a wall)", 6, "app.Em0103" }, { "Hellbat", 18, "app.Em0801" } }
 local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
 local ordered, waited, side = {}, 0, 1
 -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)

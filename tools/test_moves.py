@@ -138,6 +138,11 @@ def balrog(weapon, burning, own=80):
     L.execute('both(150)'); expect('  put back', (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.AttrElement'), L.eval('greave()')[0], errors(L)), (80, -1, 1, [])); return r
 expect('another weapon in hand: the plain kick, no greave, burning or not', (balrog(1, 'false'), balrog(1, 'true')), (((120, 180, 96, -1), 1, 1, 1),) * 2)
 expect('Balrog: a quarter harder, the greave on the kicking foot only for the kick, the track stays his', balrog(3, 'false'), ((150, 180, 96, -1), 1, 5, 1))
+def strikes(count, mode=0, burning='false', weapon=3, twice=False):
+    L = game(); L.execute(f'greave(); MOVES.burning = {burning}; MOVES.gloves.f["<punchCount>k__BackingField"] = {count}; DANTE.f["<weaponBalrog>k__BackingField"] = {mode}; loadout({{ {weapon} }}, {{ 0 }}); demon(0, 1.4); press({B}, 3, 0); {ON}; {KICKING}; both(9)'); L.eval('reaction(MOVES.foe, "kick", 4)'); L.eval('reaction(MOVES.foe, "kick", 4)'); L.execute('both(20)')
+    assert not errors(L), errors(L); return L.eval('MOVES.gloves.f["<punchCount>k__BackingField"]'), L.eval('MOVES.said'), L.eval('MOVES.burning'), L.eval('MOVES.fires')
+expect('the kick counts as one strike, his voice says it', strikes(8), (9, 9, False, None)); expect('  the tenth: his fists light by themselves (the game)', strikes(9), (10, 10, False, None)); expect('  in kick mode nobody looks: lit here', (strikes(9, 1), strikes(4, 1)), ((10, 10, True, None), (5, 5, False, None)))
+expect('  another weapon in hand: nothing', strikes(8, weapon=1), (8, None, False, None)); expect('  burning: fire on the foot, once, a little before the hit; in kick mode, too', (strikes(10, 0, 'true'), strikes(10, 1, 'true')), ((10, None, True, '390@10.0 '),) * 2)
 expect('  burning: as much more as Capcom gives that kick, and fire', balrog(3, 'true'), ((206.2, 324, 132, 0), 1, 5, 1))
 
 print('-- the time he has')

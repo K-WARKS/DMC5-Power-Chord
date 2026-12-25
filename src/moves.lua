@@ -1,4 +1,4 @@
--- moves 19
+-- moves 20
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -202,10 +202,29 @@ local function war(d, e, before)
 end
 local changed, kickId = {}, nil                          -- Balrog's own numbers, put back after the kick; the number by which its hit is known
 local function putBack() for i = #changed, 1, -1 do local c = changed[i]; pcall(c[1].set_field, c[1], c[2], c[3]) end; changed = {} end
--- Balrog in hand (K): the kick is one of his strikes. It counts for the flames by itself (WeaponBalrog.onOwnerAttackHit, by its AttackID; not in kick mode, there the dance lights them), hits a quarter harder, and while they burn it is the burning one of Capcom's two versions (set 471 against 470: 80 to 110 damage, 250 to 450 on a guard, 64 to 88 for the Devil Trigger, fire)
+-- Balrog in hand (K): the kick is one of his strikes, with his fists and in kick mode: it counts for the flames (strike), hits a quarter harder, and while they burn it is the burning one of Capcom's two versions (set 471 against 470: 80 to 110 damage, 250 to 450 on a guard, 64 to 88 for the Devil Trigger, fire)
 local BALROG, GLOVES, BURNS = 3, 1.25, { DamageValue = 110.0 / 80.0, GuardDmgValue = 450.0 / 250.0, DevilTriggerAdd = 88.0 / 64.0 }
 local gloves                                             -- app.WeaponBalrog, from the hook below
+local TEN, HEAT = 10, 1                                  -- so many strikes light him; WeaponBalrog.BurningMode
 local function balrog(d) return gloves ~= nil and num(d:get_field(b("currentWeaponS"))) == BALROG and gloves or nil end
+-- The game doesn't count our kick (log). So it is given to the very function that counts his: one more, his voice says the number, the ten seconds until he forgets begin anew, and while he burns it makes that last longer. His own rule stays: the same blow twice running counts once.
+-- At ten his fists light him by themselves; in kick mode nobody looks at the count, so it is done here
+local function strike()
+    local g = balrog(s.d); if not g then return end
+    g:call("addPouchCount", kickId)
+    if num(s.d:get_field(b("weaponBalrog"))) == 1 and g:get_field(b("punchCount")) >= TEN and g:call("get_isBurningMode") ~= true then g:call("setBurningMode", HEAT, 0.0) end
+end
+-- The fire on his foot: Capcom's for his burning straight kicks (4-153), a copy that hangs on the right foot instead of the left (tools/build_fire.py), as one more entry in Dante's effects of Balrog. Theirs begins 7 frames before the hit
+local FIRE = { at = 10.0, set = 4, like = 153, id = 390, path = "VFX/EffectEditer/EFD_Player/EFD_pl0100/efd_03_pl0100_pc_fire.efx" }
+local function blaze(d)
+    local oem = d:call("get_cachedEffect"); local data = oem:call("getStandardData", FIRE.set, -1); if not data then error("Balrog's effects aren't there") end
+    if not data:call("getElementFromID", FIRE.id) then
+        local r = sdk.create_resource("via.effect.EffectResource", FIRE.path); if not r then error("file not found: " .. FIRE.path) end; r = r:add_ref():create_holder("via.effect.EffectResourceHolder"):add_ref()
+        local el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); data:call("getElementFromID", FIRE.like):call("CopyTo", el)
+        el:set_field("ID", FIRE.id); el:call("setResourcesCount", 1); el:call("setResources", 0, r); data:get_field("Elements"):call("Add", el)
+    end
+    if not oem:call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", FIRE.set, FIRE.id, -1) then error("the fire did not start") end
+end
 local function heavy(d)
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
     local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; if old == 0xFFFFFFFF then old = -1 end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
@@ -220,7 +239,7 @@ end
 -- Not armed it lies for a single frame: what keeps it down is a variable of its state machine, IsPrepareExplode. K: it swells only on its way from the kick. So under the boot it is kept down by that variable, and arming waits
 local FUSE = 1.0
 local function hellbat(e) return kindOf(e) == "app.Em0801" end
-local function flag(e, on) e:get_field("VariableIsPrepareExplode"):call("set_data", on) end
+local function flag(e, on) local v = e:get_field("VariableIsPrepareExplode"); if v then v:call("set_data", on) end end      -- not there in its first frames
 local function armed(e) return hellbat(e) and e:get_field("IsPrepareExplode") == true and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true end
 local function ripe(e) return hellbat(e) and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true and num(e:call("getRegion", 0):get_field("Hp")) <= 1.0 end
 local function calm(e) if hellbat(e) then flag(e, true); if e:get_field("IsPrepareExplode") == true then e:set_field("TimerExplode", 0.0); e:set_field("IsSwelled", false) end end end
@@ -228,7 +247,7 @@ local function release(e) if hellbat(e) and e:get_field("IsPrepareExplode") ~= t
 local function finish(why)
     local x = s; s = nil; if not x then return end
     guarded("release", release, x.e); putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
-    if x.gloves and gloves then guarded("gloves", function() say("Balrog in hand: his strikes %s before the kick, %s now; burning %s before, %s now; his track %s", tostring(x.gloves[1]), tostring(gloves:get_field(b("punchCount"))), tostring(x.gloves[2]), tostring(gloves:call("get_isBurningMode")), x.gloves[3] and "there" or "MISSING") end) end
+    if x.gloves and gloves then guarded("gloves", function() say("Balrog in hand: his strikes %s before the kick, %s now; burning %s before, %s now; fire %s", tostring(x.gloves[1]), tostring(gloves:get_field(b("punchCount"))), tostring(x.gloves[2]), tostring(gloves:call("get_isBurningMode")), tostring(x.gloves[3])) end) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
@@ -264,6 +283,7 @@ local function fire()
 end
 
 local function sounds(d, f)
+    if s.gloves and s.gloves[2] and f >= FIRE.at and not s.gloves[3] then s.gloves[3] = true; guarded("fire", blaze, d) end
     for _, x in ipairs({ WHOOSH, SHOUT }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end end
 end
 -- The kick: where to, in degrees from where he looks now
@@ -332,14 +352,15 @@ local function copyOf(u)
     for k, x in pairs(STRIKE) do n:set_field(k, x) end return n
 end
 local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref(); h:call(".ctor"); h:call("copy(app.HitInfo)", from); return h end
+local slide                                              -- { e, last, short, t }: a heavy one on the floor, below
 -- the kick has hit it
 local function away(info)
     land(); s.sent = true; slide = nil
     fly = { e = s.e, d = s.d, hc = s.hc, t = 0, at = s.at, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil, air = air(kindOf(s.e), devil(s.d)) }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
+    guarded("strike", strike)
 end
 -- A heavy one doesn't slide on as far as its landing would have it: of each frame's way it keeps a part
-local slide                                              -- { e, last, short, t }
 local function slides()
     local x = slide; x.t = x.t + 1; if x.t > 150 or not lands(x.e) then slide = nil; return end
     local q, long = x.e:call("get_position"), x.short[x.e:call("get_cachedMotion"):call("getLayer", 0):call("get_MotionID")]; local k = long and SLIDES / long or 1.0
@@ -499,7 +520,6 @@ end, function(r)
         local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
         if flying(store.hc) then if by or not fly.seen then give = -1 end
         elseif kind > 0 and (by or s.phase ~= "kick" and (kind > 2 or devil(s.d))) then give = 0
-            if not by and kind > 2 and not s.held then s.held = true; say("a hit that would have taken it from under the boot: %d, attack %s", kind, tostring(num(info:call("get_AttackUserData"):get_field("AttackID")))) end
         elseif not by and s.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(s.e), kind) end
             thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(info)
@@ -548,7 +568,7 @@ sdk.hook(sdk.find_type_definition("app.WeaponBalrog"):get_method("updateConstPar
     local store = thread.get_hook_storage(); store.track = nil
     guarded("greave", function()
         local g = sdk.to_managed_object(args[2]); if gloves == nil or gloves:get_address() ~= g:get_address() then g:add_ref(); gloves = g end
-        if s and s.phase == "kick" and balrog(s.d) then local track = g:call("get_uniqueTrack"); if s.gloves then s.gloves[3] = track ~= nil end; if track then local old = track:get_field("ConstParts"); track:set_field("ConstParts", old | RIGHT_FOOT); store.track, store.old = track, old end end
+        if s and s.phase == "kick" and balrog(s.d) then local track = g:call("get_uniqueTrack"); if track then local old = track:get_field("ConstParts"); track:set_field("ConstParts", old | RIGHT_FOOT); store.track, store.old = track, old end end
     end)
 end, function(r) local store = thread.get_hook_storage(); if store.track then store.track:set_field("ConstParts", store.old) end return r end)
 

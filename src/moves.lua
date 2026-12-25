@@ -1,4 +1,4 @@
--- moves 21
+-- moves 22
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -46,7 +46,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, arc = 1, swing = 1 }
+local tune = { stomp = true, straight = false }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -215,15 +215,13 @@ local function strike()
     if num(s.d:get_field(b("weaponBalrog"))) == 1 and g:get_field(b("punchCount")) >= TEN and g:call("get_isBurningMode") ~= true then g:call("setBurningMode", HEAT, 0.0) end
 end
 -- The fire of the kick while he burns, all Capcom's, as more entries in Dante's effects of Balrog (container 4). On the foot: what his burning straight kicks have on theirs (4-153), a copy that hangs on the right foot instead of the left (tools/build_fire.py).
--- Along the way of the foot: the arc of flames of one of his round kicks, turned and sized so that our foot goes through it as theirs does (tools/arc_fit.py; at: the frame at which it has to begin for that). K picks one of the three
+-- Along the way of the foot: the arc of flames of his Capoeira (4-45; K's pick, before Whirlwind Kick and Flaming Kick), turned and sized so that our foot goes through it as theirs does (tools/arc_fit.py; at: the frame at which it has to begin for that)
 local PLACE = "VFX/EffectEditer/EFD_Player/EFD_pl0100/efd_03_pl0100_"
 local FOOT_FIRE = { at = 10.0, like = 153, id = 390, file = "pc_fire" }
 local ARC, TILT = { 0.16, 1.01, -0.22 }, { 24.2, -19.6, 39.9 }      -- metres from Null_Offset; degrees, turned about z, x, y in this order (RotationOrder 2)
-local ARCS = { { at = 12.0, like = 82, id = 391, file = "005_82", size = 1.08 }, { at = 14.0, like = 88, id = 392, file = "005_126", size = 1.09 }, { at = 10.0, like = 45, id = 393, file = "005_13", size = 0.75 } }
-local ARC_NAMES = { "Whirlwind Kick", "Flaming Kick", "Capoeira", "none, only the foot" }
--- His own swings, from his own container: its switch BURNING_MODE adds the fire to them by itself while he burns. At as many frames before the hit as in his moves. K picks one
-local SWINGS = { { 0x8E8D512B, 5.0 }, { 0x2A3CC31A, 5.0 }, { 0xFACDB208, 11.0 }, { 0x778ABFE0, 12.0 } }
-local SWING_NAMES = { "Whirlwind Kick, first leg", "Whirlwind Kick, second leg", "Somersault", "Flaming Kick" }
+local FLAMES = { at = 10.0, like = 45, id = 393, file = "005_13", size = 0.75 }
+-- His own swings, from his own container: its switch BURNING_MODE adds the fire to them by itself while he burns. This one is the first leg of the Whirlwind Kick (K's pick of four), as many frames before the hit as there
+local SWING = { 0x8E8D512B, 5.0 }                          -- SND_MOT_WP01_004_KICK_SWING2
 local function blaze(d, x)
     local oem = d:call("get_cachedEffect"); local data = oem:call("getStandardData", 4, -1); if not data then error("Balrog's effects aren't there") end
     local el = data:call("getElementFromID", x.id)
@@ -293,8 +291,8 @@ end
 
 local function sounds(d, f)
     if s.burning then
-        for _, x in ipairs({ FOOT_FIRE, ARCS[tune.arc] }) do if f >= x.at and not s.heard[x] then s.heard[x] = true; guarded("fire", blaze, d, x) end end
-        local x = SWINGS[tune.swing]; if f >= x[2] and not s.heard[x] then s.heard[x] = true; guarded("swing", function() gloves:call("triggerSE(System.UInt32)", x[1]) end) end
+        for _, x in ipairs({ FOOT_FIRE, FLAMES }) do if f >= x.at and not s.heard[x] then s.heard[x] = true; guarded("fire", blaze, d, x) end end
+        local x = SWING; if f >= x[2] and not s.heard[x] then s.heard[x] = true; guarded("swing", function() gloves:call("triggerSE(System.UInt32)", x[1]) end) end
     end
     for _, x in ipairs(s.burning and { SHOUT } or { WHOOSH, SHOUT }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end end
 end
@@ -464,7 +462,7 @@ local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em00
 local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
 local ordered, waited, side = {}, 0, 1
 -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
-local weakening, lighting = false, false
+local weakening = false
 local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
 local function fell()
     felling = false; local d = getDante(); if not d then return end
@@ -493,7 +491,6 @@ re.on_pre_application_entry("UpdateMotion", function()
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
     if felling then guarded("fell", fell) end
     if weakening then guarded("weaken", weaken) end
-    if lighting then lighting = false; guarded("light", function() local d = getDante(); if d and balrog(d) then gloves:call("setBurningMode", HEAT, 0.0) end end) end
     if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
     if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
@@ -609,9 +606,6 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        c, tune.arc = imgui.combo("Balrog burns: fire of the kick", tune.arc, ARC_NAMES); ch = ch or c
-        c, tune.swing = imgui.combo("Balrog burns: sound of the kick", tune.swing, SWING_NAMES); ch = ch or c
-        if imgui.button("For tests: light Balrog") then lighting = true end
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end

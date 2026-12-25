@@ -1,4 +1,4 @@
-"""How an arc-shaped effect lies against the foot in Capcom's kicks, and how it has to be turned for the stomp's kick (ARC, TILT, ARCS in src/moves.lua).
+"""How an arc-shaped effect lies against the foot in Capcom's kicks, and how it has to be turned for the stomp's kick (ARC, TILT, FLAMES in src/moves.lua).
 usage: KIT=... BLAKE=... python3 tools/arc_fit.py <folder of build_moves.py's result>      needs what tools/dante.py needs, and kit outws (Balrog's kicks)
 Capcom's fires lie flat in their own x-z plane, the foot goes round +y from -x over +z (0 degrees) to +x: seen in seven of nine kicks. Rotation in degrees, about z, then x, then y (via.math.RotationOrder 2)."""
 import sys

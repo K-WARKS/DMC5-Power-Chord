@@ -1,4 +1,4 @@
--- moves 24
+-- moves 25
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -7,7 +7,7 @@
 -- Numbers: DMC3's (docs/DMC3_NOTES.md). He is in a state of the game's own, his pose after a change to Gunslinger (StyleGunSlinger.Pose: plays one motion, goes back to standing when it ends), and our motions take the place of that one.
 -- Devil Sword Dante's summoned swords go on hitting the demon, but don't throw it: not off the boot, and not out of its flight from the kick. In Devil Trigger the kick throws harder.
 -- The kicked body is a projectile: every demon that it meets gets a hit of Dante's, once; it goes through them, and stops at big ones.
--- TWOSOME STOMP. With another demon about, the right gun shoots that one with every shot of the left (motions 10 to 17, one for every 45 degrees; the arm does the rest up to the demon by itself). Whom: where the stick points, else the one he is locked on to, else the same as before, else the nearest.
+-- TWOSOME STOMP. With another demon about, the right gun shoots that one with every shot of the left (motions 10 to 17, one for every 45 degrees; the arm does the rest up to the demon by itself). Whom: the one where the stick points, and with nobody there into the air that way; else the one he is locked on to, else the same as before, else the nearest.
 -- He kicks when the presses stop, or when his time is up: the higher the style rank, the more he has.
 -- Dash, guard and jump are open in our motions' tracks and get him out; then this script only cleans up.
 local BANK, PATH = 390, "Animation/Player/pl0100/pl0100_PC_Moves.motbank"
@@ -15,7 +15,7 @@ local STATE, POSE_BANK, POSE = "StyleGunSlinger.Pose", 2, 700
 local FULL = "setActionFullName(System.String, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean, System.Boolean, System.Boolean, app.GameModel.ActionPriority)"
 local FOOT, SHOT, KICK = 1, 2, 3
 local TWOSOME, LEAD = 10, 4.0                              -- the motions of the Twosome Stomp: 10 for a demon ahead, one more for every 45 degrees to the left; frames before the shot for the arm to get there (LEAD in tools/build_moves.py)
-local SECOND, ROUND = 11.0, 16.0                          -- the right gun shoots 8 frames after the left one and the next round begins after 16: one gun after the other, evenly, like Twosome Time (10 and 20)
+local FIRST, BURST, ROUND = 2.0, { 16.0 / 3.0, 26.0 / 3.0, 12.0 }, 20.0      -- Capcom's Twosome Time (its motions' tracks, at their speed of 1.5): the left gun once, the right one three times, a pause; mashing doesn't make it faster
 local HEIGHT, ANGLE, REACH = 0.3, 90.0, 1.5              -- where he may begin; DMC3: 45 degrees, 1.1 m (K kept being refused at 1.15 to 1.45)
 local AIM, FLIES = 45.0, 10.0                            -- the kick: degrees to either side, metres
 local SOLE = { -0.102, 0.347 }                           -- the sole of his boot as seen from his root: right, ahead
@@ -284,11 +284,12 @@ local function start(d, e, far, off)
     say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, head and "on its head" or key or "on the middle")
 end
 
-local function play(l, which, from) l:call("changeMotion", BANK, which, from or 0.0, BLEND, 2, 1); s.which = which; s.lead = which >= TWOSOME and LEAD or 0.0; s.phase = which == FOOT and "foot" or which == KICK and "kick" or "shot"; s.fired, s.second = false, false end
+local function play(l, which, from) l:call("changeMotion", BANK, which, from or 0.0, BLEND, 2, 1); s.which = which; s.lead = which >= TWOSOME and LEAD or 0.0; s.phase = which == FOOT and "foot" or which == KICK and "kick" or "shot"; s.fired, s.burst = false, 0 end
 
 -- The other demon for the right gun. Capcom's Twosome Time takes any within 30 m and 80 degrees up or down (WeaponEbonyIvoryParameter.TwosomeTimeParameter). Its guns have four directions and hit what is up to 50 degrees beside them, which is what this doesn't do
 local SIDE, DOWN, SOFT = 32.0, -25.0, 0.35               -- how far the arm turns at most, sideways and down; how much of what is missing it does in a frame
 local UPS = { [0] = 30.0, 20.0, 35.0, 35.0, 45.0, 60.0, 60.0, 60.0 }      -- and up, by motion: from ahead to behind on the left it would go through his face above that (tools/arm_limits.py)
+local CONE = 35.0                                        -- so far beside the stick's direction he still takes a demon
 local BEYOND = 25.0                                      -- a demon so many degrees above or below that he still shoots, the arm stays where it looks right
 local SEES, STAYS = 30.0, 30.0                           -- STAYS: so many degrees round its direction the arm stays in it
 local function chestOf(e) return guarded("lock-on place", function() return e:call("getLockOnPos") end) or spotOf(e) end
@@ -301,23 +302,28 @@ local function hidden(e) return guarded("wall", function() local w = workOf(e); 
 local function other(d)
     local p, yaw = d:call("get_position"), yawOf(d); local lock, stick = locked(d), nil
     if not d:get_field(b("padInput")):call("isNoLeverInputL", 5.0) then stick = math.deg(d:get_field(b("inputAngle"))) end
-    local best, least, way = nil, nil, 0.0
+    local best, least, way, any = nil, nil, 0.0, false
     each(function(e)
         local at = e:get_address(); if at == s.at or e:call("get_hp") <= 0 then return end
         local q = chestOf(e); local x, y, z = q.x - p.x, q.y - p.y - 1.4, q.z - p.z; local flat = math.sqrt(x * x + z * z); if flat * flat + y * y > SEES * SEES then return end; local steep = math.deg(math.atan(y, flat)); if steep > UPS[math.floor(wrap(math.deg(math.atan(x, z)) - yaw) / 45.0 + 0.5) % 8] + BEYOND or steep < DOWN - BEYOND then return end; if hidden(e) then s.walls = s.walls + 1; return end
-        local dir, same = math.deg(math.atan(x, z)), s.other ~= nil and s.other:get_address() == at
+        any = true; local dir, same = math.deg(math.atan(x, z)), s.other ~= nil and s.other:get_address() == at
+        if stick and math.abs(wrap(dir - stick)) > CONE then return end
         local cost = stick and math.abs(wrap(dir - stick)) + flat * 0.1 - (same and 5.0 or 0.0) or flat - (lock and lock:get_address() == at and 2000.0 or same and 1000.0 or 0.0)
         if not least or cost < least then best, least, way = e, cost, wrap(dir - yaw) end
     end)
-    return best, way
+    if not best and any and stick then return nil, wrap(stick - yaw), stick end return best, way
 end
 -- where it is; once it is dead, where it was
-local function aim() local ok, hp = pcall(s.other.call, s.other, "get_hp"); if not s.point or ok and hp > 0 then s.point = chestOf(s.other) end return s.point end
+local function aim(p)
+    if not s.other then local a = math.rad(s.air); return Vector3f.new(p.x + math.sin(a) * 10.0, p.y, p.z + math.cos(a) * 10.0) end
+    local ok, hp = pcall(s.other.call, s.other, "get_hp"); if not s.point or ok and hp > 0 then s.point = chestOf(s.other) end return s.point
+end
 -- the next shot
 local function shoot(d, l)
-    local e, way = guarded("other demon", function() if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", BANK, TWOSOME) then error("the game has the older motions still: restart it") end; local e, way = other(d); return e and { e, way } end) or nil, nil; if e then e, way = e[1], e[2] end
-    if not e then s.other, s.way = nil, nil; play(l, SHOT); return end
-    if not s.other or s.other:get_address() ~= e:get_address() then e:add_ref(); s.met[kindOf(e)] = (s.met[kindOf(e)] or 0) + 1 end
+    local got = guarded("other demon", function() if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", BANK, TWOSOME) then error("the game has the older motions still: restart it") end; return { other(d) } end) or {}
+    local e, way = got[1], got[2]; s.air = got[3]
+    if not e and not s.air then s.other, s.way = nil, nil; play(l, SHOT); return end
+    if e and (not s.other or s.other:get_address() ~= e:get_address()) then e:add_ref(); s.met[kindOf(e)] = (s.met[kindOf(e)] or 0) + 1 end
     local k = s.way; if not k or math.abs(wrap(way - 45.0 * k)) > STAYS then k = math.floor(way / 45.0 + 0.5) % 8 end
     local same = s.way == k; s.other, s.way, s.fine, s.point = e, k, s.fine or { 0.0, 0.0 }, nil
     play(l, TWOSOME + k, same and LEAD or 0.0)
@@ -326,7 +332,7 @@ end
 -- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
 local gun                                                -- which gun is about to shoot, for the hook on getLockOnRangeInTarget
 -- FOR ONE TEST: what becomes of the shots
-local SHOTLOG = { n = 0, none = 0, off = 0.0, hits = {} }
+local SHOTLOG = { n = 0, none = 0, off = 0.0, hits = {}, kept = 0 }
 function SHOTLOG.asked(args)
     SHOTLOG.n = SHOTLOG.n + 1; local w = SHOTLOG.want; if gun ~= 59 or not w then return end
     local v = sdk.to_valuetype(args[5], "via.vec3"); SHOTLOG.off = math.max(SHOTLOG.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, v.x * w[1] + v.y * w[2] + v.z * w[3])))))
@@ -338,9 +344,16 @@ function SHOTLOG.hit(hc, info)
 end
 function SHOTLOG.tell()
     local t = {}; for k, n in pairs(SHOTLOG.hits) do t[#t + 1] = k .. " " .. n end
-    say("shots log: asked %d times, no entry %d, direction off by %.1f degrees; hits: %s", SHOTLOG.n, SHOTLOG.none, SHOTLOG.off, table.concat(t, ", ")); SHOTLOG.n, SHOTLOG.none, SHOTLOG.off, SHOTLOG.hits = 0, 0, 0.0, {}
+    say("shots log: asked %d times, no entry %d, direction off by %.1f degrees, bullets told to spare the one below %d; hits: %s", SHOTLOG.n, SHOTLOG.none, SHOTLOG.off, SHOTLOG.kept, table.concat(t, ", ")); SHOTLOG.n, SHOTLOG.none, SHOTLOG.off, SHOTLOG.hits, SHOTLOG.kept = 0, 0, 0.0, {}, 0
 end
 TELL = SHOTLOG.tell
+-- FOR ONE TEST: the beat of the game's own Twosome Time, as it is
+do local beat, was = {}, nil
+sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("createShell(app.ShellTrack)"), function(args)
+    if gun then return end
+    guarded("beat", function() local id = num(sdk.to_managed_object(args[3]):get_field("ShellID")); if id ~= 58 and id ~= 59 then return end
+        local now = os.clock(); if was and now - was > 1.0 then beat = {} end; beat[#beat + 1] = string.format("%s%.0f", id == 58 and "L" or "R", was and #beat > 0 and (now - was) * 1000.0 or 0); was = now; if #beat == 24 then say("Twosome Time's beat, ms: %s", table.concat(beat, " ")); beat = {} end end)
+end, function(r) return r end) end
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
 local function bullet(id, from, x, y, z)
@@ -357,7 +370,7 @@ local function barrel(d)
     return g:call("get_Position"), -(1.0 - 2.0 * (q.y * q.y + q.z * q.z)), -2.0 * (q.x * q.y + q.w * q.z), -2.0 * (q.x * q.z - q.w * q.y)
 end
 local function fireRight()
-    local p, bx, by, bz = barrel(s.d); local q = aim(); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local n = math.sqrt(x * x + y * y + z * z)
+    local p, bx, by, bz = barrel(s.d); local q = aim(p); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local n = math.sqrt(x * x + y * y + z * z)
     SHOTLOG.want = { x / n, y / n, z / n }; s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(IVORY, "R_WeaponHand", x, y, z)
 end
 -- The motions point every 45 degrees and level: the arm turns by what is missing up to the demon, while it moves, too. After the motion has set the joints; a frame in which it hasn't (a pause) is left alone, or the turns would add up
@@ -365,9 +378,9 @@ local function times(a, b) return { a[1]*b[1]-a[2]*b[2]-a[3]*b[3]-a[4]*b[4], a[1
 local function fine()
     local d = s.d; local tr = d:call("get_GameObject"):call("get_Transform"); local u = tr:call("getJointByName", "R_UpperArm"); local r = u:call("get_Rotation")
     if s.wrote and math.abs(r.w * s.wrote[1] + r.x * s.wrote[2] + r.y * s.wrote[3] + r.z * s.wrote[4]) > 0.999999 then return end
-    if s.phase == "shot" and s.other then s.base, s.up = 45.0 * s.way, UPS[s.way] end
+    if s.phase == "shot" and s.way then s.base, s.up = 45.0 * s.way, UPS[s.way] end
     local yaw, side, up = yawOf(d) + s.base, 0.0, 0.0      -- without a demon (the plain shot, the kick) back to the motion, not at once
-    if s.phase == "shot" and s.other then local p, q = joint(d, "R_WeaponHand"), aim(); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; side, up = wrap(math.deg(math.atan(x, z)) - yaw), math.deg(math.atan(y, math.sqrt(x * x + z * z))) end
+    if s.phase == "shot" and s.way then local p = joint(d, "R_WeaponHand"); local q = aim(p); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; side, up = wrap(math.deg(math.atan(x, z)) - yaw), math.deg(math.atan(y, math.sqrt(x * x + z * z))) end
     s.fine[1] = s.fine[1] + (math.max(-SIDE, math.min(SIDE, side)) - s.fine[1]) * SOFT; s.fine[2] = s.fine[2] + (math.max(DOWN, math.min(s.up, up)) - s.fine[2]) * SOFT
     local a, c, w = math.rad(s.fine[1]) / 2.0, -math.rad(s.fine[2]) / 2.0, math.rad(yaw + s.fine[1])      -- about y; then about the level axis across the arm
     local n = times(times({ math.cos(c), math.cos(w) * math.sin(c), 0.0, -math.sin(w) * math.sin(c) }, { math.cos(a), 0.0, math.sin(a), 0.0 }), { r.w, r.x, r.y, r.z }); s.wrote = n; u:call("set_Rotation", Quaternion.new(n[1], n[2], n[3], n[4]))
@@ -423,8 +436,8 @@ local function step()
         if gone and (s.phase == "shot" or f >= THERE) then say("kick at once, %s", gone); kick(d, l)
         elseif s.phase == "foot" then if f >= PLANTED then shoot(d, l) end
         else
-            if not s.fired and f >= FIRES then s.fired = true; guarded("shot", fire) end
-            if s.other and s.lead > 0 and not s.second and f >= SECOND then s.second = true; guarded("right gun", fireRight) end
+            if not s.fired and f >= (s.lead > 0 and FIRST or FIRES) then s.fired = true; guarded("shot", fire) end
+            if s.lead > 0 and BURST[s.burst + 1] and f >= BURST[s.burst + 1] then s.burst = s.burst + 1; guarded("right gun", fireRight) end
             if endless then s.pressed = true end
             s.on = (s.on or 0) + 1
             if s.fired and s.pressed and f >= (s.lead > 0 and ROUND or SOONEST) then
@@ -584,7 +597,7 @@ re.on_pre_application_entry("UpdateMotion", function()
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
 
-re.on_pre_application_entry("LateUpdateBehavior", function() if s and s.fine and (s.phase == "shot" and s.other or math.abs(s.fine[1]) + math.abs(s.fine[2]) > 0.5) then guarded("arm", fine) end end)
+re.on_pre_application_entry("LateUpdateBehavior", function() if s and s.fine and (s.phase == "shot" and s.way or math.abs(s.fine[1]) + math.abs(s.fine[2]) > 0.5) then guarded("arm", fine) end end)
 
 -- The Gunslinger action without a direction (PlayerDante.checkSpecial0; it has asked for the buttons and the cancel windows already). While he stomps, a press is a shot and nothing else
 sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0"), function(args)
@@ -606,8 +619,16 @@ local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
 
 -- A shot of Twosome Time goes at the first demon in the game's list within 50 degrees of its direction and 80 up or down, else straight on. Ours goes at the one we say
 sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("getLockOnRangeInTarget"), function(args) if gun then guarded("log", SHOTLOG.asked, args); return sdk.PreHookResult.SKIP_ORIGINAL end end, function(r)
-    if gun then local w = guarded("whom", workOf, gun == IVORY and s.other or s.e); if not w then SHOTLOG.none = SHOTLOG.none + 1 end; return sdk.to_ptr(w and w:get_address() or 0) end return r
+    if gun then local e = s.e; if gun == IVORY then e = s.other end; local w = e and guarded("whom", workOf, e); if not w then SHOTLOG.none = SHOTLOG.none + 1 end; return sdk.to_ptr(w and w:get_address() or 0) end return r
 end)
+
+-- The right gun's bullets went into the one under the boot (log: 265 of 422), though they were sent at the other one: a bullet is a ball of a quarter of a metre, 10 m a frame, and touched it on the way. They leave it alone: an entry in the bullet's own HitController, before its first frame
+do local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, via.Quaternion, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")
+if not made then say("error: no createShell to hook") else sdk.hook(made, function(args) end, function(r)
+    if gun == IVORY and s and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
+        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); hc:call("addIgnoreHitObject", s.e:call("get_GameObject"), 1); SHOTLOG.kept = SHOTLOG.kept + (hc:call("isIgnoreHitObject", s.e:call("get_GameObject"), 1) and 1 or 0)
+    end) end return r
+end) end end
 
 -- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and until the kick begins for every hit that would throw it (above 2), in Devil Trigger for everything.
 -- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight; until it has lifted no hit does, his last bullets come in with the kick. The damage stays, always.

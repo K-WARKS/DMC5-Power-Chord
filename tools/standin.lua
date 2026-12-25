@@ -78,7 +78,7 @@ function rows(a, field) local r={}; for i, l in ipairs(a.t) do r[i]=l.f.GameActi
 function sums(a) local r={}; for i, l in ipairs(a.t) do r[l.f.GameAction]=l.f.ID.."/"..l.f.Default end; local s={}; for g=0,25 do s[#s+1]=r[g] or "-" end return table.concat(s," ") end
 -- For the moves (src/moves.lua, private build): Dante's place, motion layer and state machine, one demon with its own
 MOVES = { b=0, i=0, f=0, node="BaseMove.Wait", slots={}, count=1, shells={}, ignore={}, foe=nil, ground=true, lock=true, len={ [2]={ [700]=221 }, [390]={ 34, 29, 60 } }, all={}, set={ HitBackDir=7, DamageValue=80, GuardDmgValue=1, DmgReactionValue=100,
-  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64, BlownTransType=0, AddDamageHitStopTime=0, AttackID=1052 }, struck={}, spawned={}, rank=0, loaded=true }
+  DamageTypeLean=1, DamageTypeBlown=-1, HitEffType=7, HitSeType=4, HitStopTime=3, StylishPoint=120, DevilTriggerAdd=64, BlownTransType=0, AddDamageHitStopTime=0, AttackID=1052, AttrElement=-1 }, struck={}, spawned={}, rank=0, loaded=true }
 do
   local M = MOVES; local function P(x,y,z) return { x=x, y=y, z=z } end; Vector3f.new = P; Quaternion = { new=function(w,x,y,z) return { w=w, x=x, y=y, z=z } end }; managed = 0
   sdk.PreHookResult = { SKIP_ORIGINAL="skip" }; sdk.create_managed_string = function(x) return x end; re.on_script_reset = function(f) RESET=f end; imgui.slider_float = function(_,v) return false, v end; imgui.same_line = function() end
@@ -135,6 +135,9 @@ do
   -- the Hellbat's arming in its states on the ground, and what it does at a blow; true when it was let through
   function arms() local a = obj("Em0801Explode", {}, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; return HOOK["app.fsm2.enemy.em0801.Em0801Explode:update"][1][1]({ 0, a }) ~= "skip" end
   function blow(act) local h, st = HOOK["app.Em0801:getDamageAction"][1], {}; S = st; h[1]({ 0, M.foe.e, 0 }); S = st; return h[2](act) end
+  -- Balrog: once a frame he reads from the motion's track which parts are on; gives what he reads, and what the track holds after
+  M.burning = false; M.track = obj("BalrogTrack", { ConstParts=1 }, {}); M.gloves = ref(obj("app.WeaponBalrog", { ["<punchCount>"..BF]=3 }, { get_isBurningMode=function() return M.burning end, get_uniqueTrack=function() return M.track end }))
+  function greave() local h, st = HOOK["app.WeaponBalrog:updateConstParts"][1], {}; S = st; h[1]({ 0, M.gloves }); local read = M.track.f.ConstParts; S = st; h[2](0); return read, M.track.f.ConstParts end
   function downloop() local a = obj("DownLoop", { Timer=1.0 }, {}); a.read_qword = function(_,o) assert(o==0x40); return M.foe.e end; HOOK["app.fsm2.enemy.DownLoop:update"][1][1]({ 0, a }); return a.f.Timer end
   function motionstep() if M.soon then M.soon=M.soon-1; if M.soon<0 then M.soon=nil; M.b, M.i, M.f = 2, 700, 0 end end      -- the state begins with the next motions
     if M.update then M.update() end; if M.b==390 or M.b==2 and M.i==700 then M.f=M.f+1; if M.f>=M.len[M.b][M.i] then M.ended=M.b.."/"..M.i; M.b, M.i, M.f, M.node = 0, 0, 0, "BaseMove.Wait" end end end

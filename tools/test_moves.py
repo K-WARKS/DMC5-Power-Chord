@@ -75,7 +75,7 @@ def stomp(dt, extra=''):
 KICKING = 'while MOVES.i == 2 do both(1) end; both(4)'; ON = 'while MOVES.i ~= 2 do both(1) end'
 for dt in (0, 1):
     L, hit = stomp(dt); expect(f'Devil Trigger {dt}: a sword that would throw it only shakes it, from the first frame on', (hit('sword', 4), hit('sword', 9)), (0, 0)); expect('  what does no more than his shots stays as it is', (hit('sword', 0), hit('sword', -1), hit('shot', 0), hit('shot', -1)), (0, -1, 0, -1))
-    expect('  anything else that throws', hit('shot', 4), 0 if dt else 4); L.execute(ON); expect('  the same while he shoots', (hit('sword', 4), hit('shot', 4)), (0, 0 if dt else 4))
+    expect('  anything else that throws, too; a stagger only in Devil Trigger', (hit('shot', 4), hit('shot', 2)), (0, 0 if dt else 2)); L.execute(ON); expect('  the same while he shoots', (hit('sword', 4), hit('shot', 4)), (0, 0))
     L.execute('O = demon(3, 3, nil, true)'); expect('  another demon is hit as ever', hit('sword', 4, 'O'), 4); expect('  it goes on', L.eval('MOVES.i'), 2)
     L.execute(KICKING); expect('  the leg goes back: a sword neither throws nor kills it', (hit('sword', 4), L.eval('(function() MOVES.info = hitinfo("sword"); local x = spared(MOVES.foe.hc); MOVES.info = hitinfo("shot"); return x end)()')), (0, True))
     expect('  size of the throw', L.eval('MOVES.set.BlownTransType'), 2 if dt else 0); expect('  the kick throws and may kill', (hit('kick', 4), L.eval('spared(MOVES.foe.hc, "kick")')), (4, False)); expect('  a last bullet may not kill it before it flies, in the air it may', (L.eval('spared(MOVES.foe.hc, "shot")'), L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3)'), L.eval('spared(MOVES.foe.hc, "shot")')), (True, None, False))
@@ -127,6 +127,18 @@ for what, x in (('healthy', 'MOVES.foe.hp = 300'), ('weak spot broken', 'MOVES.f
     L = bat(ONE, x); y = (L.eval('MOVES.foe.boom'), L.eval('MOVES.foe.armed'), len(who(L)), L.eval('UNDER[1]')); L.execute('MOVES.d.node = "BaseMove.Wait"; ORIG = nil; both(3)'); expect(f'  {what}: kept down, a kicked body like any other', y, (None, None, 1, True))
 L = game(); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); both(2)'); L.execute('script_reset()') if L.eval('script_reset ~= nil') else None
 L = game(); L.execute('demon(0, 1.4, "app.Em0801"); CLICK = "knock the nearest one down"; MENU(); CLICK = "20 health for it"; MENU(); CLICK = nil; both(3)'); a = (L.eval('MOVES.foe.kept'), L.eval('MOVES.weak')); L.execute('both(620)'); expect('for tests: stays down ten seconds; 20 health', (a, L.eval('MOVES.foe.kept'), errors(L)), ((True, 20), False, []))
+
+L = bat(); expect('  in flight: a sword does not take it down (Capcom makes a collapse of "no reaction" at its last health), being thrown stays', (L.eval('blow(3010) & 0xFFFFFFFF'), L.eval('blow(3020)'), L.eval('MOVES.foe.boom')), (0xFFFFFFFF, 3020, None))
+L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  once down it is left alone', L.eval('blow(3010)'), 3010)
+
+print('-- Balrog in hand')
+def balrog(weapon, burning, own=80):
+    L = game(); L.execute(f'greave(); MOVES.burning = {burning}; loadout({{ {weapon} }}, {{ 0 }}); demon(0, 1.4); press({B}, 3, 0); {ON}; BEFORE = {{ greave() }}; while MOVES.i == 2 do both(1) end; DURING = {{ greave() }}')
+    r = tuple(round(L.eval(f'MOVES.set.{k}'), 1) for k in ('DamageValue', 'GuardDmgValue', 'DevilTriggerAdd', 'AttrElement')), L.eval('BEFORE[1]'), L.eval('DURING[1]'), L.eval('DURING[2]')
+    L.execute('both(150)'); expect('  put back', (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.AttrElement'), L.eval('greave()')[0], errors(L)), (80, -1, 1, [])); return r
+expect('another weapon in hand: the plain kick, no greave, burning or not', (balrog(1, 'false'), balrog(1, 'true')), (((120, 180, 96, -1), 1, 1, 1),) * 2)
+expect('Balrog: a quarter harder, the greave on the kicking foot only for the kick, the track stays his', balrog(3, 'false'), ((150, 180, 96, -1), 1, 5, 1))
+expect('  burning: as much more as Capcom gives that kick, and fire', balrog(3, 'true'), ((206.2, 324, 132, 0), 1, 5, 1))
 
 print('-- the time he has')
 def shooting(rank):

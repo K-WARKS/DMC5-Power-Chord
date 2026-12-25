@@ -1,4 +1,4 @@
--- moves 18
+-- moves 19
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -46,7 +46,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, reach = REACH }
+local tune = { stomp = true, straight = false }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -151,7 +151,7 @@ local settling = false                                    -- one within reach is
 local function near(d, e)
     local kind = kindOf(e); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
     if flat == nil then return nil end
-    local far, x, z = place(e, p); if far > tune.reach then return nil, string.format("%.2f m away", far), far end
+    local far, x, z = place(e, p); if far > REACH then return nil, string.format("%.2f m away", far), far end
     if not DEMONS[kind] then return nil, kind .. " isn't one of its demons yet", far end
     if not flat then settling = true; return nil, "not down yet, " .. how, far end
     if math.abs(p.y - q.y) > HEIGHT then return nil, string.format("%.2f m higher or lower", p.y - q.y), far end
@@ -202,10 +202,17 @@ local function war(d, e, before)
 end
 local changed, kickId = {}, nil                          -- Balrog's own numbers, put back after the kick; the number by which its hit is known
 local function putBack() for i = #changed, 1, -1 do local c = changed[i]; pcall(c[1].set_field, c[1], c[2], c[3]) end; changed = {} end
+-- Balrog in hand (K): the kick is one of his strikes. It counts for the flames by itself (WeaponBalrog.onOwnerAttackHit, by its AttackID; not in kick mode, there the dance lights them), hits a quarter harder, and while they burn it is the burning one of Capcom's two versions (set 471 against 470: 80 to 110 damage, 250 to 450 on a guard, 64 to 88 for the Devil Trigger, fire)
+local BALROG, GLOVES, BURNS = 3, 1.25, { DamageValue = 110.0 / 80.0, GuardDmgValue = 450.0 / 250.0, DevilTriggerAdd = 88.0 / 64.0 }
+local gloves                                             -- app.WeaponBalrog, from the hook below
+local function balrog(d) return gloves ~= nil and num(d:get_field(b("currentWeaponS"))) == BALROG and gloves or nil end
 local function heavy(d)
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
-    local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
-    for k, x in pairs(HEAVY) do put(k, x) end
+    local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; if old == 0xFFFFFFFF then old = -1 end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
+    local g = balrog(d); local burning = g ~= nil and g:call("get_isBurningMode") == true
+    for k, x in pairs(HEAVY) do put(k, x * (g and k == "DamageValue" and GLOVES or 1) * (burning and BURNS[k] or 1)) end
+    if burning then put("AttrElement", 0) end
+    if g then s.gloves = { g:get_field(b("punchCount")), burning } end
     if devil(d) and not HEAVIES[kindOf(s.e)] then put("BlownTransType", DT_THROW) end
 end
 
@@ -221,6 +228,7 @@ local function release(e) if hellbat(e) and e:get_field("IsPrepareExplode") ~= t
 local function finish(why)
     local x = s; s = nil; if not x then return end
     guarded("release", release, x.e); putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
+    if x.gloves and gloves then guarded("gloves", function() say("Balrog in hand: his strikes %s before the kick, %s now; burning %s before, %s now; his track %s", tostring(x.gloves[1]), tostring(gloves:get_field(b("punchCount"))), tostring(x.gloves[2]), tostring(gloves:call("get_isBurningMode")), x.gloves[3] and "there" or "MISSING") end) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
@@ -327,7 +335,7 @@ local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref
 -- the kick has hit it
 local function away(info)
     land(); s.sent = true; slide = nil
-    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil, air = air(kindOf(s.e), devil(s.d)) }
+    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, at = s.at, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil, air = air(kindOf(s.e), devil(s.d)) }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
 end
 -- A heavy one doesn't slide on as far as its landing would have it: of each frame's way it keeps a part
@@ -476,7 +484,7 @@ end, function(r) local a = thread.get_hook_storage().answer; if a then return sd
 local function flying(hc) return fly ~= nil and hc == fly.hc and not fly.down end
 local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
 
--- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and in Devil Trigger for everything until the kick begins.
+-- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and until the kick begins for every hit that would throw it (above 2), in Devil Trigger for everything.
 -- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight; until it has lifted no hit does, his last bullets come in with the kick. The damage stays, always.
 -- The kick throws the demon under the boot, however tough (K). The type goes through a table of the demon's (CharCommonParam.DamageTypeConvert), which can make something else of it: so the answer of that is set, too (setDamageType: DamageActType, 11 is Blown; its flag 3 is "no reaction")
 local thrown                                             -- the DamageInfo of the kick on the demon under the boot
@@ -490,7 +498,8 @@ end, function(r)
     local give = guarded("reaction", function()
         local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
         if flying(store.hc) then if by or not fly.seen then give = -1 end
-        elseif kind > 0 and (by or s.phase ~= "kick" and devil(s.d)) then give = 0
+        elseif kind > 0 and (by or s.phase ~= "kick" and (kind > 2 or devil(s.d))) then give = 0
+            if not by and kind > 2 and not s.held then s.held = true; say("a hit that would have taken it from under the boot: %d, attack %s", kind, tostring(num(info:call("get_AttackUserData"):get_field("AttackID")))) end
         elseif not by and s.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(s.e), kind) end
             thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(info)
@@ -533,12 +542,22 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAtt
     end) end
 end, function(r) if thread.get_hook_storage().spare then return sdk.to_ptr(1) end return r end)
 
--- The Hellbat doesn't arm itself under the boot, and at its last health it isn't taken off it (3010 DamageCollapse: every shot would do that; 3103 is the flinch lying on its front)
+-- Balrog's greave comes onto the kicking foot, and with it the fire while he burns: Capcom's moves say so in a track of the motion (BalrogTrack.ConstParts, 4 the right foot), which is read here once a frame
+local RIGHT_FOOT = 4
+sdk.hook(sdk.find_type_definition("app.WeaponBalrog"):get_method("updateConstParts"), function(args)
+    local store = thread.get_hook_storage(); store.track = nil
+    guarded("greave", function()
+        local g = sdk.to_managed_object(args[2]); if gloves == nil or gloves:get_address() ~= g:get_address() then g:add_ref(); gloves = g end
+        if s and s.phase == "kick" and balrog(s.d) then local track = g:call("get_uniqueTrack"); if s.gloves then s.gloves[3] = track ~= nil end; if track then local old = track:get_field("ConstParts"); track:set_field("ConstParts", old | RIGHT_FOOT); store.track, store.old = track, old end end
+    end)
+end, function(r) local store = thread.get_hook_storage(); if store.track then store.track:set_field("ConstParts", store.old) end return r end)
+
+-- The Hellbat doesn't arm itself under the boot, and at its last health it isn't taken off it (3010 DamageCollapse: every shot would do that, Capcom makes it out of "no reaction" there; 3103 is the flinch lying on its front). On its way from the kick nothing happens instead (-1): a summoned sword took it down at Dante's feet, and it went off there
 sdk.hook(sdk.find_type_definition("app.fsm2.enemy.em0801.Em0801Explode"):get_method("update"), function(args)
     if s and not s.sent and sdk.to_managed_object(args[2]):read_qword(0x40) == s.at then return sdk.PreHookResult.SKIP_ORIGINAL end
 end, function(r) return r end)
-sdk.hook(sdk.find_type_definition("app.Em0801"):get_method("getDamageAction"), function(args) thread.get_hook_storage().mine = s ~= nil and not s.sent and sdk.to_int64(args[2]) == s.at end, function(r)
-    if thread.get_hook_storage().mine and sdk.to_int64(r) & 0xFFFFFFFF == 3010 then return sdk.to_ptr(3103) end
+sdk.hook(sdk.find_type_definition("app.Em0801"):get_method("getDamageAction"), function(args) local at = sdk.to_int64(args[2]); thread.get_hook_storage().mine = s ~= nil and not s.sent and at == s.at and 3103 or fly ~= nil and not fly.down and at == fly.at and -1 or nil end, function(r)
+    local mine = thread.get_hook_storage().mine; if mine and sdk.to_int64(r) & 0xFFFFFFFF == 3010 then return sdk.to_ptr(mine & 0xFFFFFFFF) end
     return r
 end)
 
@@ -557,7 +576,6 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end

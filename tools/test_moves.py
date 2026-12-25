@@ -88,7 +88,7 @@ def fly(others, dt=0):
     """kicked straight on along +z out of the stomp, 0.4 m a frame; others = Lua for the demons in the way"""
     L, hit = stomp(dt, 'straight = true'); L.execute(ON); L.execute(others); L.execute(KICKING); L.eval('reaction(MOVES.foe, "kick", 4)')
     L.execute("""MOVES.foe.node = "Damages.DamageBlown"; MOVES.foe.joints = { Hip={0,1,0}, Stomach={0,1,.2}, Chest={0,1,.3}, Head={0,1,.5} }; FAR = 0
-      function fly(n, by) for _=1,n do MOVES.foe.z = MOVES.foe.z + (by or 0.4); both(1); FAR = math.max(FAR, MOVES.foe.z) end end""")
+      function fly(n, by) for _=1,n do local out = MOVES.foe.node:find('DamageWall') and not by; MOVES.foe.z = MOVES.foe.z + (out and 0 or by or 0.4); both(1); if MOVES.foe.node:find('DamageWall') and not SPLAT then SPLAT = { x = MOVES.foe.x, z = MOVES.foe.z } end; FAR = math.max(FAR, MOVES.foe.z) end end""")
     L.eval('fly')(30); return L
 who = lambda L: [L.eval(f'MOVES.struck[{i}].f.DamageHitController.get_address()') for i in range(1, L.eval('#MOVES.struck') + 1)]
 same = lambda L, i, name: L.eval(f'MOVES.struck[{i}] ~= nil and MOVES.struck[{i}].f.DamageHitController == {name}.hc')
@@ -98,8 +98,13 @@ expect('each one in the way is hit once, the others not', (len(who(L)), same(L, 
 g = lambda n: L.eval(f'MOVES.struck[1].f.AttackUserData.f.{n}'); expect('  with numbers of our own', tuple(map(g, ('DamageValue', 'DamageTypeBlown', 'DamageTypeLean', 'HitBackDir', 'HitStopTime', 'AddDamageHitStopTime', 'StylishPoint'))), (150.0, 4, 2, 7, 0.0, 5.0, 250.0))
 expect("  Balrog's stay as they were", (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.HitBackDir')), (80, 7)); expect('  the hit is on it: its shape, away from Dante', (L.eval('MOVES.struck[1].f.DamageCollidable:sub(1, 8)'), round(L.eval('MOVES.struck[1].f.Direction.z')), round(L.eval('MOVES.struck[1].f.Normal.z'))), ('shape of', 1, -1))
 L.execute(OVER); expect('  at rest: the lists as before', L.eval('MOVES.ignore.demon.other2'), None); expect('  errors', errors(L), [])
-L = fly('A = demon(0.2, 5, nil, true); A.boss = true; B = demon(0, 9, nil, true)'); expect('a big one: hit, and there it ends', (len(who(L)), same(L, 1, 'A'), L.eval('MOVES.foe.z') < 6), (1, True, True)); expect('  errors', errors(L), [])
-L = fly('A = demon(0.2, 5, nil, true); A.joints.Head = {0,3.4,0}'); expect('big by its height, too', L.eval('MOVES.foe.z') < 6, True)
+for what, lua in (('a boss', 'A.boss = true'), ('one that only flinches', 'A.act = 2'), ('one that shrugs it off', 'A.act = -1'), ('a guard', 'A.act = false')):
+    L = fly(f'A = demon(0.2, 5, nil, true); {lua}; B = demon(0, 9, nil, true)'); expect(f'{what}: hit, and the body splats on it', (len(who(L)), same(L, 1, 'A'), L.eval('MOVES.foe.node'), L.eval('MOVES.foe.z') < 4.6, L.eval('MOVES.ignore.demon.other2'), errors(L)), (1, True, 'Damages.DamageWall', True, None, []))
+expect('  in front of it, as far as the two are wide', round(math.hypot(L.eval('SPLAT.x') - .2, L.eval('SPLAT.z') - 5), 2), .8)
+expect('  with its front when it looks at the wall, else with its back', [fly(f'MOVES.foe.yaw = {y}; A = demon(0, 5, nil, true); A.act = 2').eval('MOVES.foe.front') for y in (0, 3.14)], [True, False])
+L = fly('A = demon(0, 9, nil, true); A.act = 2; A.r = 2'); expect('a wide one stops it further out', 5.8 < L.eval('SPLAT.z') < 6.7, True)
+L = fly('A = demon(1.1, 5, nil, true); A.act = 2'); expect('grazed: hit, but no splat', (len(who(L)), L.eval('MOVES.foe.node')), (1, 'Damages.DamageBlown'))
+L = fly('A = demon(0, 15.5, nil, true); A.act = 2'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; MOVES.foe.joints = { Hip={0,.13,0}, Chest={0,.12,.3} }; fly(16, 0.2)'); expect('sliding on the floor: it stops there, no splat', (L.eval('MOVES.foe.z') < 15, L.eval('MOVES.foe.node'), errors(L)), (True, 'Damages.DamageBlownFaceUpLand', []))
 L = fly('A = demon(0, 14, nil, true)'); L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; MOVES.foe.joints = { Hip={0,.13,0}, Chest={0,.12,.3} }; fly(8, 0.2)'); expect('sliding along the floor: it hits the legs', len(who(L)), 1)
 L = fly('A = demon(1.0, 5, nil, true); B = demon(-2.2, 8, nil, true)'); expect('one metre beside its way: hit; two: missed', len(who(L)), 1)
 L = fly('A = demon(0, 16, nil, true)'); L.execute(OVER + '; fly(20)'); expect('come to rest: it hits nobody any more', len(who(L)), 0)
@@ -128,7 +133,7 @@ def boot(kind, x, z, node='DownLoopFaceDown', tune=''):
     assert not errors(L), errors(L); a = L.eval('MOVES.d.yaw'); return round(L.eval('MOVES.d.x') - 0.102 * math.cos(a) + 0.347 * math.sin(a), 2) + 0, round(L.eval('MOVES.d.z') + 0.102 * math.sin(a) + 0.347 * math.cos(a) + .45, 2) + 0, round(math.degrees(a))
 expect('Hell Caina: on the middle', boot('0000', 1.2, -.45), (0, 0, -90)); expect('Antenora on her front, from one side and the other', (boot('0001', 1.2, -.45), boot('0001', -1.2, -.45)), ((0.42, 0, -90), (-0.46, 0, 90))); expect('  on her back: on the middle', boot('0001', 1.2, -.45, 'DownLoopFaceUp'), (0, 0, -90))
 _, back, looks = boot('0200', 0, .9)
-expect("Riot from the feet's end: he stays where he is and looks along it", (back, looks), (1.0, 180)); expect('  too near for the boot to fit: not pushed back', boot('0200', .6, -.45), (.25, 0, -90)); expect('  a value from the menu counts', boot('0200', 1.2, -.45, tune='out = { ["app.Em0200 front"] = 0.2 }'), (0.62, 0, -90))
+expect("Riot from the feet's end: he stays where he is and looks along it", (back, looks), (1.0, 180)); expect('  too near for the boot to fit: not pushed back', boot('0200', .6, -.45), (.25, 0, -90))
 L = game(); L.execute(f'demon(0.1, 1.4); press({B}); both(150); MOVES.felled = nil; CLICK = "knock the nearest one down"; MENU(); CLICK = nil; both(2)'); expect('the button that knocks one down', (L.eval('MOVES.felled'), errors(L)), (3010, []))
 
 L = game(); L.execute(f'demon(0, 0, "app.Em0200"); MOVES.foe.joints = {{ Hip={{0,.3,0}}, Stomach={{0,.3,-.3}}, Chest={{0,.3,-.6}}, Head={{0,.2,-1.7}} }}; MOVES.foe.node = "Damages.DownLoopFaceDown"; MOVES.d.x, MOVES.d.z, MOVES.d.yaw = 0, -2.7, 0; press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end')
@@ -137,7 +142,7 @@ expect('from the head, 2.1 m from the chest: on the head', (round(L.eval('MOVES.
 print('-- heavy ones fly less far')
 def heavy(kind, dt=0):
     L = game(); L.execute(f'DANTE.f["<_currentDevilTrigger>k__BackingField"] = {dt}; demon(0, 1.4, "app.Em{kind}"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); {ON}; {KICKING}'); size = L.eval('MOVES.set.BlownTransType'); L.eval('reaction(MOVES.foe, "kick", 4)'); return L, size, round(L.eval('scaled(MOVES.foe, 1.0)'), 2)
-for kind, dt, want in (('0200', 0, (0, .53)), ('0002', 0, (0, .79)), ('0200', 1, (0, 1)), ('0000', 0, (0, 1)), ('0000', 1, (2, 1))): L, size, k = heavy(kind, dt); expect(f'em{kind}{" in Devil Trigger" if dt else ""}: size and part of the flight', (size, k, errors(L)), want + ([],))
+for kind, dt, want in (('0200', 0, (0, .53)), ('0601', 0, (0, .79)), ('0600', 1, (2, 1)), ('0002', 0, (0, .79)), ('0200', 1, (0, 1)), ('0000', 0, (0, 1)), ('0000', 1, (2, 1))): L, size, k = heavy(kind, dt); expect(f'em{kind}{" in Devil Trigger" if dt else ""}: size and part of the flight', (size, k, errors(L)), want + ([],))
 L, _, _ = heavy('0200'); L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3); MOVES.foe.node, MOVES.foe.motion = "Damages.DamageBlownFaceUpLand", 205; both(1); Z = MOVES.foe.z; for _ = 1, 20 do MOVES.foe.z = MOVES.foe.z + 0.1; both(1) end'); expect('it slides on for less', (round(L.eval('MOVES.foe.z - Z'), 2), errors(L)), (round(2 * 2.5 / 4.56, 2), []))
 L, _, _ = heavy('0200'); expect('a last bullet with the kick does nothing to it; in the air it does', (L.eval('reaction(MOVES.foe, "shot", 2)'), L.execute('MOVES.foe.node = "Damages.DamageBlown"; both(3)'), L.eval('reaction(MOVES.foe, "shot", 2)')), (-1, None, 2))
 

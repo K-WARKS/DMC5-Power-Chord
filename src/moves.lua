@@ -1,4 +1,4 @@
--- moves 13
+-- moves 14
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -28,19 +28,22 @@ local DT_THROW = 2
 -- The heavy ones (K): Capcom's own weight class, CharacterParameter.BaseParameter.DefaultWeight Heavy0 to 3. The kick throws them as far as DMC3's threw a demon, 2.4 m to the ground and 2.5 m of sliding; in Devil Trigger like the light ones without it (S). air: the part of S that is (4.5 m; Judecca and Nobody have a list of their own, 3.05 m); by number the length of the slide in their landings
 local HEAVIES = {
     ["app.Em0200"] = { air = 0.53, [202] = 7.02, [205] = 4.56 }, ["app.Em0201"] = { air = 0.53, [202] = 7.02, [205] = 4.56 }, ["app.Em0202"] = { air = 0.53, [202] = 7.02, [205] = 4.56 },      -- Riot, Chaos, Fury
+    ["app.Em0601"] = { air = 0.79, [202] = 4.84, [205] = 3.93 },      -- Proto Angelo: Middle3, the top of the middle ones, but K wants it with the heavy ones
     ["app.Em0002"] = { air = 0.79, [202] = 4.90, [205] = 5.62 }, ["app.Em0500"] = { air = 0.79, [205] = 3.85 },      -- Hell Judecca, Nobody
 }
 local SLIDES = 2.5
 -- What the body does to a demon that it meets: the kick's numbers with these. A small one is thrown (Blown), one that stands that is staggered (NormalL); away from Dante (HitBackDir 7), who may have turned by then. No hit stop for him, he is far off
 local STRIKE = { DamageValue = 150.0, DamageTypeLean = 2, DamageTypeBlown = 4, HitBackDir = 7, HitStopTime = 0.0, AddDamageHitStopTime = 5.0, BlownTransType = 0 }
-local MEETS, BIG, SLOW = 1.2, 2.6, 0.07                  -- metres between the two; a demon whose head is higher up is big; metres a frame: slower than that the body only slides out
+local MEETS, SLOW = 1.2, 0.07                             -- metres between the two; metres a frame: slower than that the body only slides out
+-- What the game makes of the hit (DamageActType) when the demon it meets stays on its feet: nothing, a flinch, wind. That one is a wall to the body (K); a guard, armour or a dodge give no answer at all, which is the same
+local STANDS, ANSWER = { [-1] = true, [0] = true, [1] = true, [2] = true, [3] = true, [17] = true, [18] = true, [21] = true, [22] = true, [23] = true }, 3      -- frames to wait for the answer
 local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to shoot by style rank (0 none, D, C, B, A, S, SS, SSS); DMC3: 80, 160, 200 (K)
 
 -- The kick's sounds (K's pick), by frame of its motion (it hits at 17): a plain whoosh, SND_MOT_PL_CMN_DODGE_WSH, and Dante's long karate shout, SND_AUTO_PL0100_V_ATK_KALATE_L. The ids are murmur3 of the names
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, reach = REACH, out = {} }
+local tune = { stomp = true, straight = false, reach = REACH }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -86,7 +89,7 @@ local function onBack(e) local n = node(e); return (n:find("DownLoopFaceUp", 1, 
 local function outOf(e, x, z, ax, az)
     local k, up = kindOf(e), onBack(e); local o = OUT[k] and OUT[k][up and 2 or 1]; if not o then return 0.0 end
     local key, w = k .. (up and " back" or " front"), math.deg(math.atan(x * az - z * ax, x * ax + z * az)) % 360.0 / 30.0; local i = math.floor(w); local a, b = o[i % 12 + 1], o[(i + 1) % 12 + 1]
-    return math.max(0.0, math.min(a + (b - a) * (w - i) + (tune.out[key] or 0.0), math.sqrt(x * x + z * z) - SOLE[2])), key
+    return math.max(0.0, math.min(a + (b - a) * (w - i), math.sqrt(x * x + z * z) - SOLE[2])), key
 end
 -- The ones with a long neck: he can step on their heads, too (K). Their head lies more than a metre before the middle of the body, nobody gets near that from there
 local NECK = { ["app.Em0200"] = true, ["app.Em0201"] = true, ["app.Em0202"] = true, ["app.Em0300"] = true, ["app.Em0500"] = true }
@@ -198,13 +201,13 @@ local function finish(why)
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
 
-local land, last
+local land
 local function start(d, e, far, off)
     e:add_ref(); d:add_ref(); land()
     local p, q, c, m = d:call("get_position"), e:call("get_position"), joint(e, "Chest"), joint(e, "Stomach"); local mx, mz = (c.x + m.x) / 2.0, (c.z + m.z) / 2.0
     local _, tx, tz, head, h = place(e, p); local nx, nz = p.x - tx, p.z - tz; local n = math.sqrt(nx * nx + nz * nz)      -- what he steps on; from there to him
     local yaw, now = math.deg(math.atan(-nx, -nz)), yawOf(d); if n < 0.05 then yaw = now end
-    local out, key; if head then out, key = math.min(0.0, n - SOLE[2]), nil else out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z) end; last = key
+    local out, key; if head then out, key = math.min(0.0, n - SOLE[2]), nil else out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z) end;
     n = out / math.max(n, 0.001); nx, nz = tx - mx + nx * n, tz - mz + nz * n              -- from the middle of the body to the place of the boot
     local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
     s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
@@ -336,26 +339,50 @@ local function meet(f, o, at)
     local info = f.d:call("get_cachedHitController"):call("makeDamageInfo", h); if not info then error("no DamageInfo") end
     sdk.get_managed_singleton("app.HitManager"):get_field("DamageList"):call("Add", info)
 end
+-- Into one that stands like a wall. Capcom's way (DamageBlownBase.setWallDamage): say whether it hits with its front or its back (the way out of the wall against the way it looks), then the state DamageWall, which every demon has next to DamageBlown
+local splat                                              -- { e, x, z, nx, nz, t }: it doesn't get nearer to the wall again
+local function splats()
+    local w = splat; w.t = w.t + 1; if w.t > 90 or not node(w.e):find("DamageWall", 1, true) then splat = nil; return end
+    local q = w.e:call("get_position"); local into = (q.x - w.x) * w.nx + (q.z - w.z) * w.nz; if into < 0.0 then w.e:call("set_position", Vector3f.new(q.x - w.nx * into, q.y, q.z - w.nz * into)) end
+end
+local function radius(c) local x = c:call("get_cachedCharacterController"); return math.max(0.3, math.min(2.5, x and num(x:call("get_Radius")) or 0.5)) end
+-- Does the body touch it, on its way towards it? The place where it does, and the way out
+local function touches(f, o, q, vx, vz)
+    local room, best, nx, nz, at = radius(o) + f.r, 99.0, 0.0, 0.0, nil; local a = spots(o, BODY); a[#a + 1] = o:call("get_position")
+    for i, p in ipairs(a) do if i == #a or math.abs(p.y - q.y) < 2.0 then local x, z = q.x - p.x, q.z - p.z; local n = math.sqrt(x * x + z * z); if n < best and n > 0.01 then best, nx, nz, at = n, x / n, z / n, p end end end
+    local v = math.sqrt(vx * vx + vz * vz); if not at or best > room + v * 0.5 or vx * nx + vz * nz > -0.2 * v then return nil end
+    return Vector3f.new(at.x + nx * room, q.y, at.z + nz * room), nx, nz
+end
+local function hitsWall(f, m, p, nx, nz)
+    local e, n = f.e, node(f.e); say("%s hits %s (%s) like a wall, %.1f m from where it was kicked, %.2f m high", kindOf(e), kindOf(m.o), m.act and "act " .. m.act or m.boss and "boss" or "no answer", math.sqrt((p.x - f.from.x) ^ 2 + (p.z - f.from.z) ^ 2), p.y - f.from.y)
+    e:call("set_position", p); if f.down then f.stop, slide = p, nil; return end          -- sliding on the floor it just stops there
+    local z = e:call("get_GameObject"):call("get_Transform"):call("get_AxisZ"); e:call("set_isDamageWallLandTypeFaceUp", z.x * nx + z.z * nz < 0.0)
+    e:call(FULL, sdk.create_managed_string((n:gsub("DamageBlown$", "DamageWall"))), 0, 0.0, 2.0, 2, 0, true, true, false, 0)
+    splat = { e = e, x = p.x, z = p.z, nx = nx, nz = nz, t = 0 }; land()
+end
 local function follow()
-    local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local moved = f.last and math.sqrt((q.x - f.last.x) ^ 2 + (q.z - f.last.z) ^ 2) or 0.0; f.last = q
+    local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local vx, vz = f.last and q.x - f.last.x or 0.0, f.last and q.z - f.last.z or 0.0; local moved = math.sqrt(vx * vx + vz * vz); f.last = q
     if up then f.seen = true elseif f.seen then if not f.down and f.short and not f.stop and lands(f.e) then slide = { e = f.e, last = q, short = f.short, t = 0 } end; f.down = true end                             -- down: it has touched the ground and slides
     if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
     if f.t > 240 or f.down and moved < SLOW then land(); return end
-    if f.stop then f.e:call("set_position", Vector3f.new(f.stop.x, q.y, f.stop.z)); return end
+    if f.stop then f.last = Vector3f.new(f.stop.x, q.y, f.stop.z); f.e:call("set_position", f.last); return end
     if not f.seen or not f.hit then return end
-    local mine = spots(f.e, LIMBS)
+    f.r = f.r or radius(f.e); local mine = spots(f.e, LIMBS)
     each(function(o)
-        local id = o:get_address(); if id == f.e:get_address() or f.met[id] or f.stop then return end
-        local far, at = between(mine, spots(o, BODY), o:call("get_position").y); if far > 3.0 then return end
-        local big = o:call("get_isBoss") == true; if not big then local h = o:call("get_GameObject"):call("get_Transform"):call("getJointByName", "Head"); big = h ~= nil and h:call("get_Position").y - o:call("get_position").y > BIG end
-        if not big and not f.passed[id] then f.passed[id] = true; f.passed[#f.passed + 1] = { o, truce(f.e, o) } end      -- it goes through them
-        if far > MEETS * (big and 1.7 or 1.0) then return end
-        f.met[id] = true; guarded("meet", meet, f, o, at); if big then f.stop = q end
+        local id = o:get_address(); if fly ~= f or f.stop or id == f.e:get_address() then return end
+        local m = f.met[id]
+        if not m then
+            local far, at = between(mine, spots(o, BODY), o:call("get_position").y); local near = math.max(MEETS, radius(o) + f.r + 0.4); if far > near + 1.8 then return end
+            if not f.passed[id] then f.passed[id] = true; f.passed[#f.passed + 1] = { o, truce(f.e, o) } end      -- it goes through them
+            if far > near then return end
+            m = { o = o, hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; guarded("meet", meet, f, o, at)
+        end
+        if m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER then local p, nx, nz = touches(f, o, q, vx, vz); if p then hitsWall(f, m, p, nx, nz) end end
     end)
 end
 
 -- FOR TESTS: a demon at the press of a button (menu), beside the way he looks; the numbers are app.EnemyID
-local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat (no stomp yet)", 17, "app.Em0800" }, { "Hellbat (no stomp yet)", 18, "app.Em0801" } }
+local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat (no stomp yet)", 17, "app.Em0800" }, { "Behemoth (as a wall)", 12, "app.Em0400" }, { "Empusa Queen (as a wall)", 6, "app.Em0103" }, { "Hellbat (no stomp yet)", 18, "app.Em0801" } }
 local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
 local ordered, waited, side = {}, 0, 1
 -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
@@ -376,6 +403,7 @@ end
 
 re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
+    if splat and not guarded("splat", function() splats(); return true end) then splat = nil end
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
     if felling then guarded("fell", fell) end
     if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
@@ -424,8 +452,13 @@ end, function(r)
     if give then return sdk.to_ptr(give & 0xFFFFFFFF) end return r
 end)
 
-sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType"), function(args) thread.get_hook_storage().info = (s or fly) and args[3] or nil end, function(r)
-    local a = thread.get_hook_storage().info
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType"), function(args) local store = thread.get_hook_storage(); store.info, store.hc = (s or fly) and args[3] or nil, (s or fly) and args[2] or nil end, function(r)
+    local store = thread.get_hook_storage(); local a = store.info
+    if a and fly and next(fly.met) then guarded("answer", function()                      -- what the body did to the one it met
+        local hc = sdk.to_int64(store.hc); for _, m in pairs(fly.met) do if m.hc == hc and not m.act then
+            local info = sdk.to_managed_object(a); local u = info:call("get_AttackUserData"); if u and u:get_address() == blow:get_address() then m.act = num(info:get_field("DamageActType")); if m.act > 0x7FFFFFFF then m.act = -1 end end
+        end end
+    end) end
     if a and thrown then guarded("throw", function()
         if sdk.to_int64(a) ~= thrown then return end
         thrown = nil; local info = sdk.to_managed_object(a); local was = num(info:get_field("DamageActType")); if was == 11 then return end
@@ -454,7 +487,7 @@ sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"
     if s then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if s.phase ~= "kick" and x:read_qword(0x40) == s.at then x:set_field("Timer", 60.0) end end) end
 end, function(r) return r end)
 
-re.on_script_reset(function() if s then finish("script reset") end; putBack(); land(); slide = nil end)
+re.on_script_reset(function() if s then finish("script reset") end; putBack(); land(); slide, splat = nil, nil end)
 
 return {
     -- a press now is the stomp's: the scheme leaves out the Gun button, which would make it Twosome Time
@@ -467,11 +500,6 @@ return {
         c, tune.reach = imgui.slider_float("  Reach in metres", tune.reach, 0.8, 3.0, "%.1f"); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
-        if last then
-            local k, side = last:match("^(%S+) (%S+)$"); local v = tune.out[last] or 0.0; local name = k; for _, x in ipairs(ZOO) do if x[3] == k then name = x[1] end end
-            imgui.text("The last one: " .. name .. ", on its " .. side .. ". The boot further in (-) or out (+), in metres; counts from the next stomp on:")
-            c, v = imgui.slider_float("##out", v, -0.5, 0.5, "%.2f"); if c then tune.out[last] = v; ch = true end
-        end
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

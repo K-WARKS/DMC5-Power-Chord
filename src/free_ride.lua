@@ -1,14 +1,14 @@
 -- FREE RIDE, DMC3's: he lands on a lying demon with Jump held, pushes off with his left foot and rides it about; at the end he leaps off backwards and the leap sends the body off. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build.
--- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py).
+-- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
 -- He is in the same borrowed state as for the stomp and is moved from here, the body with him. For the hits it is like the one under the boot (moves.lua, held): nothing takes it from there, nothing kills it; the leap is the kick.
 local T = ...
 local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.num, T.node, T.wrap, T.yawOf, T.turn, T.joint, T.each
-local LANDS, RIDES, SPINS, BARE = 20, 21, 25, 2           -- BARE: so much more without Ebony & Ivory
+local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 45     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
 local FASTER, FASTEST, TURNS, LASTS = 0.01 * PACE, 0.215 * PACE, 6.0, 110.0      -- metres a frame, more in every frame, and at most; degrees a frame; frames
-local AHEAD = 0.25                                       -- the body's hip lies so far before the middle of him: his right boot is over its stomach, the left one over its thighs
+local REACHES = 0.25                                     -- the middle of what the body meets, so far before him
 -- The spin, once a ride, with Ebony & Ivory: from so many frames into the ride on, a press before counts then. For 60 frames he shoots, then pushes once more and turns on until he looks ahead again; he turns to his right, a round in 28 frames, and the body on his toe with him, while the way goes on. The ride's clock runs on, as in DMC3: the spin is finished, then he leaps off if the time is up. In Devil Trigger it stands still in the spin
 local READY, SHOOTS, WHOLE, ROUND = 29.0, 60.0, 84.0, 28.0
 -- a round's shots (DMC3's script of 8-55): frame, left gun?, where the barrel points then, seen from him (out of motion 25; all level within 5 degrees)
@@ -20,11 +20,14 @@ local FALLS = 0.0054                                     -- metres a frame, more
 local HELD, MISSES = 0.4, 4                              -- something else holds him up: he gets less than that part of his way, for so many frames
 local BLOW, TRIES = 80.0, 8                              -- the leap's damage; frames in which its hit may find the body
 local BACK, FLIP, FROM = "BaseMove.Jump.JumpBack.Normal", 24, 5.0      -- the game's own jump backwards; in it DMC3's flip instead of the game's motion (0/1200), its way and its cancels are the game's; the frame before he leaves the ground
--- whom he can ride (first Hell Caina alone), and which way it lies in its two still poses, on its back and on its front: degrees from its root to the way from hip to chest (motions 601, 501).
--- From the files, not measured in the game: its joints are a frame late there, and moved by that the body shook more and more (K's first test)
--- and until which frame of its getting up it is still flat enough to land on, on its back (602) and on its front (502): its trunk's upper side is up to 0.65 m high then, lying 0.3
-local RISES = { ["app.Em0000"] = { [602] = 12.0, [502] = 18.0 } }
-local KINDS = { ["app.Em0000"] = { 171.5, 4.0 } }
+-- Whom he can ride, lying on its back and on its front:
+-- lies: degrees from its root to the way from hip to chest (motions 601, 501). From the files, not measured in the game: its joints are a frame late there, and moved by that the body shook more and more (K's first test)
+-- rises: until which frame of its getting up (602, 502) it is still flat enough to land on: its trunk's upper side is up to 0.65 m high then, lying 0.3
+-- ahead: its hip lies so far before the middle of him (tools/ride_fit.py has the same number); set: his motions on it; head: always its head first, else whichever is nearer; high: his boots are so much higher than on the others when he lands
+local KINDS = {
+    ["app.Em0000"] = { { lies = 171.5, rises = 12.0, ahead = 0.25, set = 20 }, { lies = 4.0, rises = 18.0, ahead = 0.25, set = 20 } },      -- Hell Caina: his right boot is over its stomach, the left one over its thighs
+    ["app.Em0001"] = { { lies = 171.6, rises = 12.0, ahead = 0.12, set = 30 }, { lies = 4.0, rises = 40.0, ahead = -0.05, set = 40, head = true, high = 0.47 } },      -- Hell Antenora: on her front the right boot is on her hump, the left one on her hips (K's pick)
+}
 local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; TempStatus.Fly: nor the body's
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }
@@ -60,7 +63,7 @@ end
 -- So under him its trunk is one, too: those bodies only follow the motion ("keyframed"), and the pose there is the motion's. Its arms, its legs from the knees on, neck and head stay limp and are dragged along (K's pick; all stiff looks bad, its weapon most of all).
 -- DynamicStates: as the state it lies in, but without the demon itself being pulled to where its body is
 local FOLLOWS, FALLS_FREE = 2, 3                         -- via.dynamics.RigidBodyState.KeyFramed, .Dynamic
-local LIMP = {}; for _, n in ipairs({ "Neck", "Head", "L_UpperArm", "L_Forearm", "L_Hand", "R_UpperArm", "R_Forearm", "R_WeaponHand", "L_Shin", "L_Foot", "R_Shin", "R_Foot" }) do LIMP[n] = true end
+local LIMP = {}; for _, n in ipairs({ "Neck", "Head", "L_UpperArm", "L_Forearm", "L_Hand", "R_UpperArm", "R_Forearm", "R_WeaponHand", "L_Shin", "L_Foot", "R_Shin", "R_Foot", "Neck_Middle", "L_WeaponHand" }) do LIMP[n] = true end
 local hashes = {}
 local function hash(n) hashes[n] = hashes[n] or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, n) & 0xFFFFFFFF; return hashes[n] end
 sdk.hook(sdk.find_type_definition("app.EnemyRagdoll"):get_method("updateRagdollSequence"), function(args)
@@ -73,14 +76,15 @@ end, function(x)
     local g = thread.get_hook_storage().rag; if not g or not r then return x end
     guarded("ride: limbs", function()
         local weight = math.max(0.0, 1.0 - r.f / SNAP); g = g:call("get_cachedRagdoll")      -- in the trunk the physics fades out while it snaps into his line
-        for i = 1, g:call("get_NumRigidBodies") - 1 do local free = LIMP[g:call("getJointName", i)] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or weight) end      -- 0 is the box round the standing demon
+        for i = 0, g:call("get_NumRigidBodies") - 1 do local n = g:call("getJointName", i); if i > 0 or n == "Hip" then local free = LIMP[n] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or weight) end end      -- 0 is the box round the standing demon, but Hell Antenora has none: there it is her hip
     end)
     return x
 end)
 -- Dust: Capcom's own (they choose dust, splashes or nothing by the floor), by container and number in the lists of effects: what Dante's Stinger does along the floor, 0-6 as it starts, then 0-3 every 4 frames (K's pick).
 -- Sparks: the demon's own effect for metal dragged along the floor (K: for whatever metal touches the ground during a ride): Hell Caina's scythe before its hard blow, 2-10 every 5 frames
 local PUSHES, START, DUST = 10.0, { 0, 6 }, { 0, 3, 4 }     -- PUSHES: the frame of the ride's motion in which his left foot pushes off
-local SPARKS = { ["app.Em0000"] = { 2, 10, 5 } }
+-- Hell Antenora's: her dash with both blades on the ground, 0-5. It is made for a standing one (0.5 m to either side, 1.25 m ahead of her: AT), so a copy is put where her hands are, along the way
+local SPARKS, AT = { ["app.Em0000"] = { 2, 10, 5 }, ["app.Em0001"] = { 0, 5, 5, blades = 916 } }, 1.25
 -- On top (K's picks): copies of the game's own elements with a size and a place of ours: { container, number, size, to his left, ahead, turned by, the copy's number }. At the push what a sword does to the floor, under his left foot and turned round, so that it flies out behind him; at the leap the ring of an enemy step, in Devil Trigger what Balrog's dive kick does to the floor
 local PUSH, RING, DIVE = { 1, 1, 1.0, 0.2, -0.35, 180.0, 911 }, { 0, 11, 2.0, 0.0, 0.2, 0.0, 912 }, { 4, 56, 1.0, 0.0, 0.2, 0.0, 913 }
 local JUMP = { 0, 2 }                                    -- the dust of every jump of his
@@ -104,20 +108,25 @@ local function dust(x) local off = wrap(r.yaw - r.face); if math.abs(off) < 1.0 
 local CONTAINER, FACE = "via.wwise.WwiseContainer", "app.WwiseFacialController"
 local THUD, WHOOSH, STEP = "SND_MOT_HELL_DOWN_BIG", "SND_MOT_PL_CMN_STINGER_JUMP", "SND_AUTO_PL_CMN_ENEMYSTEP"      -- the jump itself is in the motion of the flip, at 7
 local FLOOR, AGAIN = "SND_COL_PL_MT_SLIDE_L", 18         -- his soles skidding, by the floor's material, 0.8 to 1 s long and some 10 dB below the scythe: too quiet alone (K), so two at once every so many frames
-local SCRAPE = { ["app.Em0000"] = "SND_MOT_EM0000_FX_BIGSCRAPE" }      -- its scythe along the floor, 1.7 s: as long as the ride
+local SCRAPE = { ["app.Em0000"] = { "SND_MOT_EM0000_FX_BIGSCRAPE" }, ["app.Em0001"] = { "SND_MOT_EM0001_FX_COUNTER_SCRAPE1", "SND_MOT_EM0001_FX_COUNTER_SCRAPE3" } }      -- its scythe along the floor, 1.7 s: as long as the ride; Antenora's as in that dash of hers, the second is the same recording
 local SHOUT, JOY = "SND_AUTO_PL0100_V_ATK_M", "SND_AUTO_PL0100_V_ATK_JOY"      -- at the push "Ha!", "Yeah!"; at the leap "Alright!", "Haha, yeah!", "Woo-hoo!" (K's picks)
 local function container(c, kind) return c:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(kind or CONTAINER)) or error("no " .. (kind or CONTAINER)) end
 local function sound(c, name, kind) guarded("ride: " .. name, function() container(c, kind):call("trigger(System.UInt32)", hash(name)) end) end
+local function sparks(x)
+    if not x.blades then effect(r.e, x[1], x[2]); return end
+    local p, a, c = r.e:call("get_position"), joint(r.e, "L_WeaponHand"), joint(r.e, "R_WeaponHand"); local yaw = yawOf(r.e); local ox, oz = round(r.yaw, 0.0, AT)
+    local lx, lz = round(-yaw, (a.x + c.x) / 2.0 - p.x - ox, (a.z + c.z) / 2.0 - p.z - oz); own(r.e, { x[1], x[2], 1.0, lx, lz, wrap(r.yaw - yaw), x.blades })
+end
 local function trail(before)                             -- along the floor, as time goes by
     if r.time < PUSHES then return end
     if before < PUSHES then
         dust(START); sound(r.d, WHOOSH); sound(r.d, SHOUT, FACE); guarded("ride: on top", own, r.d, PUSH)
-        if SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; sound(r.e, r.scrapes) end
+        if SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; for _, n in ipairs(r.scrapes) do sound(r.e, n) end end
     end
     if r.air then return end
     local function every(n) return math.floor((r.time - PUSHES) / n) > math.floor((before - PUSHES) / n) end
     if every(DUST[3]) then guarded("ride: dust", dust, DUST) end
-    local x = SPARKS[r.kind]; if x and every(x[3]) then effect(r.e, x[1], x[2]) end
+    local x = SPARKS[r.kind]; if x and every(x[3]) then guarded("ride: sparks", sparks, x) end
     if every(AGAIN) then sound(r.d, FLOOR); sound(r.d, FLOOR) end
 end
 local function off()                                     -- at the leap
@@ -132,7 +141,7 @@ end
 
 local function finish(why)
     local x = r; r = nil; if not x then return end
-    if x.scrapes then guarded("ride: silence", function() container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(x.scrapes), 0.15) end) end
+    if x.scrapes then guarded("ride: silence", function() for _, n in ipairs(x.scrapes) do container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(n), 0.15) end end) end
     x.rammed = (x.rammed or 0) + T.unram()
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
     say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, rammed %d; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.rammed, table.concat(x.nodes, " > "))
@@ -140,37 +149,37 @@ end
 
 -- at the very start of getting up
 local function rises(e)
-    local x = RISES[T.kindOf(e)]; if not x or not node(e):find("GetUpFace", 1, true) then return false end
-    local l = e:call("get_cachedMotion"):call("getLayer", 0); local till = x[l:call("get_MotionID")]; return till ~= nil and l:call("get_Frame") <= till
+    local x = KINDS[T.kindOf(e)]; if not x or not node(e):find("GetUpFace", 1, true) then return false end
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id = l:call("get_MotionID"); x = id == 602 and x[1] or id == 502 and x[2]; return x and l:call("get_Frame") <= x.rises or false
 end
 -- the lying demon he is about to come down on
 local function under(d)
     local p = d:call("get_position"); local best, near, why = nil, SIDE, nil
     each(function(e)
         if not KINDS[T.kindOf(e)] or T.down(e) ~= true and not rises(e) then return end
-        local up = p.y - e:call("get_position").y; if up < -0.2 or up > 1.2 then return end
+        local up = p.y - e:call("get_position").y; if up < -0.2 or up > 1.7 then return end
         local far = T.place(e, p); if far <= near then best, near = e, far elseif far < 2.0 then why = far end
     end)
     return best, near, why
 end
 
 local function begin(d, e, far, fall)
-    e:add_ref(); d:add_ref(); T.land(); local up, lay = faces(e), T.lies(e) and "lies" or T.lands(e) and "lands" or "gets up"; local p, q = d:call("get_position"), e:call("get_position")
+    e:add_ref(); d:add_ref(); T.land(); local up = faces(e); local kind, lay = KINDS[T.kindOf(e)][up and 1 or 2], T.lies(e) and "lies" or T.lands(e) and "lands" or "gets up"; local p, q = d:call("get_position"), e:call("get_position")
     r = { d = d, e = e, kind = T.kindOf(e), at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, spent = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
-          x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = KINDS[T.kindOf(e)][up and 1 or 2], was = { q.x, q.z, yawOf(e) } }
+          x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = kind.lies, ahead = kind.ahead, set = kind.set, high = kind.high or 0.0, was = { q.x, q.z, yawOf(e) } }
     r.face = r.yaw; r.bare = d:get_field(b("currentWeaponL")) ~= 0 and BARE or 0
-    r.flip = math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
+    r.flip = not kind.head and math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
     r.before = T.truce(d, e); guarded("ride: ram", T.ram, d, e)
     e:call(T.FULL, sdk.create_managed_string(node(e):match("^(.*%.)") .. "DamageDownFace" .. (up and "Up" or "Down")), 0, 0.0, 3.0, 2, 0, true, true, false, 0)      -- its own answer to a shot (K's pick)
     d:call(T.FULL, sdk.create_managed_string(T.STATE), 0, 0.0, 3.0, 2, 0, true, true, false, 0)
     say("on %s, %.2f m beside it, %.2f m over its floor, falling %.2f a frame, it %s on its %s, %s ahead, out of %s", T.kindOf(e), far, p.y - q.y, fall, lay, up and "back" or "front", r.flip == 0.0 and "head" or "feet", node(d))
 end
 
-local function play(l, which, blend) l:call("changeMotion", T.BANK, which + r.bare, 0.0, blend or 3.0, 2, 1); r.which = which + r.bare end
+local function play(l, which, blend) r.which = r.set + which + r.bare; l:call("changeMotion", T.BANK, r.which, 0.0, blend or 3.0, 2, 1) end
 
 -- the body under him: its hip where his boots are, its length along his line
 local function drag(k)
-    local lx, lz, turned = hipOf(r.e); local yaw = r.face + r.flip - r.lies - turned; local x, z = round(r.face, 0.0, AHEAD); local hx, hz = round(yaw, lx, lz); x, z = r.x + x - hx, r.z + z - hz
+    local lx, lz, turned = hipOf(r.e); local yaw = r.face + r.flip - r.lies - turned; local x, z = round(r.face, 0.0, r.ahead); local hx, hz = round(yaw, lx, lz); x, z = r.x + x - hx, r.z + z - hz
     if k < 1.0 then x, z, yaw = r.was[1] + (x - r.was[1]) * k, r.was[2] + (z - r.was[2]) * k, r.was[3] + wrap(yaw - r.was[3]) * k end
     turn(r.e, yaw); r.e:call("set_position", Vector3f.new(x, r.y, z)); guarded("ride: its fall", still, r.e)
 end
@@ -240,7 +249,7 @@ local function ride(d, l, dt)
     if y then if r.air then say("came down again after %.1f m", r.air - y) end; r.y, r.fall, r.air = y, 0.0, nil
     else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
     guarded("ride: trail", trail, r.time - dt)
-    if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, AHEAD); local stands = guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way); if stands then leap(stands .. " stands it"); return end end
+    if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, REACHES); local stands = guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way); if stands then leap(stands .. " stands it"); return end end
     if r.time - r.spent >= LASTS and not r.spin then leap("the time is up") end
 end
 
@@ -262,7 +271,7 @@ local function step()
     if r.phase == "land" and not r.down and r.f >= DOWN then r.down = true; sound(r.e, THUD) end
     if r.phase == "land" and id == r.which and f >= STANDS then play(l, RIDES); r.phase = "ride" end
     if r.phase == "ride" and dt > 0.0 then ride(d, l, dt); if r.phase == "kick" then d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); return end end
-    local y = r.phase == "ride" and r.y or r.from + (r.y - r.from) * smooth(r.f / DOWN)
+    local y = r.phase == "ride" and r.y or r.y + (r.from - r.y - r.high * math.min(1.0, r.f / 3.0)) * (1.0 - smooth(r.f / DOWN))      -- his boots come up by "high" with the blend into the landing
     turn(d, r.face); d:call("set_position", Vector3f.new(r.x, y, r.z)); guarded("ride: his fall", still, d); status()
     drag(math.min(1.0, r.f / SNAP))
 end
@@ -285,9 +294,9 @@ local function look()
     local fall = last and last - p.y or 0.0; last = p.y
     if fall < 0.005 or fall > 1.0 or d:call("isGround") or num(d:get_field(b("_currentDevilTrigger"))) == 2 then return end
     if d:get_field(b("padInput")):get_field(b("buttonOnFlags")) & T.jump() == 0 then return end
-    local e, far = under(d); if not e or p.y - e:call("get_position").y > ABOVE + fall then return end
+    local e, far = under(d); if not e or p.y - e:call("get_position").y > ABOVE + fall + (KINDS[T.kindOf(e)][faces(e) and 1 or 2].high or 0.0) then return end
     if T.ready(d) then
-        if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", T.BANK, SPINS) then error("the game has the older motions still: restart it") end
+        if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", T.BANK, LAST) then error("the game has the older motions still: restart it") end
         begin(d, e, far, fall)
     end
 end

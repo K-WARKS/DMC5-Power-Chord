@@ -48,16 +48,43 @@ local function hipOf(e)
     local yaw = math.deg(2.0 * math.atan(q.y, q.w)); local x, z = round(yaw, v.x, v.z); return p.x + x, p.z + z, wrap(yaw)
 end
 -- A lying demon is a ragdoll (app.EnemyRagdoll: the track of its lying motions gives its physics all the weight), which stays where it is and is pulled along by its hip, up to 1.5 m behind (K: "a ragdoll that's being dragged around"). DMC3's is a body in a motion, fixed to his boot.
--- So under him it is one, too: the physics fades out while it snaps into his line, then its bodies only follow the motion (the state of every demon that stands), so that they aren't left behind for when it is a ragdoll again
-local follows
+-- So under him its trunk is one, too: those bodies only follow the motion ("keyframed"), and the pose there is the motion's. Its arms and legs stay limp and are dragged along (K: all stiff looks bad, its weapon most of all).
+-- DynamicStates: as the state it lies in, but without the demon itself being pulled to where its body is. T.limp: which joints are limp
+local FOLLOWS, FALLS_FREE = 2, 3                         -- via.dynamics.RigidBodyState.KeyFramed, .Dynamic
+local FORE, LOWER, UPPER, THIGHS = { "Neck", "Head", "L_Forearm", "L_Hand", "R_Forearm", "R_WeaponHand", "L_Foot", "R_Foot" }, { "L_Shin", "R_Shin" }, { "L_UpperArm", "R_UpperArm" }, { "L_Thigh", "R_Thigh" }
+local LIMP = { {}, { FORE, LOWER }, { FORE, LOWER, UPPER }, { FORE, LOWER, UPPER, THIGHS } }
+local limp, named = {}, {}; for i, x in ipairs(LIMP) do limp[i] = {}; for _, l in ipairs(x) do for _, n in ipairs(l) do limp[i][n] = true end end end
+local function hash(n) named[n] = named[n] or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, n) & 0xFFFFFFFF; return named[n] end
 sdk.hook(sdk.find_type_definition("app.EnemyRagdoll"):get_method("updateRagdollSequence"), function(args)
-    if not r or r.sent then return end
+    local store = thread.get_hook_storage(); store.rag = nil; if not r or r.sent then return end
     guarded("ride: ragdoll", function()
         local g = sdk.to_managed_object(args[2]); local e = g:call("get_cachedEnemy"); if not e or e:get_address() ~= r.at then return end
-        local weight = math.max(0.0, 1.0 - r.f / SNAP); g:call("get_track"):set_field("BlendWeight", weight); if weight > 0.0 then return end
-        follows = follows or sdk.find_type_definition("app.EnemyRagdoll.EnemyRagdollStates"):get_field("DefaultStates"):get_data(nil); g:set_field("setStates", follows)      -- for this one frame, the game takes it back
+        local weight = math.max(0.0, 1.0 - r.f / SNAP); local which = r.stiff and 1 or T.limp(); g:call("get_track"):set_field("BlendWeight", which > 1 and 1.0 or weight)      -- all stiff: the physics fades out while it snaps into his line
+        if weight <= 0.0 or which > 1 then g:set_field("setStates", hash(which > 1 and "DynamicStates" or "DefaultStates")) end      -- for this one frame, the game takes it back. DefaultStates: that of a demon that stands
+        if which > 1 then store.rag, store.which, store.weight = g, which, weight end
     end)
-end, function(x) return x end)
+end, function(x)
+    local s = thread.get_hook_storage(); if not s.rag or not r then return x end
+    r.stiff = not guarded("ride: limbs", function()
+        local g = s.rag:call("get_cachedRagdoll")
+        for i = 1, g:call("get_NumRigidBodies") - 1 do local free = limp[s.which][g:call("getJointName", i)] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or s.weight) end      -- 0 is the box round the standing demon
+        return true
+    end)
+    return x
+end)
+-- Dust. Capcom's own (they choose dust, splashes or nothing by the floor), by container and number in the lists of effects: what Dante's Stinger does along the floor (0-6 as it starts, then 0-3 every 4 frames), his foot skidding (0-5), Prop's to both sides (1-5).
+-- Sparks: Hell Caina's own scythe, dragged along the floor before its hard blow (2-10 every 5 frames)
+local PUSHES, START = 10.0, { 0, 6 }                      -- the frame of the ride's motion in which his left foot pushes off
+local DUST = { {}, { { 0, 3, 4 } }, { { 0, 5, 4 } }, { { 1, 5, 4 } }, { { 0, 3, 4 }, { 0, 5, 4 } } }
+local SPARKS = { 2, 10, 5 }
+local function effect(c, k, n) c:call("get_cachedEffect"):call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", k, n, -1) end
+local function dust(before)
+    if r.air then return end
+    local function every(n) return math.floor((r.time - PUSHES) / n) > math.floor((before - PUSHES) / n) end
+    if r.time < PUSHES then return elseif before < PUSHES and T.dust() > 1 then effect(r.d, START[1], START[2]) end
+    for _, x in ipairs(DUST[T.dust()] or {}) do if every(x[3]) then effect(r.d, x[1], x[2]) end end
+    if T.sparks() and every(SPARKS[3]) then effect(r.e, SPARKS[1], SPARKS[2]) end
+end
 -- FOR TESTS, goes once K has seen it lie still under him: where everything really is; metres to the left and ahead of him
 local TRACE = { [3] = true, [6] = true, [20] = true, [34] = true, [47] = true, [60] = true, [100] = true, [138] = true }
 local function trace()
@@ -142,6 +169,7 @@ local function ride(d, dt)
     local y = floor(r.x, r.z, r.y + HIGH, r.y - math.max(r.air and step or 0.35, 0.05))      -- on the ground he follows it down over steps and slopes
     if y then if r.air then say("came down again after %.1f m", r.air - y) end; r.y, r.fall, r.air = y, 0.0, nil
     else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
+    guarded("ride: dust", dust, r.time - dt)
     if r.time >= LASTS then leap("the time is up") end
 end
 

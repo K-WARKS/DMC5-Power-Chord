@@ -5,8 +5,8 @@ local T = ...
 local guarded, b, yawOf, joint, wrap, chestOf, workOf, hidden, times = T.guarded, T.b, T.yawOf, T.joint, T.wrap, T.chestOf, T.workOf, T.hidden, T.times
 -- How far an arm leans out of each pose, degrees to the left from .. to, down .. up (pictures and centimetres: tools/twosome_time_poses.py). Outwards is fine; inwards the arm goes through him or looks broken
 local LEAN = {
-    R = { [0] = { -45, 25, -10, 20 }, [90] = { -10, 40, -15, 20 }, [180] = { -40, 0, -5, 20 }, [-90] = { -30, 50, -25, 30 } },      -- 90: behind his back; 180: under the left arm
-    L = { [0] = { -20, 45, -10, 20 }, [90] = { -45, 30, -20, 25 }, [180] = { -45, 20, -20, 25 }, [-90] = { -5, 40, -5, 20 } },      -- -90: under the right arm
+    R = { [0] = { -45, 25, -10, 20 }, [90] = { -10, 0, -15, 20 }, [180] = { -40, 0, -5, 20 }, [-90] = { -30, 50, -25, 30 } },      -- 90: behind his back; 180: under the left arm
+    L = { [0] = { -20, 45, -10, 20 }, [90] = { -45, 30, -20, 25 }, [180] = { -45, 0, -20, 25 }, [-90] = { -5, 40, -5, 20 } },      -- -90: under the right arm
     ahead = { L = { -10, 25, -5, 15 }, R = { -25, 10, -5, 15 } } }
 local POSE, PAD = { ["F&F"] = 0, ["F&L"] = 90, ["F&B"] = 180, ["F&R"] = -90 }, { [0] = 0, [90] = 2, [180] = 1, [-90] = 3 }      -- app.PlayerDante.PadVector
 local FAR, CONE, AHEAD, STAYS, SOFT, BACK = 30.0, 35.0, 45.0, 15.0, 0.25, 5      -- metres, as Capcom; degrees beside the stick; the gun ahead; how much better another pose must be; how much of the way an arm does in a frame; frames in which it goes back into the pose when that changes

@@ -1,6 +1,6 @@
 """Builds the script (src/controls.lua goes into src/dante_power_chord.lua), checks it, and makes the release zips.   usage: python3 build.py
 dist/dante_power_chord.lua, dist/DMC5-Power-Chord-REFramework-<version>.zip, dist/DMC5-Power-Chord-Fluffy-<version>.zip.   Needs lupa (pip install lupa).
-python3 build.py --private <folder with natives/ from tools/build_moves.py, build_fire.py and build_menu.py>: K's own version with DMC3's moves (src/moves.lua, src/twosome_time.lua, src/skill_list.lua, the motions) in dist/private. Never published: the motions are game data."""
+python3 build.py --private <folder with natives/ from tools/build_moves.py, build_fire.py, build_menu.py and build_front_arm.py>: K's own version with DMC3's moves (src/moves.lua, src/twosome_time.lua, src/skill_list.lua, the motions) in dist/private. Never published: the motions are game data."""
 import os, re, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.abspath(__file__)); PRIVATE = sys.argv[2] if sys.argv[1:2] == ['--private'] else None
 DIST = os.path.join(ROOT, 'dist', 'private') if PRIVATE else os.path.join(ROOT, 'dist'); os.makedirs(DIST, exist_ok=True)
@@ -13,7 +13,7 @@ natives = []
 if PRIVATE:
     moves = put(put(text('src', 'moves.lua'), '--@@TWOSOME_TIME@@', text('src', 'twosome_time.lua')), '--@@SKILL_LIST@@', text('src', 'skill_list.lua')); own = version + '-private.' + re.match(r'-- moves (\d+)\n', moves)[1]
     script = put(script.replace(version, own), '--@@MOVES@@', 'moves = (function()\n' + moves + 'end)()'); version = own
-    natives = [os.path.relpath(os.path.join(r, f), PRIVATE).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(PRIVATE, 'natives')) for f in fs]; assert len(natives) == 4, natives
+    natives = [os.path.relpath(os.path.join(r, f), PRIVATE).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(PRIVATE, 'natives')) for f in fs]; assert len(natives) == 5, natives
 else: script = put(script, '--@@MOVES@@\n\n', '')
 out = os.path.join(DIST, 'dante_power_chord.lua'); open(out, 'w', encoding='utf8', newline='\n').write(script)
 for test in ('lint/check_script.py', 'test_weapons.py', 'test_controls.py') + (('test_moves.py',) if PRIVATE else ()):

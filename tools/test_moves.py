@@ -235,8 +235,8 @@ for set_, gun in (('Left', 'R'), ('Right', 'L')):
     wrong, poses = [], {}
     for a in range(-180, 180, 10):
         L = time2(set_, (a, 6, 1.4), stick=a, fire=gun); w, off, _ = shot(L); poses.setdefault(L.eval('RR').pose, []).append(a)
-        if abs((w - a + 180) % 360 - 180) > 6 or off > 32 or not L.eval('T0.work ~= nil') or not L.eval('RR').back or errors(L): wrong.append((a, w, off, L.eval('RR').pose, errors(L)))
-    expect(f'the free gun ({gun}): every 10 degrees all round, the bullet at him, the barrel at most 32 degrees off', wrong, []); print('   ', {('ahead', 'behind', 'left', 'right')[k]: v for k, v in poses.items()})
+        if abs((w - a + 180) % 360 - 180) > 6 or off > (32 if gun == 'R' else 43) or not L.eval('T0.work ~= nil') or not L.eval('RR').back or errors(L): wrong.append((a, w, off, L.eval('RR').pose, errors(L)))
+    expect(f'the free gun ({gun}): every 10 degrees all round, the bullet at him, the barrel at most 32 (left gun 43) degrees off', wrong, []); print('   ', {('ahead', 'behind', 'left', 'right')[k]: v for k, v in poses.items()})
 L = time2('Left', (140, 6, 1.4), (-170, 6, 1.4), stick=175); expect('two behind him: the one where the stick points', (abs(shot(L)[0]) > 160, shot(L)[1] <= 15), (True, True))
 L.execute('stick(math.deg(0.5) + 135)'); L.execute('RR = twotime("Left", 40, "R")'); expect('  the stick to the other: that one', shot(L)[0] in range(134, 147), True)
 L.execute('stick(nil)'); L.execute('RR = twotime("Left", 40, "R")'); expect('  let go: it stays', shot(L)[0] in range(134, 147), True)

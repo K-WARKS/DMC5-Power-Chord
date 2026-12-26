@@ -154,7 +154,10 @@ for rank, want in ((0, 120), (3, 120), (4, 180), (5, 180), (6, 240), (7, 240)): 
 
 print("-- the kick's sounds")
 def heard(L): return [(L.eval(f'MOVES.sounds[{i}].f'), L.eval(f'MOVES.sounds[{i}].voice')) for i in range(1, L.eval('#MOVES.sounds') + 1)]
-L, hit = stomp(0); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('shout and whoosh, each once, before the hit', heard(L), [(9, True), (10, False)]); expect('  errors', errors(L), [])
+L, hit = stomp(0); L.execute(ON + '; ' + KICKING + '; both(25)'); expect('the whoosh before the hit, the line on it, each once', heard(L), [(10, False), (17, True)]); expect('  errors', errors(L), [])
+L = game(); L.execute(f'loadout({{ 3 }}, {{ 0 }}); greave(); demon(0, 1.4); press({B}, 3, 0); {ON}; {KICKING}; both(25)'); expect('  with Balrog his count has the word: the shout before the hit', heard(L), [(9, True), (10, False)])
+def said(pick): L = game(); L.execute(f'local c = imgui.combo; imgui.combo = function(l, v, n) if l:find("What he says") then for i, x in ipairs(n) do if x:find("{pick}", 1, true) then return true, i end end end return c(l, v, n) end; MENU(); imgui.combo = c; HEARD = #MOVES.sounds; demon(0, 1.4); press({B}, 3, 0); {ON}; {KICKING}; both(25)'); assert not errors(L), errors(L); return L.eval('HEARD'), heard(L)[int(L.eval('HEARD')):], L.eval('MOVES.sounds[#MOVES.sounds].id')
+expect('  picked in the menu: heard at once, and at the kick', said('Take this!'), (1, [(10, False), (17, True)], 0x1C4FA417)); expect('  the shout as before', said('karate shout')[:2], (0, [(9, True), (10, False)]))
 
 print('-- the other demons')
 for kind, motion, early, at in (('0001', 205, 20, 40), ('0002', 212, 30, 50), ('0100', 202, 20, 40), ('0101', 205, 20, 40), ('0102', 215, 20, 40), ('0600', 202, 20, 40), ('0601', 500, 40, 52), ('0202', 205, 10, 40), ('0300', 212, 20, 40), ('0500', 202, 10, 30), ('0800', 202, 10, 22), ('0801', 205, 20, 40)):

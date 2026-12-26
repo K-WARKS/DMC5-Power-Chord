@@ -1,4 +1,4 @@
--- moves 28
+-- moves 29
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -49,8 +49,29 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 -- The kick's sounds (K's pick), by frame of its motion (it hits at 17): a plain whoosh, SND_MOT_PL_CMN_DODGE_WSH, and Dante's long karate shout, SND_AUTO_PL0100_V_ATK_KALATE_L. The ids are murmur3 of the names
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
+-- What he says as the foot hits, where DMC3 has its line, too (its motion 8-39, frame 62; tools/dmc3mot.py sounds). Requests of his voice list (snd_pl0100_v.wel): each plays one of its lines at random, in Devil Trigger the same ones with that voice. For K to pick from; 0 is the shout as before, at 9
+local LINES = {
+    { 0x5C8DB572, "Go back to hell! / Sweet dreams! / Adios! / Yes! Out of the ballpark!" },
+    { 0xE72364D5, "You've been a bad boy! / Time to bleed!" },
+    { 0xC5878499, "Get out of my sight! / Chop it up!" },
+    { 0x9A7278EB, "You're mine now! / Busted!" },
+    { 0xA6DC69DC, "Too easy! / Give it up! (one time in three, else a shout)" },
+    { 0x2DE4A6DB, "Too slow! (one time in four, else a shout)" },
+    { 0xFF033377, "Feel this! (one time in four, else a shout)" },
+    { 0x1C4FA417, "Take this!" },
+    { 0x25F8BA4B, "Finish!" },
+    { 0xB1D43C5F, "Jackpot! / Shoot!" },
+    { 0x45A06AE5, "Bingo! / Woo! Payday!" },
+    { 0xBD857932, "You like juggling?" },
+    { 0xB55155C4, "Shall we dance? / I'm on fire!" },
+    { 0x7C3A5992, "Damn, I'm hot!" },
+    { 0x55F0A09A, "Come get me!" },
+    { 0x640280AE, "It's showtime!" },
+    { 0, "no line, the long karate shout" },
+}
+
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true }
+local tune = { stomp = true, straight = false, time = true, line = LINES[1][1] }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -370,12 +391,15 @@ local time = (function(...)
 --@@TWOSOME_TIME@@
 end)({ guarded = guarded, b = b, num = num, node = node, yawOf = yawOf, joint = joint, wrap = wrap, each = each, locked = locked, chestOf = chestOf, workOf = workOf, hidden = hidden, times = times, dante = getDante, on = function() return tune.time end, gun = function() return gun end })
 
+local function sound(d, x) (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end
 local function sounds(d, f)
     if s.burning then
         for _, x in ipairs({ FOOT_FIRE, FLAMES }) do if f >= x.at and not s.heard[x] then s.heard[x] = true; guarded("fire", blaze, d, x) end end
         local x = SWING; if f >= x[2] and not s.heard[x] then s.heard[x] = true; guarded("swing", function() gloves:call("triggerSE(System.UInt32)", x[1]) end) end
     end
-    for _, x in ipairs(s.burning and { SHOUT } or { WHOOSH, SHOUT }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end end
+    -- with Balrog his voice says the number of the strike as it hits, so there it stays the shout
+    if not s.voice then s.voice = (tune.line == 0 or balrog(d)) and SHOUT or { tune.line, HITS, SHOUT[3] } end
+    for _, x in ipairs(s.burning and { s.voice } or { WHOOSH, s.voice }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; sound(d, x) end end
 end
 -- The kick: where to, in degrees from where he looks now
 local function kick(d, l)
@@ -727,6 +751,9 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
+        local at, said = 1, {}; for i, x in ipairs(LINES) do said[i] = x[2]; if x[1] == tune.line then at = i end end
+        c, at = imgui.combo("  What he says at the kick", at, said); if c then tune.line = LINES[at][1]; ch = true end
+        imgui.same_line(); if (imgui.button("hear it") or c) and tune.line ~= 0 then guarded("hear", function() local d = getDante(); if d then sound(d, { tune.line, 0.0, SHOUT[3] }) end end) end
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end

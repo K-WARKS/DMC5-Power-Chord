@@ -1,6 +1,7 @@
 """Reads Dante's skeleton, motions and motion scripts out of DMC3 HD's .pac files (little-endian).
   dmc3mot.py <folder with pl000*.pac> list [pack]     motions: pack-slot, first-last frame, L = loops
   dmc3mot.py <folder> script <group> <index>          a motion script, step by step
+  dmc3mot.py <folder> sounds <group> <index>          its sounds and voice, by frame
 Format notes: docs/DMC3_NOTES.md. PAC layout, track kinds and the script table were first worked out for the PS2 version by
 luismateusvargas/dmc-model-extractor and AtomechLLC/game-animation-library (PR 49); written anew here and checked on the HD files."""
 import sys, os, struct, math
@@ -85,6 +86,11 @@ class Scripts:
             if op==2 or op==0 and s.u(o+2)==0x7fff: return
             o+=n
 
+    def sounds(s,g,i):
+        """(kind, mode, a, b, frame): kind 0 a sound (bank a, number b), 1 Dante's voice (priority a, line b), 3 by the floor (steps); 4 to 9 the same with a joint. Read by 0x2564d0 in the PS2 code; before them stand 6 bytes for each motion"""
+        o=s.at(1,g,i); o+=2+6*s.s[o]; n=s.s[o]; o+=2
+        for _ in range(n): k=s.s[o]-0x30; yield (k,)+tuple(s.s[o+1:o+4])+(s.u(o+4),); o+=6 if k<4 else 8
+
 if __name__=='__main__':
     d,cmd=sys.argv[1:3]
     if cmd=='list':
@@ -93,3 +99,5 @@ if __name__=='__main__':
     elif cmd=='script':
         S=Scripts(d); g,i=map(int,sys.argv[3:5]); print('motion %d-%d'%S.motion(g,i))
         for r in S.steps(g,i): print('  from frame %d'%U('<H',r,2)[0] if r[0]==0 else '    '+r.hex(' '))
+    elif cmd=='sounds':
+        for k,m,a,b,f in Scripts(d).sounds(*map(int,sys.argv[3:5])): print('  frame %d: %s %d, %d (mode %d)'%(f,{0:'sound',1:'voice',3:'by the floor'}.get(k,'kind %d'%k),a,b,m))

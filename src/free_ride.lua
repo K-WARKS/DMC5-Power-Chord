@@ -80,9 +80,12 @@ local JUMP, WHERE = { 0, 2 }, { push = { 0.2, -0.35, 900 }, leap = { 0.0, 0.2, 9
 local function effect(c, k, n) return c:call("get_cachedEffect"):call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", k, n, -1) end
 local function top(d, which, at)
     local x, w = TOP[which], WHERE[at]; if not x[2] then return end
-    local data, id = d:call("get_cachedEffect"):call("getStandardData", x[2]), w[3] + which; local el = data:call("getElementFromID", id)
+    local data, id = d:call("get_cachedEffect"):call("getStandardData", x[2], -1), w[3] + which; if not data then error("no effects " .. x[2]) end; local el = data:call("getElementFromID", id)
     if not el then
-        el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); (data:call("getElementFromID", x[3]) or error("no effect " .. x[2] .. "-" .. x[3])):call("CopyTo", el)
+        local like = data:call("getElementFromID", x[3]) or error("no effect " .. x[2] .. "-" .. x[3])
+        el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); like:call("CopyTo", el)
+        local n = like:call("getResourcesCount"); el:call("setResourcesCount", n); for i = 0, n - 1 do el:call("setResources", i, like:call("getResources", i)) end      -- CopyTo leaves the files out
+        if not el:call("get_Valid") then error("the copy of " .. x[2] .. "-" .. x[3] .. " has no file") end
         el:set_field("ID", id); data:get_field("Elements"):call("Add", el)
     end
     el:set_field("Offset", Vector3f.new(w[1], 0.0, w[2])); el:set_field("Rotation", Vector3f.new(0.0, 0.0, 0.0)); el:set_field("Scale", Vector3f.new(x[4], x[4], x[4]))

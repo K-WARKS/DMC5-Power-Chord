@@ -133,8 +133,9 @@ end
 local function finish(why)
     local x = r; r = nil; if not x then return end
     if x.scrapes then guarded("ride: silence", function() container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(x.scrapes), 0.15) end) end
+    x.rammed = (x.rammed or 0) + T.unram(); guarded("ride: swords", T.spareSwords, x.d, x.e, false)
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
-    say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, table.concat(x.nodes, " > "))
+    say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, rammed %d; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.rammed, table.concat(x.nodes, " > "))
 end
 
 -- at the very start of getting up
@@ -159,7 +160,7 @@ local function begin(d, e, far, fall)
           x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = KINDS[T.kindOf(e)][up and 1 or 2], was = { q.x, q.z, yawOf(e) } }
     r.face = r.yaw; r.bare = d:get_field(b("currentWeaponL")) ~= 0 and BARE or 0
     r.flip = math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
-    r.before = T.truce(d, e)
+    r.before = T.truce(d, e); guarded("ride: ram", T.ram, d, e)
     e:call(T.FULL, sdk.create_managed_string(node(e):match("^(.*%.)") .. "DamageDownFace" .. (up and "Up" or "Down")), 0, 0.0, 3.0, 2, 0, true, true, false, 0)      -- its own answer to a shot (K's pick)
     d:call(T.FULL, sdk.create_managed_string(T.STATE), 0, 0.0, 3.0, 2, 0, true, true, false, 0)
     say("on %s, %.2f m beside it, %.2f m over its floor, falling %.2f a frame, it %s on its %s, %s ahead, out of %s", T.kindOf(e), far, p.y - q.y, fall, lay, up and "back" or "front", r.flip == 0.0 and "head" or "feet", node(d))
@@ -176,7 +177,7 @@ end
 
 -- the leap: the stomp's kick with less damage, asked for from here, and the game's jump backwards
 local function leap(why)
-    r.phase, r.why, r.tries = "kick", why, 0; if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; T.arm(r.d, r.e, BLOW)
+    r.phase, r.why, r.tries = "kick", why, 0; r.rammed = T.unram(); if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; T.arm(r.d, r.e, BLOW)
     for _, k in ipairs({ "inertiaVector", "inertiaVectorNew", "inertiaVectorReserved", "inertiaTmp" }) do guarded("ride: " .. k, function() r.d:call("set_" .. k, Vector3f.new(0.0, 0.0, 0.0)) end) end      -- else he takes the ride's way with him
     guarded("ride: jumps", function() r.d:call("clearJumpStatus", true) end)
     r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }; guarded("ride: off", off)
@@ -239,13 +240,14 @@ local function ride(d, l, dt)
     if y then if r.air then say("came down again after %.1f m", r.air - y) end; r.y, r.fall, r.air = y, 0.0, nil
     else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
     guarded("ride: trail", trail, r.time - dt)
+    if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, AHEAD); local stands = guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way); if stands then leap(stands .. " stands it"); return end end
     if r.time - r.spent >= LASTS and not r.spin then leap("the time is up") end
 end
 
 local function step()
     local d = T.dante(); if not d or d:get_address() ~= r.d:get_address() then finish("no Dante"); return end
     local n = node(r.e); if n ~= r.last then r.last = n; if #r.nodes < 30 then r.nodes[#r.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), r.t) end end
-    r.t = r.t + 1
+    r.t = r.t + 1; if not r.sent then guarded("ride: swords", T.spareSwords, d, r.e, true) end
     if r.phase == "kick" then
         if r.sent then finish(r.why .. ", the leap sent it off") return end
         r.tries = r.tries + 1; if r.tries > TRIES then finish(r.why .. ", the leap missed it") return end

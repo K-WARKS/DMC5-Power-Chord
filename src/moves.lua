@@ -1,4 +1,4 @@
--- moves 39
+-- moves 40
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -609,6 +609,44 @@ local tests = (function()
     end }
 end)()
 
+-- The ridden body rams whom it meets on its way (K: 50 damage, else as the kicked body does): the same made-up hit, but no kick has been there to copy it from, so Dante's half of it is made here, too
+local riding = (function()                                -- parts of their own again: 200 locals
+    local RAM = 50.0
+    local rams                                           -- { d, e, hit, met, passed, r, t, n }
+    local function unram() local f = rams; rams = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, x[1], x[2], x[3]) end end return f and f.n or 0 end
+    local function ram(d, e)
+        unram(); heavy(d, e, RAM); local rsc, hc, go = d:call("get_cachedRequestSetCollider"), d:call("get_cachedHitController"), d:call("get_GameObject")
+        local ok, why = pcall(function() blow = copyOf(rsc:call("getRequestSetUserData(System.UInt32)", SET)); blow:set_field("DamageValue", RAM) end); putBack(); if not ok then error(why) end
+        local h, j = sdk.create_instance("app.HitInfo"):add_ref(), go:call("get_Transform"):call("getJointByName", "R_Foot"); h:call(".ctor")
+        for k, v in pairs({ AttackUserData = blow, AttackHitController = hc, AttackOwnerHitController = hc, AttackGameObject = go, AttackOwnerObject = go, AttackCollidable = rsc:call("getCollidable(System.UInt32, System.UInt32)", SET, 0), AttackJointA = j, AttackJointB = j }) do h:call("set_" .. k, v) end
+        rams = { d = d, e = e, hit = h, met = {}, passed = {}, r = radius(e), t = 0, n = 0 }
+    end
+    -- once a frame of the ride; q: the middle of the body, vx, vz: its way in this frame. Gives back who stands it, like a wall
+    local function knocks(q, vx, vz)
+        local f = rams; if not f then return nil end
+        f.t = f.t + 1; local mine, wall = spots(f.e, LIMBS), nil; mine[#mine + 1] = Vector3f.new(q.x, q.y + 0.5, q.z)
+        each(function(o)
+            local id = o:get_address(); if wall or id == f.e:get_address() then return end
+            local m = f.met[id]
+            if not m then
+                local far, at = between(mine, spots(o, BODY), o:call("get_position").y); local near = math.max(MEETS, radius(o) + f.r + 0.4); if far > near + 1.8 then return end
+                if not f.passed[id] then f.passed[id] = true; o:add_ref(); f.passed[#f.passed + 1] = { f.e, o, truce(f.e, o) }; f.passed[#f.passed + 1] = { f.d, o, truce(f.d, o) } end
+                if far > near then return end
+                m = { o = o, hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; f.n = f.n + 1; guarded("ram", meet, f, o, at)
+            end
+            if not lies(o) and (m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER) and touches(f, o, q, vx, vz) then wall = kindOf(o) .. (m.boss and ", a boss," or m.act and ", act " .. m.act .. "," or ", no answer,") end
+        end)
+        return wall
+    end
+    -- Devil Sword Dante's swords fly by themselves at whoever is near while he is in Gunslinger. Whom one has just stabbed they leave alone for a while: a list of theirs (DevilSwordSheathController.updateInterceptionAction, interceptionAttackLogs). The ridden one stays in it (K)
+    local function spareSwords(d, e, on)
+        local c = d:get_field(b("cachedMirageCtrl")); local l = c and c:call("get_interceptionAttackLogs"); if not l then return end
+        local go = e:call("get_GameObject"); local at = go:get_address()
+        for i = 0, l:call("get_Count") - 1 do local x = l:call("get_Item", i); local t = x and x:call("get_target"); if t and t:get_address() == at then x:call("set_timer", on and 1000.0 or 0.0); return end end
+        if on then local x = sdk.create_instance("app.DevilSwordSheathController.InterceptionAttackLog"):add_ref(); x:call(".ctor", go, 1000.0); l:call("Add", x) end
+    end
+    return { ram = ram, knocks = knocks, unram = unram, now = function() return rams end, spareSwords = spareSwords }
+end)()
 local worths, struck = {}, 0                              -- bullets with a damage of our own, by their HitController; how many of them hit
 -- Free Ride (src/free_ride.lua)
 local free = (function(...)
@@ -616,7 +654,7 @@ local free = (function(...)
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
      kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
-    truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
+    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, spareSwords = riding.spareSwords, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
@@ -702,8 +740,9 @@ end)
 
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType"), function(args) local store = thread.get_hook_storage(); local on = held() or fly; store.info, store.hc = on and args[3] or nil, on and args[2] or nil end, function(r)
     local store = thread.get_hook_storage(); local a = store.info
-    if a and fly and next(fly.met) then guarded("answer", function()                      -- what the body did to the one it met
-        local hc = sdk.to_int64(store.hc); for _, m in pairs(fly.met) do if m.hc == hc and not m.act then
+    local f = fly or riding.now()
+    if a and f and next(f.met) then guarded("answer", function()                          -- what the body did to the one it met
+        local hc = sdk.to_int64(store.hc); for _, m in pairs(f.met) do if m.hc == hc and not m.act then
             local info = sdk.to_managed_object(a); local u = info:call("get_AttackUserData"); if u and u:get_address() == blow:get_address() then m.act = num(info:get_field("DamageActType")); if m.act > 0x7FFFFFFF then m.act = -1 end end
         end end
     end) end

@@ -341,6 +341,16 @@ L = spin(); L.execute('rides(9); MOVES.dust = nil; rides(1); RAW = 0x20; rides(1
 L = onto(foe='MOVES.foe.e.get_type_definition = function() return { get_full_name=function() return "app.Em0200" end } end'); expect('no ride: a Riot', L.eval('MOVES.node'), 'BaseMove.Wait')
 L = onto(n=60); L.execute('RESET()'); expect('scripts reset: the lists as before', L.eval('MOVES.ignore.dante.demon'), None)
 
+print('-- what the ridden body rams')
+def rams(others, n=70, more=''): L = onto(n=60, before=others); L.execute('MOVES.onleap = function() reaction(MOVES.foe, "kick", 2) end; RAW = 0; ' + more + f'; for _=1,{n} do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end; rides(3)'); assert not errors(L), errors(L); return L
+L = rams('A = demon(0.4, 6, nil, true); A.node = "Locomotions.Walk"; B = demon(-0.5, 9, nil, true); C = demon(3, 8, nil, true)', 45); expect('each one in the way is hit once, the ride goes on through them', (len(who(L)), same(L, 1, 'A'), same(L, 2, 'B'), L.eval('MOVES.i'), L.eval('MOVES.d.z') > 9), (2, True, True, 21, True))
+g = lambda n: L.eval(f'MOVES.struck[1].f.AttackUserData.f.{n}'); expect('  50 damage, else as the kicked body does', tuple(map(g, ('DamageValue', 'DamageTypeBlown', 'DamageTypeLean', 'HitBackDir', 'HitStopTime'))), (50.0, 4, 2, 7, 0.0)); expect("  Balrog's stay as they were", (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.HitBackDir')), (80, 7)); expect('  Dante\'s half of the hit', (L.eval('MOVES.struck[1].f.AttackCollidable'), L.eval('MOVES.struck[1].f.AttackHitController == MOVES.struck[1].f.AttackOwnerHitController')), ('his leg', True)); expect('  they don\'t hold him up', (L.eval('MOVES.ignore.dante.other2'), L.eval('MOVES.ignore.demon.other2')), (4, 4))
+for what, how, want in (('a boss', 'A.boss = true', 'a boss'), ('one that only flinches', 'A.act = 2', 'act 2'), ('a guard', 'A.act = false', 'no answer')):
+    L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; ' + how); expect(what + ': he leaps off before it', (want in ends(L)[0], 'the leap sent it off' in ends(L)[0], 7 < L.eval('MOVES.d.z') < 9, L.eval('MOVES.ignore.dante.other2')), (True, True, True, None))
+L = rams('A = demon(0, 9, nil, true); A.act = 1; A.node = "Damages.DownLoopFaceUp"', 45); expect('one that lies is no wall', (len(who(L)), L.eval('MOVES.i')), (1, 21))
+L = rams('A = demon(0, 9, nil, true)', 120); expect('over: all as before', ('rammed 1' in ends(L)[0], L.eval('MOVES.ignore.dante.other2')), (True, None))
+L = rams('', 5); expect('the summoned swords leave the ridden one alone', (L.eval('#MOVES.logs'), L.eval('MOVES.logs[1].go.who'), L.eval('MOVES.logs[1].t')), (1, 'demon', 1000)); L.execute('RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('  after the ride no longer', (L.eval('#MOVES.logs'), L.eval('MOVES.logs[1].t'), len(ends(L))), (1, 0, 1))
+
 print('-- a demon for tests')
 CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '
 L = game(); L.execute(CL + CL + 'both(3)'); expect('two presses, two demons, 5 m away, not on one place', (L.eval('#MOVES.spawned'), round(math.hypot(L.eval('MOVES.spawned[1].x'), L.eval('MOVES.spawned[1].z')), 1), L.eval('MOVES.spawned[1].x * MOVES.spawned[2].x') < 0), (2, 5.0, True)); expect('  errors', errors(L), [])

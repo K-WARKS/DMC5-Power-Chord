@@ -235,17 +235,44 @@ for set_, gun in (('Left', 'R'), ('Right', 'L')):
     wrong, poses = [], {}
     for a in range(-180, 180, 10):
         L = time2(set_, (a, 6, 1.4), stick=a, fire=gun); w, off, _ = shot(L); poses.setdefault(L.eval('RR').pose, []).append(a)
-        if abs((w - a + 180) % 360 - 180) > 6 or off > 2 or not L.eval('T0.work ~= nil') or not L.eval('RR').back or errors(L): wrong.append((a, w, off, L.eval('RR').pose, errors(L)))
-    expect(f'the free gun ({gun}): every 10 degrees all round, barrel and bullet at him', wrong, []); print('   ', {('ahead', 'behind', 'left', 'right')[k]: v for k, v in poses.items()})
-L = time2('Left', (140, 6, 1.4), (-170, 6, 1.4), stick=175); expect('two behind him: the one where the stick points', (abs(shot(L)[0]) > 160, shot(L)[1]), (True, 0))
+        if abs((w - a + 180) % 360 - 180) > 6 or off > 32 or not L.eval('T0.work ~= nil') or not L.eval('RR').back or errors(L): wrong.append((a, w, off, L.eval('RR').pose, errors(L)))
+    expect(f'the free gun ({gun}): every 10 degrees all round, the bullet at him, the barrel at most 32 degrees off', wrong, []); print('   ', {('ahead', 'behind', 'left', 'right')[k]: v for k, v in poses.items()})
+L = time2('Left', (140, 6, 1.4), (-170, 6, 1.4), stick=175); expect('two behind him: the one where the stick points', (abs(shot(L)[0]) > 160, shot(L)[1] <= 15), (True, True))
 L.execute('stick(math.deg(0.5) + 135)'); L.execute('RR = twotime("Left", 40, "R")'); expect('  the stick to the other: that one', shot(L)[0] in range(134, 147), True)
 L.execute('stick(nil)'); L.execute('RR = twotime("Left", 40, "R")'); expect('  let go: it stays', shot(L)[0] in range(134, 147), True)
-L = time2('Left', (0, 6, 1.4), stick=-120); expect('nobody there: that way, into the air', shot(L), (-120, 0, 0))
-L = time2('Left', (30, 5, 1.4), (150, 5, 1.4), stick=150, fire='L'); expect('the gun ahead: at the one 30 degrees beside', (shot(L)[0] in range(26, 35), shot(L)[1]), (True, 0))
+L = time2('Left', (0, 6, 1.4), stick=-120); expect('nobody there: that way, into the air', (shot(L)[0], shot(L)[1] <= 2, shot(L)[2]), (-120, True, 0))
+L = time2('Left', (30, 5, 1.4), (150, 5, 1.4), stick=150, fire='L'); expect('the gun ahead: at the one 30 degrees beside', (shot(L)[0] in range(26, 35), shot(L)[1] <= 10), (True, True))
 L = time2('Left', (150, 5, 1.4), stick=150, fire='L'); expect('  nobody ahead: as the game does it', (L.eval('RR').x, L.eval('RR').whom), (9, 77))
-L = time2('Left', (-90, 6, 6.5), stick=-90); expect('one high up', (shot(L)[1] <= 3, errors(L)), (True, []))
+L = time2('Left', (-90, 6, 6.5), stick=-90); expect('one high up', (shot(L)[1] <= 20, errors(L)), (True, []))
 L = time2('Left', (-130, 6, 1.4), stick=-130); L.execute('MOVES.node, MOVES.b, MOVES.i = "BaseMove.Wait", 0, 0; for _=1,30 do MOVES.update(); MOVES.late() end'); expect('over: the arms are left alone again', errors(L), [])
 L = game(tune='time = false'); L.execute('stick(100)'); L.execute('RR = twotime("Left", 40, "R")'); expect('switched off: all the game\'s', (L.eval('RR').x, L.eval('RR').whom, errors(L)), (9, 77, []))
+L = time2('Left', (-60, 6, 1.4), stick=-60, fire='R'); L.execute("""STEP = 0; local q = MOVES.d; LEANS = {}
+  local function lean() local a = MOVES.arms.R; local y = math.deg(math.atan(-(1-2*(a.y*a.y+a.z*a.z)), -2*(a.x*a.z-a.w*a.y))) - math.deg(MOVES.d.yaw); return y end
+  stick(math.deg(0.5) + 170); local was = MOVES.pose; for i = 1, 40 do twotime("Left", 1); local base = ({ [0]=0, [1]=180, [2]=90, [3]=-90 })[POSE_NOW()]; LEANS[#LEANS + 1] = string.format("%d:%d", POSE_NOW(), math.floor((lean() - base + 180) % 360 - 180 + 0.5)) end""")
+l = [tuple(map(int, x.split(':'))) for x in L.eval('LEANS').values()]; k = next(i for i in range(1, len(l)) if l[i][0] != l[i - 1][0])
+expect('the pose changes: first back out of the lean, then into the new one', (abs(l[k - 2][1]) > 20, [abs(x[1]) for x in l[k:k + 5]] == sorted((abs(x[1]) for x in l[k:k + 5]), reverse=True), l[k + 4][1]), (True, True, 0)); print('   ', l[k - 2:k + 12])
+print("-- the pause menu's list of skills")
+def skills(four=True, tune='', player=1):
+    L = game(tune=tune); L.execute("""
+      local function g(id) return { call=function() return id end } end; local G = {}
+      local function info(n, id) local o = { name=n }; G[n] = o; o.get_field=function(_, k) return g(id) end; o.read_dword=function(_, a) return n * 1000 + a end; return o end
+      local make = sdk.create_instance; sdk.create_instance = function(k) if k == "via.Prefab" then local p; local o = { call=function(_, m, x) if m == "set_Path" then p = x elseif m == "get_Path" then return p end end }; o.add_ref=function() return o end; return o end
+        if k ~= "app.SkillInfo" then return make(k) end; local o = { mem={} }; o.add_ref=function() return o end; o.write_dword=function(_, a, x) assert(x >= 0 and a % 4 == 0 and a < 0x50); o.mem[a] = x end; o.get_field=function() return g("new") end; return o end
+      local t = { info(1, "b1d06fe8-d79c-49a5-8612-3075408d19dc"), info(2, "2442d35f-e2ce-4ac7-89a4-da4b518b0a89"), info(3, "1c7778a1-ce90-4f7a-9a22-0b130b85d849") }; if FOUR then t[4] = info(4, "a9cd7862-35da-42b3-be39-50fc5cd6489d") end; t[#t + 1] = info(5, "a999c845-24e6-4a22-bc74-a81d2b37f933"); ROWS = t
+      local function lst(t) return { call=function(_, m, i, x) if m == "get_Count" then return #t elseif m == "get_Item" then assert(i >= 0 and i < #t); return t[i + 1] elseif m == "Insert" then table.insert(t, i + 1, x) elseif m == "set_Item" then t[i + 1] = x end end } end
+      N = { TotalNum=10, PossessNum=#t, DataList=lst(t) }; local other = { get_field=function(_, k) return k == "DataList" and lst({ info(9, "x") }) end }; local page = { get_field=function(_, k) return N[k] end, set_field=function(_, k, x) N[k] = x end }
+      TEXTS = {}; local function text(id, nxt) local o; o = { get_type_definition=function() return { is_a=function(_, k) return k == "via.gui.Text" end } end, call=function(_, m, x) if m == "get_MessageId" then return g(id) elseif m == "get_Next" then return nxt elseif m == "set_Message" then TEXTS[#TEXTS + 1] = x end end }; return o end
+      local panel = { call=function(_, m) return m == "get_Child" and text("377e78b6-498e-4e4d-b4d6-76d82392b0fb", text("other", text("56831b68-28ab-4807-870f-a7c7882ee244"))) or nil end }
+      local ui = { get_field=function(_, k) return ({ playerID=PLAYER, categoryData=lst({ other, page }), descPanel=panel })[k] end }
+      local function run(n, ...) S = {}; local h = HOOK[n][1]; h[1]({ 0, ... }); h[2](0) end; run("app.ui3110GUI:setupSkillData", ui); run("app.ui3110GUI:setupSkillInfo", ui, panel); run("app.ui3110GUI:updateMemo", ui)
+      local function pre(p) return { call=function(_, m) return p end } end; PRE = { pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Trickster.pfb"), pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Gunslinger.pfb") }; local m = { get_field=function() return lst(PRE) end }; run("app.SkillMovieManager:requestReadyPrefab", m); run("app.SkillMovieManager:requestReadyPrefab", m)
+    """.replace('FOUR', str(four).lower()).replace('PLAYER', str(player))); return L
+order = lambda L: [x.name or (x.mem[0x10] - 0x10) // 1000 + .5 for x in L.eval('ROWS').values()]
+L = skills(); expect('Wild Stomp behind the plain shots, Twosome Stomp behind Honeycomb Fire', (order(L), L.eval('N.PossessNum'), L.eval('N.TotalNum'), errors(L)), ([1, 2, 1.5, 3, 4, 4.5, 5], 7, 12, []))
+expect('  the ids as they lie in memory', (hex(L.eval('ROWS[3].mem[0x20]')), hex(L.eval('ROWS[3].mem[0x24]')), hex(L.eval('ROWS[3].mem[0x28]'))), ('0x377e78b6', '0x4e4d498e', '0xd876d6b4'))
+expect('  names and texts', [x.split('\r\n')[0] for x in L.eval('TEXTS').values()], ['WILD STOMP', 'With Ebony & Ivory equipped:'] * 2); expect('  the page with the clips', [L.eval(f'PRE[{i}]:call("get_Path")').split('/')[-1] for i in (1, 2)], ['SkillMovieHolder_D_Trickster.pfb', 'PC_SkillMovieHolder_D_Gunslinger.pfb'])
+L = skills(four=False); expect('below level 4: Wild Stomp alone', (order(L), L.eval('N.PossessNum'), L.eval('N.TotalNum')), ([1, 2, 1.5, 3, 5], 5, 12))
+expect('switched off, or not Dante: nothing', (order(skills(tune='stomp = false')), order(skills(player=0))), ([1, 2, 3, 4, 5],) * 2)
 print('-- a demon for tests')
 CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '
 L = game(); L.execute(CL + CL + 'both(3)'); expect('two presses, two demons, 5 m away, not on one place', (L.eval('#MOVES.spawned'), round(math.hypot(L.eval('MOVES.spawned[1].x'), L.eval('MOVES.spawned[1].z')), 1), L.eval('MOVES.spawned[1].x * MOVES.spawned[2].x') < 0), (2, 5.0, True)); expect('  errors', errors(L), [])

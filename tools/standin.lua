@@ -160,6 +160,7 @@ do
 end
 -- Dante's own Twosome Time, one frame of it: the game picks the pose out of the stick, the script goes over that, the state changes when the motion is at its end; both arms where the pose has them. fire: which gun shoots
 do local M, at, POSES = MOVES, 0, { [0]={ "F&F", 0 }, [1]={ "F&B", 180 }, [2]={ "F&L", 90 }, [3]={ "F&R", -90 } }
+  function POSE_NOW() return ({ F=0, B=1, L=2, R=3 })[M.node:sub(-1)] end
   function twotime(set, n, fire)
     for _ = 1, n do
       if not M.arms then at = 0; M.pad, M.pose = 0, 0 end; M.arms = M.arms or {}; at = at + 1; M.b, M.i = 300, 9200

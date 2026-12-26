@@ -1,4 +1,4 @@
--- moves 26
+-- moves 27
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -63,7 +63,6 @@ local function wrap(a) return (a + 180.0) % 360.0 - 180.0 end
 local function yawOf(c) local z = c:call("get_GameObject"):call("get_Transform"):call("get_AxisZ"); return math.deg(math.atan(z.x, z.z)) end
 local function turn(c, yaw) local a = math.rad(yaw) / 2.0; c:call("set_rotation", Quaternion.new(math.cos(a), 0.0, math.sin(a), 0.0)) end
 local spotOf                                              -- below
-local TELL                                                -- one test
 local OTHER = { Chest = "Chest1" }                          -- Hell Judecca's chest has two joints and other names
 local function joint(c, n) local tr = c:call("get_GameObject"):call("get_Transform"); local j = tr:call("getJointByName", n) or OTHER[n] and tr:call("getJointByName", OTHER[n]); return j and j:call("get_Position") or error("no joint " .. n) end
 spotOf = function(e) local ok, j = pcall(joint, e, "Chest"); if ok then return j end; local q = e:call("get_position"); return Vector3f.new(q.x, q.y + 1.0, q.z) end
@@ -264,7 +263,7 @@ local function finish(why)
     local x = s; s = nil; if not x then return end
     guarded("release", release, x.e); putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
     local hp = guarded("hp", function() return x.e:call("get_hp") end)
-    guarded("tell", TELL); local met = {}; for k, n in pairs(x.met) do met[#met + 1] = n .. " " .. k end; if x.right > 0 then say("the right gun: %d shots at %s, its barrel off by %.0f degrees at most", x.right, table.concat(met, ", "), x.off) end; if x.walls > 0 then say("left out behind walls: %d", x.walls) end
+    local met = {}; for k, n in pairs(x.met) do met[#met + 1] = n .. " " .. k end; if x.right > 0 then say("the right gun: %d shots at %s, its barrel off by %.0f degrees at most", x.right, table.concat(met, ", "), x.off) end; if x.walls > 0 then say("left out behind walls: %d", x.walls) end
     say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
 
@@ -334,18 +333,6 @@ end
 
 -- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
 local gun                                                -- which gun is about to shoot, for the hook on getLockOnRangeInTarget
--- FOR ONE TEST: what becomes of the shots
-local SHOTLOG = { hits = {} }
-function SHOTLOG.hit(hc, info)
-    local id = num(info:call("get_AttackUserData"):get_field("AttackID")); if id ~= 1209 and id ~= 1211 then return end
-    local who = hc == s.hc and "under the boot" or s.other and s.other:call("get_cachedHitController"):get_address() == hc and "aimed at" or "another"
-    local k = (id == 1209 and "right gun: " or "left gun: ") .. who; SHOTLOG.hits[k] = (SHOTLOG.hits[k] or 0) + 1
-end
-function SHOTLOG.tell()
-    local t = {}; for k, n in pairs(SHOTLOG.hits) do t[#t + 1] = k .. " " .. n end
-    if #t > 0 then say("shots log: %s", table.concat(t, ", ")) end; SHOTLOG.hits = {}
-end
-TELL = SHOTLOG.tell
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
 local function bullet(id, from, x, y, z)
@@ -635,7 +622,6 @@ end) end end
 local thrown                                             -- the DamageInfo of the kick on the demon under the boot
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("getReactionDamageType"), function(args)
     local store = thread.get_hook_storage(); store.info = nil; if not s and not fly then return end
-    if s then guarded("hits", function() SHOTLOG.hit(sdk.to_int64(args[2]), sdk.to_managed_object(args[3])) end) end
     guarded("reaction", function()
         local hc = sdk.to_int64(args[2]); if flying(hc) or under(hc) then store.hc, store.info = hc, sdk.to_managed_object(args[3]) end
     end)
@@ -727,6 +713,10 @@ sdk.hook(sdk.find_type_definition("app.ui2027GUI"):get_method("updateMemo"), fun
     end) return r
 end)
 
+;(function(...)
+--@@SKILL_LIST@@
+end)({ guarded = guarded, on = function() return tune.stomp end })
+
 re.on_script_reset(function() if s then finish("script reset") end; putBack(); land(); slide, splat = nil, nil end)
 
 return {
@@ -737,7 +727,7 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        c, tune.time = imgui.checkbox("Twosome Time: both guns point at the demons they hit, all round", tune.time); ch = ch or c
+        c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end

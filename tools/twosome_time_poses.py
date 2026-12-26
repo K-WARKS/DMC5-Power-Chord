@@ -1,4 +1,4 @@
-"""How far Dante's arms can turn out of the poses of his own Twosome Time (SECTORS, UPS in src/twosome_time.lua): centimetres to head / other arm / body, and a picture.   usage: python3 tools/twosome_time_poses.py <pl0100_pc_moves.motlist.85> <out.png>"""
+"""How far Dante's arms can lean out of the poses of his own Twosome Time (LEAN in src/twosome_time.lua): centimetres to head / other arm / body by degrees, and a picture of what the script makes of twelve directions, from behind and from above.   usage: python3 tools/twosome_time_poses.py <pl0100_pc_moves.motlist.85> <out.png>"""
 import sys
 from arm_limits import *
 from PIL import ImageDraw
@@ -11,13 +11,19 @@ def clear(P,h):
     o='R_' if h=='L_' else 'L_'; W=world(BONES,P); v=skin(BODY,W,0); mv=np.array([x.startswith(h) and any(a in x for a in('Forearm','Hand','Palm','F1','F2','F3','Thumb')) for x in own_]); g=(np.c_[GUN[h]['pos'],np.ones(len(GUN[h]['pos']))]@mat(W[h+'WeaponHand'][0][0],W[h+'WeaponHand'][1][0]))[:,:3]; m=np.concatenate([v[mv],g])
     head=np.concatenate([skin(HEAD,W,0),skin(HAIR,W,0)[::4]]); oa=v[np.array([x.startswith(o) and any(a in x for a in('UpperArm','Forearm','Hand')) for x in own_])]; to=v[np.array([x in('Chest','Stomach','Waist','Hip') for x in own_])]
     return [cKDTree(x).query(m)[0].min()*100 for x in(head,oa,to)]
+LEAN={'R_':{0:(-45,25),90:(-10,40),180:(-40,0),-90:(-30,50)},'L_':{0:(-20,45),90:(-45,30),180:(-45,20),-90:(-5,40)}}; MOTION={'R_':{0:5000,90:5030,180:5020,-90:5010},'L_':{0:5040,90:5070,180:5060,-90:5050}}      # as in src/twosome_time.lua
+def pick(h,way):
+    t=[]
+    for pose,(a,b) in LEAN[h].items(): off=(way-pose+180)%360-180; lean=min(max(off,a),b); t.append((3*abs(off-lean)+abs(lean),pose,lean,off-lean))
+    return min(t)[1:]
 if __name__=='__main__':
-    VIEW['three']=(32,12); S=230; rows=[(0,0),(45,0),(-45,0),(0,40),(30,30),(-30,30),(0,-30)]; poses=[(5000,'R_'),(5010,'R_'),(5020,'R_'),(5030,'R_'),(5040,'L_'),(5050,'L_'),(5060,'L_'),(5070,'L_'),(5000,'L_'),(5040,'R_')]
-    im=Image.new('RGB',(S*len(poses),S*len(rows)))
-    for q,(i,h) in enumerate(poses):
-        P=local(ids[i],np.array([1.])); W=world(BONES,P); g=rm(W[h+'WeaponHand'][1][0])[:,0]*(1 if h=='L_' else -1)
-        print(i,ids[i].name,h,'yaw %.0f pitch %.0f'%(np.degrees(np.arctan2(g[0],g[2])),np.degrees(np.arcsin(g[1]))))
-        for ax,vals in (('side',[(s,0) for s in range(-60,61,15)]),('up',[(0,u) for u in range(-45,76,15)])):
-            t=[clear(arm(P,h,*x),h) for x in vals]; print('   ',ax,' '.join('%d:%.0f/%.0f/%.0f'%(x[0] or x[1],*y) for x,y in zip(vals,t)))
-        for r,(s,u) in enumerate(rows): im.paste(Image.fromarray(draw(bodies(arm(P,h,s,u),{(0,h)})[0],'three',S,span=2.6,mid=1.1)[0]),(q*S,r*S)); ImageDraw.Draw(im).text((q*S+4,r*S+3),'%d %s side %d up %d'%(i,h,s,u),fill=(120,0,0))
+    for h in('R_','L_'):
+        for pose,i in MOTION[h].items():
+            P=local(ids[i],np.array([1.])); print(h,pose,ids[i].name); print('    side',' '.join('%d:%.0f/%.0f/%.0f'%(x,*clear(arm(P,h,x,0),h)) for x in range(-45,46,15))); print('    up  ',' '.join('%d:%.0f/%.0f/%.0f'%(x,*clear(arm(P,h,0,x),h)) for x in range(-30,31,10)))
+    VIEW['back']=(180,18); VIEW['top']=(180,72); S=230; ways=[0,30,60,90,120,150,180,-150,-120,-90,-60,-30]; im=Image.new('RGB',(S*len(ways),S*4))
+    for r,h in enumerate(('R_','L_')):
+        for q,w in enumerate(ways):
+            pose,lean,off=pick(h,w); P=arm(local(ids[MOTION[h][pose]],np.array([1.])),h,lean,0)
+            for v,vw in enumerate(('back','top')): im.paste(Image.fromarray(draw(bodies(P,{(0,h)})[0],vw,S,span=2.0,mid=1.3)[0]),(q*S,(2*r+v)*S))
+            ImageDraw.Draw(im).text((q*S+4,2*r*S+3),'%s gun, demon at %d (left +)'%({'R_':'right','L_':'left'}[h],w),fill=(120,0,0)); ImageDraw.Draw(im).text((q*S+4,2*r*S+15),'pose %d, lean %d, bullet %d'%(pose,lean,off),fill=(90,90,90))
     im.save(sys.argv[2])

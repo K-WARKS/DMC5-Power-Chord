@@ -1,4 +1,4 @@
--- moves 30
+-- moves 31
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -374,7 +374,7 @@ local function sound(d, x) (d:call("get_GameObject"):call("getComponent(System.T
 -- What he says as the foot hits, where DMC3 has its line, too (its motion 8-39, frame 62; tools/dmc3mot.py sounds); K's pick: "Go back to hell!", "Sweet dreams!", "Adios!". A request of his voice list (snd_pl0100_v.wel) that plays one of four at random; the fourth, "Yes! Out of the ballpark!", is too slow (K).
 -- Which one it is the game hears at once, from the mark at the beginning of each recording, by which it moves his face: that one is marked dialog_s, the three dialog_l, in Devil Trigger, too. So when it comes it is stopped and asked for again; the game never takes the same one twice in a row
 local line = (function()
-    local SAYS, SLOW_ONE = 0x5C8DB572, "dialog_s"
+    local SAYS, SLOW_ONE, WAITS = 0x5C8DB572, "dialog_s", 2      -- WAITS: frames; asked for in the frame of the stop the new one is silent, too (K's test)
     local said, slow = nil, nil                          -- his line, for as long as it may still turn out the slow one: { d, t = frames, tries, slow }
     local x = { SAYS, HITS, SHOUT[3] }
     sdk.hook(sdk.find_type_definition("app.WwiseFacialController"):get_method("callbackMarkerInfo"), function(args)
@@ -387,8 +387,9 @@ local line = (function()
     local function listens()
         said.t = said.t + 1
         if said.slow and said.tries < 3 then
-            said.slow, said.tries = nil, said.tries + 1; local go = said.d:call("get_GameObject"); go:call("getComponent(System.Type)", sdk.typeof("app.WwiseContainerApp")):call("stopTriggered(System.UInt32, System.Single)", SAYS, 0.0); sound(said.d, x)
-        elseif said.t > 30 then said = nil end
+            said.slow, said.tries, said.again = nil, said.tries + 1, said.t + WAITS; local go = said.d:call("get_GameObject"); go:call("getComponent(System.Type)", sdk.typeof("app.WwiseContainerApp")):call("stopTriggered(System.UInt32, System.Single)", SAYS, 0.0)
+        elseif said.again == said.t then sound(said.d, x)
+        elseif said.t > 60 then said = nil end
     end
     return { x = x, said = function(d) said = { d = d, t = 0, tries = 0 } end, update = function() if said and not guarded("line", function() listens(); return true end) then said = nil end end }
 end)()

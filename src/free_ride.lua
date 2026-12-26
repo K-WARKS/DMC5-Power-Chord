@@ -12,12 +12,14 @@ local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
 local HELD, MISSES = 0.4, 4                              -- something else holds him up: he gets less than that part of his way, for so many frames
 local BLOW, TRIES = 80.0, 8                              -- the leap's damage; frames in which its hit may find the body
-local BACK = "BaseMove.Jump.JumpBack.Normal"             -- the game's own jump backwards
--- whom he can ride (first Hell Caina alone), and which way it lies in its two still poses, on its back and on its front: degrees from its root to the way from hip to chest (motions 601, 501; the root is under its hip)
+local BACK, FLIP, FROM = "BaseMove.Jump.JumpBack.Normal", 24, 5.0      -- the game's own jump backwards; in it DMC3's flip instead of the game's motion (0/1200), its way and its cancels are the game's; the frame before he leaves the ground
+-- whom he can ride (first Hell Caina alone), and which way it lies in its two still poses, on its back and on its front: degrees from its root to the way from hip to chest (motions 601, 501; the root is under its hip).
+-- From the files, not measured in the game: his joints are a frame late there, and moved by that the body shook more and more (K's first test)
 local KINDS = { ["app.Em0000"] = { 171.5, 4.0 } }
 local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; TempStatus.Fly: nor the body's
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }
+local flip = nil                                         -- { d, t }: the leap has begun, its motion has not
 local last = nil                                         -- his height a frame ago
 local function say(fmt, ...) T.log(string.format("ride: " .. fmt, ...)) end
 local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.0 - 2.0 * k) end
@@ -39,11 +41,6 @@ local function still(c) c:call("set_speedY", 0.0) end
 -- both flags are for one frame only
 local function status() guarded("ride: no fall", flag, r.d, "playerStatusTmp", NOFALL); guarded("ride: fly", flag, r.e, "tempStatus", FLY) end
 local function layer(c) return c:call("get_cachedMotion"):call("getLayer", 0) end
--- the hip as seen from the demon's root, and which way from its hip to its chest, as seen from there. It lies in one still pose; while it answers his landing the last still one counts
-local function pose(e)
-    local h, c, q, yaw = joint(e, "Hip"), joint(e, "Chest"), e:call("get_position"), yawOf(e); local x, z = round(-yaw, h.x - q.x, h.z - q.z)
-    return { x, z, wrap(math.deg(math.atan(c.x - h.x, c.z - h.z)) - yaw) }
-end
 
 -- On its back? While it still rolls out of its landing its chest says so (its Z points up then, in 601 as in the landings)
 local function faces(e)
@@ -54,7 +51,7 @@ end
 local function finish(why)
     local x = r; r = nil; if not x then return end
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
-    say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, table.concat(x.nodes, " > "))
+    say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, its hip %.2f m off at most; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.off, table.concat(x.nodes, " > "))
 end
 
 -- the lying demon he is about to come down on
@@ -70,10 +67,10 @@ end
 
 local function begin(d, e, far, fall)
     e:add_ref(); d:add_ref(); T.land(); local up, lay = faces(e), T.lies(e); local p, q = d:call("get_position"), e:call("get_position")
-    r = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
-          x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), pose = lay and pose(e) or { 0.0, 0.0, KINDS[T.kindOf(e)][up and 1 or 2] }, was = { q.x, q.z, yawOf(e) } }
+    r = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, off = 0.0, nodes = {},
+          x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = KINDS[T.kindOf(e)][up and 1 or 2], was = { q.x, q.z, yawOf(e) } }
     r.bare = d:get_field(b("currentWeaponL")) ~= 0 and BARE or 0
-    r.flip = math.abs(wrap(r.yaw - r.was[3] - r.pose[3])) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
+    r.flip = math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
     r.before = T.truce(d, e)
     e:call(T.FULL, sdk.create_managed_string(node(e):match("^(.*%.)") .. "DamageDownFace" .. (up and "Up" or "Down")), 0, 0.0, 3.0, 2, 0, true, true, false, 0)      -- its own answer to a shot (K's pick)
     d:call(T.FULL, sdk.create_managed_string(T.STATE), 0, 0.0, 3.0, 2, 0, true, true, false, 0)
@@ -87,13 +84,18 @@ local function leap(why)
     r.phase, r.why, r.tries = "kick", why, 0; T.arm(r.d, r.e, BLOW)
     for _, k in ipairs({ "inertiaVector", "inertiaVectorNew", "inertiaVectorReserved", "inertiaTmp" }) do guarded("ride: " .. k, function() r.d:call("set_" .. k, Vector3f.new(0.0, 0.0, 0.0)) end) end      -- else he takes the ride's way with him
     guarded("ride: jumps", function() r.d:call("clearJumpStatus", true) end)
-    r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0)
+    r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }
+end
+local function flips()
+    flip.t = flip.t + 1; local l = layer(flip.d)
+    if node(flip.d) == BACK and l:call("get_MotionBankID") == 0 and l:call("get_MotionID") == 1200 then l:call("changeMotion", T.BANK, FLIP, FROM, 3.0, 2, 1); flip = nil
+    elseif flip.t > 6 then say("no flip: %s, motion %d/%d", node(flip.d), l:call("get_MotionBankID"), l:call("get_MotionID")); flip = nil end
 end
 
 -- the body under him: its hip where his boots are, its length along his line
 local function drag(k)
-    local id = layer(r.e):call("get_MotionID"); if (id == 601 or id == 501) and node(r.e):find("DownLoopFace", 1, true) and r.t > 3 then r.pose = pose(r.e) end
-    local yaw = r.yaw + r.flip - r.pose[3]; local x, z = round(r.yaw, 0.0, AHEAD); local hx, hz = round(yaw, r.pose[1], r.pose[2]); x, z = r.x + x - hx, r.z + z - hz
+    if r.hip and k >= 1.0 then local h = joint(r.e, "Hip"); r.off = math.max(r.off, math.sqrt((h.x - r.hip[1]) ^ 2 + (h.z - r.hip[2]) ^ 2)) end      -- FOR TESTS: goes once K has seen it lie still
+    local yaw = r.yaw + r.flip - r.lies; local x, z = round(r.yaw, 0.0, AHEAD); x, z = r.x + x, r.z + z; r.hip = k >= 1.0 and { x, z } or nil
     if k < 1.0 then x, z, yaw = r.was[1] + (x - r.was[1]) * k, r.was[2] + (z - r.was[2]) * k, r.was[3] + wrap(yaw - r.was[3]) * k end
     turn(r.e, yaw); r.e:call("set_position", Vector3f.new(x, r.y, z)); guarded("ride: its fall", still, r.e)
 end
@@ -158,6 +160,7 @@ return {
     -- before the motions, once a frame; true: the ride is on
     update = function(may)
         if not r and may then guarded("ride: look", look) end
+        if flip and not guarded("ride: flip", function() flips(); return true end) then flip = nil end
         if r then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end end
         return r ~= nil
     end,

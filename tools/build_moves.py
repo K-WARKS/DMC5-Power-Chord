@@ -1,10 +1,11 @@
 """DMC3's moves for Dante as a motion list and motion bank of our own (private build only; the result is game data and stays out of the repo).
 usage: python3 tools/build_moves.py <out folder>       needs what tools/dante.py needs, and scipy
-Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), 20 and 21 Free Ride: he lands on the body (0-10), pushes off and rides (0-11), 22 and 23 the same without Ebony & Ivory in his hands, the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
+Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), 20 and 21 Free Ride: he lands on the body (0-10), pushes off and rides (0-11), 22 and 23 the same without Ebony & Ivory in his hands, 24 the leap off (0-9), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
 The base is the game's own motion of Honeycomb Fire (300/5210): its joints and its sequence tracks, with our times in them. Key places are lent within the motion, the tables keep their size."""
 import os, sys, struct
 from dante import *
 sys.path.insert(0, BL + '/build'); import build_motions as bm
+BASIC = motlist(R + 'animation/player/pl0100/motlist/pl0100_basic.motlist.85')[2]
 from twosome_pose import twosome, FIRE, SHOTS
 BANK, BASE, KICK_SET = 390, 5210, 470                    # 470: the right leg's round kick out of Balrog's combo B (pl0100_dante.rcol): shapes on the right shin and foot, and before him from the floor up
 FOOT, SHOT, KICK = (8, 33, 0, 20), (8, 34, 21, 36), (8, 39, 45, 105)
@@ -68,6 +69,14 @@ def edit(buf, m, hit, frames):
         else: struct.pack_into('<f', buf, H[0] + 12, end)
     assert not want, want
 
+def flip():
+    """DMC3's leap off the ride (0-9, a backflip) on the way of DMC5's own jump backwards (0/1200): height, distance, tracks and sounds are the game's. Both leave the ground at frame 6 and are upright again by 44; DMC5's comes down a little later, there DMC3's goes on slower and stops before its landing"""
+    m = BASIC[1200]; n = int(m.frames) + 1; t3 = [t if t <= 40 else 40 + (t - 40) * 8 / (n - 1 - 40) for t in range(n)]; mo = d3.motion(d3.pack(D3, 0)[9])
+    def at(t):
+        a = int(t); w = t - a; p, q = d3.world(par3, off3, mo, a), d3.world(par3, off3, mo, a + 1); o = p[0][1] * (1 - w) + q[0][1] * w
+        return [(rm(slerp(quat(x[0]), quat(y[0]), np.array(w))), x[1] * (1 - w) + y[1] * w - o) for x, y in zip(p, q)]
+    P, _ = retarget([at(t) for t in t3]); own = local(m, np.arange(0., n)); P = {k: tuple(np.array(x) for x in v) for k, v in P.items()}; P['root'] = own['root']; return P
+
 def build(out):
     up, ctr, tops = lift(); print('boot up by %.3f m; sole at x %.3f z %.3f; body face up %.3f, face down %.3f' % (up, ctr[0], ctr[2], *tops))
     bm.edit_clips = edit; hits, motions = [], []
@@ -79,6 +88,7 @@ def build(out):
         F = frames3([part], 0); F += [F[-1]] * HOLD
         P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0])
         for j, name in ((i, 'PC_Ride_%d'), (i + 2, 'PC_Ride_Bare_%d')): hit = dict(id=j, base=BASE, name=name % (i - 19)); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in P.items()}))
+    keep = bm.edit_clips; bm.edit_clips = lambda *a: None; hit = dict(id=24, base=1200, name='PC_Ride_Flip'); hits.append(hit); motions.append(bm.motion(hit, BASIC, flip())); bm.edit_clips = keep
     files = {'natives/x64/animation/player/pl0100/motlist/pl0100_pc_moves.motlist.85': bm.motion_list('pl0100_PC_Moves', hits, motions, ids[BASE].col[3]),
              'natives/x64/animation/player/pl0100/pl0100_pc_moves.motbank.1': bm.motion_bank([('Animation/Player/pl0100/motlist/pl0100_PC_Moves.motlist', BANK)])}
     for rel, data in files.items(): p = os.path.join(out, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(data); print(len(data), rel)

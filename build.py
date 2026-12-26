@@ -1,6 +1,6 @@
 """Builds the script (src/controls.lua goes into src/dante_power_chord.lua), checks it, and makes the release zips.   usage: python3 build.py
 dist/dante_power_chord.lua, dist/DMC5-Power-Chord-REFramework-<version>.zip, dist/DMC5-Power-Chord-Fluffy-<version>.zip.   Needs lupa (pip install lupa).
-python3 build.py --private <folder with natives/ from tools/build_moves.py and build_fire.py>: K's own version with DMC3's moves (src/moves.lua, the motions) in dist/private. Never published: the motions are game data."""
+python3 build.py --private <folder with natives/ from tools/build_moves.py and build_fire.py>: K's own version with DMC3's moves (src/moves.lua, src/twosome_time.lua, the motions) in dist/private. Never published: the motions are game data."""
 import os, re, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.abspath(__file__)); PRIVATE = sys.argv[2] if sys.argv[1:2] == ['--private'] else None
 DIST = os.path.join(ROOT, 'dist', 'private') if PRIVATE else os.path.join(ROOT, 'dist'); os.makedirs(DIST, exist_ok=True)
@@ -11,7 +11,7 @@ version = re.search(r'^-- v(\d+\.\d+\.\d+)', script, re.M)[1]
 assert script.count(version) >= 3, 'version line, log line and menu differ'
 natives = []
 if PRIVATE:
-    moves = text('src', 'moves.lua'); own = version + '-private.' + re.match(r'-- moves (\d+)\n', moves)[1]
+    moves = put(text('src', 'moves.lua'), '--@@TWOSOME_TIME@@', text('src', 'twosome_time.lua')); own = version + '-private.' + re.match(r'-- moves (\d+)\n', moves)[1]
     script = put(script.replace(version, own), '--@@MOVES@@', 'moves = (function()\n' + moves + 'end)()'); version = own
     natives = [os.path.relpath(os.path.join(r, f), PRIVATE).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(PRIVATE, 'natives')) for f in fs]; assert len(natives) == 3, natives
 else: script = put(script, '--@@MOVES@@\n\n', '')

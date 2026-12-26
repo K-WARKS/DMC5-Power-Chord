@@ -19,6 +19,7 @@ DMC5_FUNCS=<path to funcs.tsv>
 | `build_moves.py <out>` | DMC3's motions as a motion list and bank for DMC5's Dante, for the private build. `python3 build.py --private <out>` then puts them and `src/moves.lua` together. The result is game data: never in the repo. |
 | `test_moves.py dist/private/dante_power_chord.lua` | The moves against the stand-in game; `build.py --private` runs it. |
 | `twosome_pose.py <pl0100_pc_moves.motlist> <out.png>` | Twosome Stomp: Twosome Time's upper body on the stomp's legs with the stomp's left arm, in eight directions; as pictures, or `compose()` for the motions. |
+| `twosome_time_poses.py <pl0100_pc_moves.motlist> <out.png>` | The same for Dante's own Twosome Time: how far each arm can turn out of its poses (`src/twosome_time.lua`). |
 | `arm_limits.py <pl0100_pc_moves.motlist>` | How far the script may turn the right arm of the Twosome Stomp before it touches his head: `UPS` in `src/moves.lua`. |
 | `boot_distance.py` | How far from the middle of a thick lying demon the boot meets its body, by the direction Dante comes from: `OUT` in `src/moves.lua`. |
 | `build_fire.py <effect> <out>` | Balrog's fire for his burning straight kicks, moved to the right foot (private build). |

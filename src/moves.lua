@@ -1,4 +1,4 @@
--- moves 25
+-- moves 26
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -8,6 +8,7 @@
 -- Devil Sword Dante's summoned swords go on hitting the demon, but don't throw it: not off the boot, and not out of its flight from the kick. In Devil Trigger the kick throws harder.
 -- The kicked body is a projectile: every demon that it meets gets a hit of Dante's, once; it goes through them, and stops at big ones.
 -- TWOSOME STOMP. With another demon about, the right gun shoots that one with every shot of the left (motions 10 to 17, one for every 45 degrees; the arm does the rest up to the demon by itself). Whom: the one where the stick points, and with nobody there into the air that way; else the one he is locked on to, else the same as before, else the nearest.
+-- It comes with Gunslinger's level 4 (Customize names it there); the Wild Stomp is part of the style from the start, as in DMC3.
 -- He kicks when the presses stop, or when his time is up: the higher the style rank, the more he has.
 -- Dash, guard and jump are open in our motions' tracks and get him out; then this script only cleans up.
 local BANK, PATH = 390, "Animation/Player/pl0100/pl0100_PC_Moves.motbank"
@@ -49,7 +50,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false }
+local tune = { stomp = true, straight = false, time = true }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -318,9 +319,11 @@ local function aim(p)
     if not s.other then local a = math.rad(s.air); return Vector3f.new(p.x + math.sin(a) * 10.0, p.y, p.z + math.cos(a) * 10.0) end
     local ok, hp = pcall(s.other.call, s.other, "get_hp"); if not s.point or ok and hp > 0 then s.point = chestOf(s.other) end return s.point
 end
+-- Gunslinger's level: 0 to 3 for 1 to 4 (app.player.DanteData.StyleData.StyleLevel)
+local function master(d) return num(d:get_field(b("saveData")):get_field("GunSlinger"):get_field("Level")) >= 3 end
 -- the next shot
 local function shoot(d, l)
-    local got = guarded("other demon", function() if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", BANK, TWOSOME) then error("the game has the older motions still: restart it") end; return { other(d) } end) or {}
+    local got = guarded("other demon", function() if not master(d) then return {} end; if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", BANK, TWOSOME) then error("the game has the older motions still: restart it") end; return { other(d) } end) or {}
     local e, way = got[1], got[2]; s.air = got[3]
     if not e and not s.air then s.other, s.way = nil, nil; play(l, SHOT); return end
     if e and (not s.other or s.other:get_address() ~= e:get_address()) then e:add_ref(); s.met[kindOf(e)] = (s.met[kindOf(e)] or 0) + 1 end
@@ -332,11 +335,7 @@ end
 -- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
 local gun                                                -- which gun is about to shoot, for the hook on getLockOnRangeInTarget
 -- FOR ONE TEST: what becomes of the shots
-local SHOTLOG = { n = 0, none = 0, off = 0.0, hits = {}, kept = 0 }
-function SHOTLOG.asked(args)
-    SHOTLOG.n = SHOTLOG.n + 1; local w = SHOTLOG.want; if gun ~= 59 or not w then return end
-    local v = sdk.to_valuetype(args[5], "via.vec3"); SHOTLOG.off = math.max(SHOTLOG.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, v.x * w[1] + v.y * w[2] + v.z * w[3])))))
-end
+local SHOTLOG = { hits = {} }
 function SHOTLOG.hit(hc, info)
     local id = num(info:call("get_AttackUserData"):get_field("AttackID")); if id ~= 1209 and id ~= 1211 then return end
     local who = hc == s.hc and "under the boot" or s.other and s.other:call("get_cachedHitController"):get_address() == hc and "aimed at" or "another"
@@ -344,16 +343,9 @@ function SHOTLOG.hit(hc, info)
 end
 function SHOTLOG.tell()
     local t = {}; for k, n in pairs(SHOTLOG.hits) do t[#t + 1] = k .. " " .. n end
-    say("shots log: asked %d times, no entry %d, direction off by %.1f degrees, bullets told to spare the one below %d; hits: %s", SHOTLOG.n, SHOTLOG.none, SHOTLOG.off, SHOTLOG.kept, table.concat(t, ", ")); SHOTLOG.n, SHOTLOG.none, SHOTLOG.off, SHOTLOG.hits, SHOTLOG.kept = 0, 0, 0.0, {}, 0
+    if #t > 0 then say("shots log: %s", table.concat(t, ", ")) end; SHOTLOG.hits = {}
 end
 TELL = SHOTLOG.tell
--- FOR ONE TEST: the beat of the game's own Twosome Time, as it is
-do local beat, was = {}, nil
-sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("createShell(app.ShellTrack)"), function(args)
-    if gun then return end
-    guarded("beat", function() local id = num(sdk.to_managed_object(args[3]):get_field("ShellID")); if id ~= 58 and id ~= 59 then return end
-        local now = os.clock(); if was and now - was > 1.0 then beat = {} end; beat[#beat + 1] = string.format("%s%.0f", id == 58 and "L" or "R", was and #beat > 0 and (now - was) * 1000.0 or 0); was = now; if #beat == 24 then say("Twosome Time's beat, ms: %s", table.concat(beat, " ")); beat = {} end end)
-end, function(r) return r end) end
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
 local function bullet(id, from, x, y, z)
@@ -371,7 +363,7 @@ local function barrel(d)
 end
 local function fireRight()
     local p, bx, by, bz = barrel(s.d); local q = aim(p); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local n = math.sqrt(x * x + y * y + z * z)
-    SHOTLOG.want = { x / n, y / n, z / n }; s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(IVORY, "R_WeaponHand", x, y, z)
+    s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(IVORY, "R_WeaponHand", x, y, z)
 end
 -- The motions point every 45 degrees and level: the arm turns by what is missing up to the demon, while it moves, too. After the motion has set the joints; a frame in which it hasn't (a pause) is left alone, or the turns would add up
 local function times(a, b) return { a[1]*b[1]-a[2]*b[2]-a[3]*b[3]-a[4]*b[4], a[1]*b[2]+a[2]*b[1]+a[3]*b[4]-a[4]*b[3], a[1]*b[3]-a[2]*b[4]+a[3]*b[1]+a[4]*b[2], a[1]*b[4]+a[2]*b[3]-a[3]*b[2]+a[4]*b[1] } end      -- w, x, y, z
@@ -385,6 +377,11 @@ local function fine()
     local a, c, w = math.rad(s.fine[1]) / 2.0, -math.rad(s.fine[2]) / 2.0, math.rad(yaw + s.fine[1])      -- about y; then about the level axis across the arm
     local n = times(times({ math.cos(c), math.cos(w) * math.sin(c), 0.0, -math.sin(w) * math.sin(c) }, { math.cos(a), 0.0, math.sin(a), 0.0 }), { r.w, r.x, r.y, r.z }); s.wrote = n; u:call("set_Rotation", Quaternion.new(n[1], n[2], n[3], n[4]))
 end
+
+-- Dante's own Twosome Time (src/twosome_time.lua)
+local time = (function(...)
+--@@TWOSOME_TIME@@
+end)({ guarded = guarded, b = b, num = num, node = node, yawOf = yawOf, joint = joint, wrap = wrap, each = each, locked = locked, chestOf = chestOf, workOf = workOf, hidden = hidden, times = times, dante = getDante, on = function() return tune.time end, gun = function() return gun end })
 
 local function sounds(d, f)
     if s.burning then
@@ -618,15 +615,17 @@ local function flying(hc) return fly ~= nil and hc == fly.hc and not fly.down en
 local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
 
 -- A shot of Twosome Time goes at the first demon in the game's list within 50 degrees of its direction and 80 up or down, else straight on. Ours goes at the one we say
-sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("getLockOnRangeInTarget"), function(args) if gun then guarded("log", SHOTLOG.asked, args); return sdk.PreHookResult.SKIP_ORIGINAL end end, function(r)
-    if gun then local e = s.e; if gun == IVORY then e = s.other end; local w = e and guarded("whom", workOf, e); if not w then SHOTLOG.none = SHOTLOG.none + 1 end; return sdk.to_ptr(w and w:get_address() or 0) end return r
+sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("getLockOnRangeInTarget"), function(args) local arm = time.arm(); if gun or arm and (arm.e or arm.air) then return sdk.PreHookResult.SKIP_ORIGINAL end end, function(r)
+    if gun then local e = s.e; if gun == IVORY then e = s.other end; local w = e and guarded("whom", workOf, e); return sdk.to_ptr(w and w:get_address() or 0) end
+    local arm = time.arm(); if arm and (arm.e or arm.air) then local w = arm.e and guarded("whom", workOf, arm.e); return sdk.to_ptr(w and w:get_address() or 0) end return r
 end)
 
+-- The ignore list's number names what the other one does: 1 its attacks, 2 its being hit, 4 its pushing (HitController.onOverlapping, 0x1423766b0).
 -- The right gun's bullets went into the one under the boot (log: 265 of 422), though they were sent at the other one: a bullet is a ball of a quarter of a metre, 10 m a frame, and touched it on the way. They leave it alone: an entry in the bullet's own HitController, before its first frame
 do local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, via.Quaternion, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")
 if not made then say("error: no createShell to hook") else sdk.hook(made, function(args) end, function(r)
     if gun == IVORY and s and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
-        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); hc:call("addIgnoreHitObject", s.e:call("get_GameObject"), 1); SHOTLOG.kept = SHOTLOG.kept + (hc:call("isIgnoreHitObject", s.e:call("get_GameObject"), 1) and 1 or 0)
+        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); hc:call("addIgnoreHitObject", s.e:call("get_GameObject"), 2)
     end) end return r
 end) end end
 
@@ -712,6 +711,22 @@ sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"
     if s then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if s.phase ~= "kick" and x:read_qword(0x40) == s.at then x:set_field("Timer", 60.0) end end) end
 end, function(r) return r end)
 
+-- Customize, Gunslinger level 4: the game puts the text together weapon by weapon; under Ebony & Ivory's Honeycomb Fire (ReportSkillD_text_8200) comes a line like it with our name
+sdk.hook(sdk.find_type_definition("app.ui2027GUI"):get_method("updateMemo"), function(args) thread.get_hook_storage().ui = args[2] end, function(r)
+    guarded("level 4", function()
+        local function words(id) local g = ValueType.new(sdk.find_type_definition("System.Guid")); g:call(".ctor(System.String)", id); return sdk.find_type_definition("via.gui.message"):get_method("get(System.Guid)"):call(nil, g) or "" end
+        local text = words("4feea54a-69d6-4b05-9262-9f34dc6d344a")
+        local ui = sdk.to_managed_object(thread.get_hook_storage().ui); if text == "" then error("no text") end
+        local line = text:match("[^\r\n]+$"); local mine = line:gsub("<skill[^>]*>", "TWOSOME STOMP"); if mine == line then local i, j = line:find(words("a9cd7862-35da-42b3-be39-50fc5cd6489d"), 1, true); if i then mine = line:sub(1, i - 1) .. "TWOSOME STOMP" .. line:sub(j + 1) end end; if mine == line then error("another line than expected: " .. line) end
+        local four, seen, done = words("4b066dbb-d41f-45a1-9178-8f0f1d6e305f"), nil, false
+        local function walk(c) while c do local t = c:get_type_definition()
+            if t:is_a("via.gui.Text") then local m = c:call("get_Message") or ""; if m:find(four, 1, true) then seen = m end; local i, j = m:find(text, 1, true); if i then done = true end; if i and not m:find(mine, 1, true) then c:call("set_Message", sdk.create_managed_string(m:sub(1, j) .. (text:find("\r\n", 1, true) and "\r\n" or "\n") .. mine .. m:sub(j + 1))) end end
+            if t:is_a("via.gui.TransformObject") then walk(c:call("get_Child")) end; c = c:call("get_Next") end end
+        for _, k in ipairs({ "memoPanel", "descPanel" }) do local panel = ui:get_field(k); if panel then walk(panel:call("get_Child")) end end
+        if seen and not done then error("Honeycomb Fire isn't in it: " .. seen) end
+    end) return r
+end)
+
 re.on_script_reset(function() if s then finish("script reset") end; putBack(); land(); slide, splat = nil, nil end)
 
 return {
@@ -722,6 +737,7 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
+        c, tune.time = imgui.checkbox("Twosome Time: both guns point at the demons they hit, all round", tune.time); ch = ch or c
         c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end

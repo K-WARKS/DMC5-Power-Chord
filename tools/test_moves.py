@@ -222,6 +222,30 @@ L = twosome((90, 3, 1.3), more='O0.nowork = true'); expect('no entry of the game
 L = twosome((90, 3, 1.3), shots=1); L.execute('CLICK = "For tests: the stomp doesn\'t end, he shoots by himself (jump, dash or guard out; off again: the kick)"; MENU(); CLICK = nil; both(600)'); expect('the test switch: he goes on by himself', (L.eval('MOVES.i'), L.eval('#MOVES.rights') > 30), (12, True))
 L.execute('CLICK = "For tests: the stomp doesn\'t end, he shoots by himself (jump, dash or guard out; off again: the kick)"; MENU(); CLICK = nil; both(30)'); expect('  off again: the kick', (L.eval('MOVES.i'), errors(L)), (3, []))
 L = twosome((70, 3, 1.3), shots=1); L.execute('both(4); MOVES.pause = true; both(1); Q = MOVES.arm.y; both(30)'); expect('a pause doesn\'t turn the arm on and on', abs(L.eval('Q - MOVES.arm.y')) < 1e-6, True)
+L = twosome((90, 3, 1.3), more='DANTE.f["<saveData>k__BackingField"].f.GunSlinger.f.Level = 2'); expect('before Gunslinger level 4: the plain stomp', (L.eval('#MOVES.rights'), errors(L)), (0, []))
+print("-- Dante's own Twosome Time")
+def time2(set_, *others, stick=None, n=40, fire='R'):
+    L = game(); L.execute('MOVES.lock = false; MOVES.foe.hp = 0; MOVES.d.yaw = 0.5; MOVES.joints = nil')
+    for i, (a, m, h) in enumerate(others): t = .5 + math.radians(a); L.execute(f'T{i} = demon({L.eval("MOVES.d.x") + math.sin(t) * m}, {L.eval("MOVES.d.z") + math.cos(t) * m}, nil, true); T{i}.node = "Locomotions.Walk"; T{i}.h = {h}')
+    if stick is not None: L.execute(f'stick(math.deg(0.5) + {stick})')
+    L.execute(f'RR = twotime("{set_}", {n}, "{fire}")'); return L
+def shot(L):
+    r = L.eval('RR'); c, s = math.cos(.5), math.sin(.5); x, z = r.bx * c - r.bz * s, r.bx * s + r.bz * c; return round(math.degrees(math.atan2(r.x, r.z))), round(math.degrees(math.acos(max(-1, min(1, x * r.x + r.by * r.y + z * r.z))))), r.whom
+for set_, gun in (('Left', 'R'), ('Right', 'L')):
+    wrong, poses = [], {}
+    for a in range(-180, 180, 10):
+        L = time2(set_, (a, 6, 1.4), stick=a, fire=gun); w, off, _ = shot(L); poses.setdefault(L.eval('RR').pose, []).append(a)
+        if abs((w - a + 180) % 360 - 180) > 6 or off > 2 or not L.eval('T0.work ~= nil') or not L.eval('RR').back or errors(L): wrong.append((a, w, off, L.eval('RR').pose, errors(L)))
+    expect(f'the free gun ({gun}): every 10 degrees all round, barrel and bullet at him', wrong, []); print('   ', {('ahead', 'behind', 'left', 'right')[k]: v for k, v in poses.items()})
+L = time2('Left', (140, 6, 1.4), (-170, 6, 1.4), stick=175); expect('two behind him: the one where the stick points', (abs(shot(L)[0]) > 160, shot(L)[1]), (True, 0))
+L.execute('stick(math.deg(0.5) + 135)'); L.execute('RR = twotime("Left", 40, "R")'); expect('  the stick to the other: that one', shot(L)[0] in range(134, 147), True)
+L.execute('stick(nil)'); L.execute('RR = twotime("Left", 40, "R")'); expect('  let go: it stays', shot(L)[0] in range(134, 147), True)
+L = time2('Left', (0, 6, 1.4), stick=-120); expect('nobody there: that way, into the air', shot(L), (-120, 0, 0))
+L = time2('Left', (30, 5, 1.4), (150, 5, 1.4), stick=150, fire='L'); expect('the gun ahead: at the one 30 degrees beside', (shot(L)[0] in range(26, 35), shot(L)[1]), (True, 0))
+L = time2('Left', (150, 5, 1.4), stick=150, fire='L'); expect('  nobody ahead: as the game does it', (L.eval('RR').x, L.eval('RR').whom), (9, 77))
+L = time2('Left', (-90, 6, 6.5), stick=-90); expect('one high up', (shot(L)[1] <= 3, errors(L)), (True, []))
+L = time2('Left', (-130, 6, 1.4), stick=-130); L.execute('MOVES.node, MOVES.b, MOVES.i = "BaseMove.Wait", 0, 0; for _=1,30 do MOVES.update(); MOVES.late() end'); expect('over: the arms are left alone again', errors(L), [])
+L = game(tune='time = false'); L.execute('stick(100)'); L.execute('RR = twotime("Left", 40, "R")'); expect('switched off: all the game\'s', (L.eval('RR').x, L.eval('RR').whom, errors(L)), (9, 77, []))
 print('-- a demon for tests')
 CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '
 L = game(); L.execute(CL + CL + 'both(3)'); expect('two presses, two demons, 5 m away, not on one place', (L.eval('#MOVES.spawned'), round(math.hypot(L.eval('MOVES.spawned[1].x'), L.eval('MOVES.spawned[1].z')), 1), L.eval('MOVES.spawned[1].x * MOVES.spawned[2].x') < 0), (2, 5.0, True)); expect('  errors', errors(L), [])

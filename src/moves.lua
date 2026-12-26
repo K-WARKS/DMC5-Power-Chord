@@ -1,4 +1,4 @@
--- moves 40
+-- moves 41
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -638,14 +638,7 @@ local riding = (function()                                -- parts of their own 
         end)
         return wall
     end
-    -- Devil Sword Dante's swords fly by themselves at whoever is near while he is in Gunslinger. Whom one has just stabbed they leave alone for a while: a list of theirs (DevilSwordSheathController.updateInterceptionAction, interceptionAttackLogs). The ridden one stays in it (K)
-    local function spareSwords(d, e, on)
-        local c = d:get_field(b("cachedMirageCtrl")); local l = c and c:call("get_interceptionAttackLogs"); if not l then return end
-        local go = e:call("get_GameObject"); local at = go:get_address()
-        for i = 0, l:call("get_Count") - 1 do local x = l:call("get_Item", i); local t = x and x:call("get_target"); if t and t:get_address() == at then x:call("set_timer", on and 1000.0 or 0.0); return end end
-        if on then local x = sdk.create_instance("app.DevilSwordSheathController.InterceptionAttackLog"):add_ref(); x:call(".ctor", go, 1000.0); l:call("Add", x) end
-    end
-    return { ram = ram, knocks = knocks, unram = unram, now = function() return rams end, spareSwords = spareSwords }
+    return { ram = ram, knocks = knocks, unram = unram, now = function() return rams end }
 end)()
 local worths, struck = {}, 0                              -- bullets with a damage of our own, by their HitController; how many of them hit
 -- Free Ride (src/free_ride.lua)
@@ -654,10 +647,18 @@ local free = (function(...)
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
      kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
-    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, spareSwords = riding.spareSwords, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
+    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
+-- Devil Sword Dante's swords fly by themselves at whoever is near while he is in Gunslinger. The ridden one they leave alone (K): while they look for somebody, it can't be locked on to
+sdk.hook(sdk.find_type_definition("app.DevilSwordSheathController"):get_method("updateInterceptionAction"), function(args)
+    local store = thread.get_hook_storage(); store.works = nil; local h = free.holds(); if not h or h.sent then return end
+    guarded("swords", function()
+        local works = {}; store.works = works; local l = sdk.get_managed_singleton("app.LockOnTargetManager"):call("get_lockOnTargetList")
+        for i = 0, (l and l:call("get_Count") or 0) - 1 do local w = l:call("get_Item", i); local c = w and w:call("get_cachedCharacter"); if c and c:get_address() == h.at and w:get_field("IsLockOnEnable") == true then w:set_field("IsLockOnEnable", false); works[#works + 1] = w end end
+    end)
+end, function(x) for _, w in ipairs(thread.get_hook_storage().works or {}) do w:set_field("IsLockOnEnable", true) end return x end)
 
 re.on_pre_application_entry("UpdateMotion", function()
     line.update()

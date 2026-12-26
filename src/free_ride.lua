@@ -133,7 +133,7 @@ end
 local function finish(why)
     local x = r; r = nil; if not x then return end
     if x.scrapes then guarded("ride: silence", function() container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(x.scrapes), 0.15) end) end
-    x.rammed = (x.rammed or 0) + T.unram(); guarded("ride: swords", T.spareSwords, x.d, x.e, false)
+    x.rammed = (x.rammed or 0) + T.unram()
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
     say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, rammed %d; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.rammed, table.concat(x.nodes, " > "))
 end
@@ -247,7 +247,7 @@ end
 local function step()
     local d = T.dante(); if not d or d:get_address() ~= r.d:get_address() then finish("no Dante"); return end
     local n = node(r.e); if n ~= r.last then r.last = n; if #r.nodes < 30 then r.nodes[#r.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), r.t) end end
-    r.t = r.t + 1; if not r.sent then guarded("ride: swords", T.spareSwords, d, r.e, true) end
+    r.t = r.t + 1
     if r.phase == "kick" then
         if r.sent then finish(r.why .. ", the leap sent it off") return end
         r.tries = r.tries + 1; if r.tries > TRIES then finish(r.why .. ", the leap missed it") return end

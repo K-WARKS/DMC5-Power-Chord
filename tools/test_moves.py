@@ -349,7 +349,7 @@ for what, how, want in (('a boss', 'A.boss = true', 'a boss'), ('one that only f
     L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; ' + how); expect(what + ': he leaps off before it', (want in ends(L)[0], 'the leap sent it off' in ends(L)[0], 7 < L.eval('MOVES.d.z') < 9, L.eval('MOVES.ignore.dante.other2')), (True, True, True, None))
 L = rams('A = demon(0, 9, nil, true); A.act = 1; A.node = "Damages.DownLoopFaceUp"', 45); expect('one that lies is no wall', (len(who(L)), L.eval('MOVES.i')), (1, 21))
 L = rams('A = demon(0, 9, nil, true)', 120); expect('over: all as before', ('rammed 1' in ends(L)[0], L.eval('MOVES.ignore.dante.other2')), (True, None))
-L = rams('', 5); expect('the summoned swords leave the ridden one alone', (L.eval('#MOVES.logs'), L.eval('MOVES.logs[1].go.who'), L.eval('MOVES.logs[1].t')), (1, 'demon', 1000)); L.execute('RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('  after the ride no longer', (L.eval('#MOVES.logs'), L.eval('MOVES.logs[1].t'), len(ends(L))), (1, 0, 1))
+L = rams('A = demon(3, 9, nil, true)', 5); expect('the summoned swords leave the ridden one alone', (L.eval('swords()'), L.eval('swords()')), ('true false true',) * 2); expect('  only while they look', L.eval('tostring(MOVES.foe.lockable)'), 'true'); L.execute('RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('  after the ride no longer', (L.eval('swords()'), len(ends(L))), ('true true true', 1))
 
 print('-- a demon for tests')
 CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '

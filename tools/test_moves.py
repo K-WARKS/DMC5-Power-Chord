@@ -350,6 +350,10 @@ for what, how, want in (('a boss', 'A.boss = true', 'a boss'), ('one that only f
 L = rams('A = demon(0, 9, nil, true); A.act = 1; A.node = "Damages.DownLoopFaceUp"', 45); expect('one that lies is no wall', (len(who(L)), L.eval('MOVES.i')), (1, 21))
 L = rams('A = demon(0, 9, nil, true)', 120); expect('over: all as before', ('rammed 1' in ends(L)[0], L.eval('MOVES.ignore.dante.other2')), (True, None))
 
+print('-- the kick is for the one under him')
+OTHER = 'MOVES.ignore.dante.other2'
+L, hit = stomp(0, 'straight = true'); L.execute('A = demon(0, 40, nil, true); MOVES.ignore.dante.other2 = 4'); L.execute(ON); L.execute(KICKING); a = L.eval(OTHER); L.eval('reaction(MOVES.foe, "kick", 4)'); L.execute('both(60)'); expect('stomp: whoever stands near is left alone by it until it is over', (a, L.eval(OTHER), errors(L)), (6, 4, []))
+L = onto(n=60, before='A = demon(0, -3, nil, true)'); L.execute('MOVES.onleap = function() DURING = MOVES.ignore.dante.other2; reaction(MOVES.foe, "kick", 2) end; RAW = 0; rides(5); RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('ride: the same with the leap', (L.eval('DURING'), L.eval(OTHER), errors(L)), (2, None, []))
 print('-- demons in Devil Trigger')
 RAGE = '%s.sys:write_qword(0x10, 0x401)'
 L, hit = stomp(0, 'straight = true'); L.execute(ON); L.execute(RAGE % 'MOVES.foe'); L.execute(KICKING); expect('the one under the boot is thrown all the same', (L.eval('MOVES.set.DmgReactionValue'), L.eval('reaction(MOVES.foe, "kick", -1)')), (300, 4))

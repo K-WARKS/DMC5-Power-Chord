@@ -1,4 +1,4 @@
--- moves 43
+-- moves 44
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -208,7 +208,20 @@ local function war(d, e, before)
     end
 end
 local changed, kickId = {}, nil                          -- Balrog's own numbers, put back after the kick; the number by which its hit is known
-local function putBack() for i = #changed, 1, -1 do local c = changed[i]; pcall(c[1].set_field, c[1], c[2], c[3]) end; changed = {} end
+-- The kick and the leap are for the one under him alone: set 470 reaches a good way before him and hit whoever stood there, too (K). So until the numbers go back Dante's hits leave all the others alone (his ignore list, 2; his guns and swords have lists of their own); the body still hits them, that hit goes past the lists
+local function alone(d, e)
+    local hc, at, list = d:call("get_cachedHitController"), e:get_address(), { d = d }; changed.others = list
+    each(function(o)
+        if o:get_address() == at then return end
+        local go, was = o:call("get_GameObject"), 0; for _, k in ipairs({ 1, 2, 4 }) do if hc:call("isIgnoreHitObject", go, k) then was = was | k end end
+        o:add_ref(); list[#list + 1] = { o, was }; hc:call("addIgnoreHitObject", go, was | 2)
+    end)
+end
+local function putBack()
+    for i = #changed, 1, -1 do local c = changed[i]; pcall(c[1].set_field, c[1], c[2], c[3]) end
+    local list = changed.others; changed = {}
+    for _, x in ipairs(list or {}) do guarded("others", function() local hc, go = list.d:call("get_cachedHitController"), x[1]:call("get_GameObject"); hc:call("removeIgnoreHitObject(via.GameObject)", go); if x[2] ~= 0 then hc:call("addIgnoreHitObject", go, x[2]) end end) end
+end
 -- Balrog in hand (K): the kick is one of his strikes, with his fists and in kick mode: it counts for the flames (strike), hits a quarter harder, and while they burn it is the burning one of Capcom's two versions (set 471 against 470: 80 to 110 damage, 250 to 450 on a guard, 64 to 88 for the Devil Trigger, fire)
 local BALROG, GLOVES, BURNS = 3, 1.25, { DamageValue = 110.0 / 80.0, GuardDmgValue = 450.0 / 250.0, DevilTriggerAdd = 88.0 / 64.0 }
 local gloves                                             -- app.WeaponBalrog, from the hook below
@@ -252,6 +265,7 @@ local function heavy(d, e, damage)                       -- damage: the leap off
     if burning then put("AttrElement", 0) end
     if damage then put("DamageValue", damage) else s.burning = burning end
     if devil(d) and not HEAVIES[kindOf(e)] then put("BlownTransType", DT_THROW) end
+    guarded("the kick is for one", alone, d, e)
 end
 
 -- The Hellbat. Capcom: a blow that would kill it leaves it at 1 health; it comes down, arms itself (the action Em0801Explode in its states on the ground: health at most 1, weak spot not broken), swells for a second, and goes off after four, on the hard modes after two.

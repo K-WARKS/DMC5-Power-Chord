@@ -1,4 +1,4 @@
--- moves 31
+-- moves 32
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -381,7 +381,7 @@ local line = (function()
         if said then guarded("mark", function()
             local m = sdk.to_managed_object(args[3]); if num(m:call("get_TriggerId")) & 0xFFFFFFFF ~= SAYS then return end
             slow = slow or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, SLOW_ONE) & 0xFFFFFFFF
-            local mark = num(m:call("get_MarkerHash")) & 0xFFFFFFFF; said.slow = mark == slow; say("his line: mark %08X after %d frames%s", mark, said.t, said.slow and ", the slow one: again" or "")
+            said.slow = num(m:call("get_MarkerHash")) & 0xFFFFFFFF == slow
         end) end
     end, function(r) return r end)
     local function listens()
@@ -614,6 +614,7 @@ end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, y
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
+re.on_application_entry("LateUpdateBehavior", function() free.late() end)
 
 re.on_pre_application_entry("UpdateMotion", function()
     line.update()

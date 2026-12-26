@@ -9,10 +9,11 @@ local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his f
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
 local FASTER, FASTEST, TURNS, LASTS = 0.01 * PACE, 0.215 * PACE, 6.0, 110.0      -- metres a frame, more in every frame, and at most; degrees a frame; frames
 local AHEAD = 0.25                                       -- the body's hip lies so far before the middle of him: his right boot is over its stomach, the left one over its thighs
--- The spin, once a ride, with Ebony & Ivory: from so many frames into the ride on, a press before counts then. For 60 frames he shoots, then pushes once more and turns on until he looks ahead again; he turns to his right, a round in 28 frames, and the body on his toe with him, while the way goes on. The ride's clock stands still
+-- The spin, once a ride, with Ebony & Ivory: from so many frames into the ride on, a press before counts then. For 60 frames he shoots, then pushes once more and turns on until he looks ahead again; he turns to his right, a round in 28 frames, and the body on his toe with him, while the way goes on. The ride's clock runs on, as in DMC3: the spin is finished, then he leaps off if the time is up. In Devil Trigger it stands still in the spin
 local READY, SHOOTS, WHOLE, ROUND = 29.0, 60.0, 84.0, 28.0
--- a round's shots: frame, left gun?, where the barrel points then, seen from him (out of motion 25; all level within 5 degrees)
-local SHOTS = { { 0.0, false, 1.0 }, { 6.0, true, 169.0 }, { 14.0, false, 85.0 }, { 20.0, true, -102.0 } }
+-- a round's shots (DMC3's script of 8-55): frame, left gun?, where the barrel points then, seen from him (out of motion 25; all level within 5 degrees)
+local SHOTS = { { 0.0, false, 1.0 }, { 6.0, true, 169.0 }, { 13.0, false, 85.0 }, { 20.0, true, -102.0 } }
+local BANG = "SND_DF_WP_GUN_SHOT"                         -- the sound of a plain shot, the same for both guns. The bullets' own is Twosome Time's: Ebony's a heavy one of 2.5 s, over which Ivory's isn't heard (K)
 local WORTH, CONE, STEEP, SEES = 50.0, 45.0, 60.0, 30.0    -- damage of each; it takes the nearest demon within so many degrees beside its barrel, over or under it, metres
 local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead ends it, looked for at that height; a fall so deep, too
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
@@ -28,7 +29,7 @@ local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoA
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }
 local flip = nil                                         -- { d, t }: the leap has begun, its motion has not
-local last = nil                                         -- his height a frame ago
+local last, before = nil, nil                            -- his height a frame ago, his place
 local function say(fmt, ...) T.log(string.format("ride: " .. fmt, ...)) end
 local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.0 - 2.0 * k) end
 local function round(a, x, z) a = math.rad(a); return x * math.cos(a) + z * math.sin(a), -x * math.sin(a) + z * math.cos(a) end      -- out of what one who looks that way has to his left and ahead, into the world
@@ -175,7 +176,7 @@ end
 
 -- the leap: the stomp's kick with less damage, asked for from here, and the game's jump backwards
 local function leap(why)
-    r.phase, r.why, r.tries = "kick", why, 0; if r.spin then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); drag(1.0) end; T.arm(r.d, r.e, BLOW)
+    r.phase, r.why, r.tries = "kick", why, 0; if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; T.arm(r.d, r.e, BLOW)
     for _, k in ipairs({ "inertiaVector", "inertiaVectorNew", "inertiaVectorReserved", "inertiaTmp" }) do guarded("ride: " .. k, function() r.d:call("set_" .. k, Vector3f.new(0.0, 0.0, 0.0)) end) end      -- else he takes the ride's way with him
     guarded("ride: jumps", function() r.d:call("clearJumpStatus", true) end)
     r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }; guarded("ride: off", off)
@@ -197,20 +198,21 @@ local function shot(d, left, way)
     end)
     if not best then bx, bz = round(way, 0.0, 1.0); by = 0.0 end
     r.spin.shots = r.spin.shots + 1; if best then r.spin.aimed = r.spin.aimed + 1 end
-    T.shoot(d, left, bx, by, bz, best, r.e, WORTH)
+    T.shoot(d, left, bx, by, bz, best, r.e, WORTH, BANG)
 end
-local function spins(d, l, dt)
-    local s = r.spin; s.t = s.t + dt
-    while true do                                        -- the shots; not by the joints, they are a frame late: which way the barrel points is in the table
+-- The shots, once the motions have set his joints: before that they are where they were a frame ago, and the flash hangs a quarter of a metre behind the gun
+local function shots()
+    local d, s = r.d, r.spin
+    while true do                                        -- which way the barrel points is in the table
         local x = SHOTS[s.shots % #SHOTS + 1]; local at = math.floor(s.shots / #SHOTS) * ROUND + x[1]; if at >= SHOOTS or s.t < at + 1.0 then break end
         local n = s.shots; if not guarded("ride: shot", function() shot(d, x[2], r.yaw - 360.0 / ROUND * at + x[3]); return true end) then s.shots = n + 1 end
     end
+end
+local function spins(d, l, dt)
+    local s = r.spin; s.t = s.t + dt
     if not s.pushes and s.t >= SHOOTS then s.pushes = true; play(l, RIDES, 5.0) end      -- blended over 5 frames, as in DMC3
     r.face = wrap(r.yaw - 360.0 / ROUND * s.t)
     if s.pushes and not s.pushed and s.t >= SHOOTS + PUSHES then s.pushed = true; sound(d, WHOOSH); if not r.air then guarded("ride: dust", dust, START) end end
-    if s.t >= 20.0 and not s.told then s.told = true; guarded("ride: guns", function()      -- FOR ONE TEST: are they drawn (K saw none during the ride)
-        local x, w = d:call("get_playerTrack"), d:get_field(b("weaponL_00")):get_field("Obj"); say("guns: track %s, forced %s, timer %s, drawn %s", tostring(x and x:get_field("ConstLongWeapon")), tostring(d:get_field(b("forceConstLongWep"))), tostring(d:get_field(b("weaponLNotDrawTimer"))), tostring(w and w:call("get_drawSelf")))
-    end) end
     if s.t >= WHOLE then say("spin over: %d shots, %d of them at demons, %d hits", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw end
 end
 
@@ -219,7 +221,7 @@ local function ride(d, l, dt)
     if pad:get_field(b("buttonTriggerFlags")) & T.jump() ~= 0 then leap("Jump"); return end
     if pad:get_field(b("buttonTriggerFlags")) & T.gun() ~= 0 then r.pressed = true end
     if r.pressed and not r.spun and r.time >= READY and r.bare == 0 then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0 }; T.hits(true); play(l, SPINS) end
-    if r.spin then spins(d, l, dt); r.spent = r.spent + dt
+    if r.spin then spins(d, l, dt); if T.devil(d) then r.spent = r.spent + dt end
     elseif not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end
     if not r.spin then r.face = r.yaw end
     r.v = math.min(FASTEST, r.v + FASTER * dt); r.time = r.time + dt; r.most = math.max(r.most, r.v)
@@ -254,7 +256,7 @@ local function step()
         if bank == T.POSE_BANK and id == T.POSE then play(l, LANDS); r.phase = "land" elseif r.t > 12 then finish("the state never came: " .. node(d)); return end
     elseif bank ~= T.BANK or id ~= r.which then finish("he was taken off: " .. node(d)); return end
     local dt = math.max(0.0, math.min(4.0, (d:call("get_deltaSec") or 0.0) * 60.0)); r.f = r.f + dt
-    if not (T.lies(r.e) or T.lands(r.e)) then finish("it lies no more: " .. n); return end
+    if r.t > 4 and not (T.lies(r.e) or T.lands(r.e)) then finish("it lies no more: " .. n); return end
     if r.phase == "land" and not r.down and r.f >= DOWN then r.down = true; sound(r.e, THUD) end
     if r.phase == "land" and id == r.which and f >= STANDS then play(l, RIDES); r.phase = "ride" end
     if r.phase == "ride" and dt > 0.0 then ride(d, l, dt); if r.phase == "kick" then d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); return end end
@@ -263,9 +265,22 @@ local function step()
     drag(math.min(1.0, r.f / SNAP))
 end
 
+-- In Devil Trigger Jump held is his glide, which begins once it has been held for a while (devilGlidePressTimer, updateDevilGlideCancel) and carries him over the demon. As long as he is over one he can ride, or on his way down to one, that time doesn't begin
+local HEADS, OVER, AROUND = 30.0, 6.0, 1.5               -- frames of his way that are looked ahead, metres over it at most, metres beside his way
+local function noGlide(d, p, vx, vz)
+    if not T.devil(d) or d:call("isGround") or d:get_field(b("padInput")):get_field(b("buttonOnFlags")) & T.jump() == 0 then return end
+    vx, vz = vx * HEADS, vz * HEADS; local n = vx * vx + vz * vz; local over = false
+    each(function(e)
+        if over or not KINDS[T.kindOf(e)] or T.down(e) == nil and not rises(e) then return end
+        local q = e:call("get_position"); local x, z = q.x - p.x, q.z - p.z; if p.y - q.y < -0.2 or p.y - q.y > OVER then return end
+        local k = n > 0.0001 and math.max(0.0, math.min(1.0, (x * vx + z * vz) / n)) or 0.0; over = (x - vx * k) ^ 2 + (z - vz * k) ^ 2 < AROUND * AROUND
+    end)
+    if over then d:call("set_devilGlidePressTimer", 0.0) end
+end
 local function look()
-    local d = T.dante(); if not d then last = nil; return end
-    local p = d:call("get_position"); local fall = last and last - p.y or 0.0; last = p.y
+    local d = T.dante(); if not d then last, before = nil, nil; return end
+    local p = d:call("get_position"); if before then guarded("ride: glide", noGlide, d, p, p.x - before[1], p.z - before[2]) end; before = { p.x, p.z }
+    local fall = last and last - p.y or 0.0; last = p.y
     if fall < 0.005 or fall > 1.0 or d:call("isGround") or num(d:get_field(b("_currentDevilTrigger"))) == 2 then return end
     if d:get_field(b("padInput")):get_field(b("buttonOnFlags")) & T.jump() == 0 then return end
     local e, far = under(d); if not e or p.y - e:call("get_position").y > ABOVE + fall then return end
@@ -284,6 +299,8 @@ return {
         if r then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end end
         return r ~= nil
     end,
+    -- after the motions
+    late = function() if r and r.spin and r.phase == "ride" then guarded("ride: shots", shots) end end,
     -- the game's own steps ask for the flags, too
     status = function() if r and r.phase ~= "kick" then status() end end,
     finish = finish }

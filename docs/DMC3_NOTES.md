@@ -39,10 +39,10 @@ em005 and all from em010 on: never. The factory (0x2ad6e0, table 0x5f6350) has t
 |---|---|---|
 | lands | 0-10, 0-30 | both feet on the body, left foot down to the floor |
 | pushes off, rides | 0-11, 91-232 | left foot pushes at 101 to 111, settled sideways from 141; loops from 186. Speed 0, +1 cm per frame each frame, up to 21.5 (12.9 m/s); some 21 m in all |
-| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28 to his right (-12.857 degrees a frame, at 0x229560; 8-55 begins unblended, 0-11 after it blends over 5), then on until he looks ahead again (15 degrees). Four shots a round, at 0, 6, 14 and 20, right and left hand in turn (from the recoil in the motion). Then 0-11 again from its beginning, blended: he pushes once more |
+| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28 to his right (-12.857 degrees a frame, at 0x229560; 8-55 begins unblended, 0-11 after it blends over 5), then on until he looks ahead again (15 degrees). Four shots a round, at 0, 6, 13 and 20 (its script, step 03 with 28), right and left hand in turn (from the recoil in the motion). Then 0-11 again from its beginning, blended: he pushes once more |
 | jumps off | 0-9 from 7 | away from the way he rode |
 - **Steering:** he turns towards the stick by up to 6 degrees a frame, for 110 frames; after a spin no more.
-- **End:** after 110 frames (a spin is finished first), up to four times sooner when he is stopped (slower than half speed, a wall); on Jump; when the enemy is gone.
+- **End:** after 110 frames, which run on in the spin, too (0x2870, counted down in every state at 0x229888); a spin is finished first, so with one begun at 29 he leaps right after it, at 113, up to four times sooner when he is stopped (slower than half speed, a wall); on Jump; when the enemy is gone.
 - In 8-55 the toes are at floor height (3 cm), in 0-11 at 29: when put on a body, 8-55 has to be raised by 26.
 - **The basic Hell's motions lying down** (`em000.pac`, slot 35): two loops (55, 56), two short hits (57, 58), and the writhing (29, 30), missed at first. DMC5's have 501, 601, 503, 603.
 - **Which demons** (read 2026-12-26): the same question as for the stomp (+0x104, now with 2), the same answer: the ordinary Hells but for Greed, on their backs or fronts.

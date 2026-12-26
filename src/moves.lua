@@ -1,4 +1,4 @@
--- moves 38
+-- moves 39
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -335,10 +335,13 @@ end
 local gun, whom, leave, worth                            -- which gun is about to shoot, at whom, whom its bullet goes through, its damage: for the hooks on getLockOnRangeInTarget and createShell
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
-local function bullet(d, id, from, x, y, z, at, through, damage)
+local function gunOf(d, id) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)):get_field("Obj"); if w and w:get_type_definition():get_full_name() == (id == EBONY and "app.WeaponEbony" or "app.WeaponIvory") then return w end end end
+-- bang: another sound than the bullet's own, by the name of the game's event
+local function bullet(d, id, from, x, y, z, at, through, damage, bang)
     if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize") end
-    track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
+    local w = bang and guarded("gun", gunOf, d, id); track:set_field("CallSE", w == nil or w == false); track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
     track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); gun, whom, leave, worth = id, at, through, damage; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
+    if w then w:call("soundTrigger(System.String)", sdk.create_managed_string(bang)) end
 end
 local function fire()
     local h, c, m = joint(s.d, "L_WeaponHand"), joint(s.e, "Chest"), joint(s.e, "Stomach"); bullet(s.d, EBONY, "L_WeaponHand", (c.x + m.x) / 2.0 - h.x, (c.y + m.y) / 2.0 - h.y, (c.z + m.z) / 2.0 - h.z, s.e); s.shots = s.shots + 1
@@ -611,7 +614,7 @@ local worths, struck = {}, 0                              -- bullets with a dama
 local free = (function(...)
 --@@FREE_RIDE@@
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
-    shoot = function(d, left, x, y, z, at, through, damage) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage) end,
+    shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
      kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
     truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
@@ -629,7 +632,7 @@ re.on_pre_application_entry("UpdateMotion", function()
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
 
-re.on_pre_application_entry("LateUpdateBehavior", function() if s and s.fine and (s.phase == "shot" and s.way or math.abs(s.fine[1]) + math.abs(s.fine[2]) > 0.5) then guarded("arm", fine) end end)
+re.on_pre_application_entry("LateUpdateBehavior", function() free.late(); if s and s.fine and (s.phase == "shot" and s.way or math.abs(s.fine[1]) + math.abs(s.fine[2]) > 0.5) then guarded("arm", fine) end end)
 
 -- The Gunslinger action without a direction (PlayerDante.checkSpecial0; it has asked for the buttons and the cancel windows already). While he stomps, a press is a shot and nothing else
 sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0"), function(args)

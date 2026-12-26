@@ -1,4 +1,4 @@
--- moves 35
+-- moves 36
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -50,7 +50,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, ride = true, onPush = 2, onLeap = 2, riding = 1, pushSays = 2, leapSays = 1 }
+local tune = { stomp = true, straight = false, time = true, ride = true, onPush = 2, onLeap = 4 }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -774,8 +774,9 @@ return {
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.ride = imgui.checkbox("Free Ride: land on a Hell Caina that lies with Jump held (Jump again: off)", tune.ride); ch = ch or c
-        for _, x in ipairs({ { "onPush", "on top at the push" }, { "onLeap", "at the leap off" }, { "riding", "sound of the ride" }, { "pushSays", "he says at the push" }, { "leapSays", "he says at the leap off" } }) do
-            local names = {}; for i, y in ipairs(free.lists[x[1]]) do names[i] = y[1] end; c, tune[x[1]] = imgui.combo("Free Ride: " .. x[2], tune[x[1]], names); ch = ch or c
+        for _, x in ipairs({ { "onPush", "push" }, { "onLeap", "leap" } }) do
+            local names = {}; for i, y in ipairs(free.top) do names[i] = y[1] end; if not names[tune[x[1]]] then tune[x[1]] = 2 end
+            c, tune[x[1]] = imgui.combo("Free Ride: on top at the " .. x[2], tune[x[1]], names); ch = ch or c; imgui.same_line(); if imgui.button("show it##" .. x[2]) then free.show(x[2]) end
         end
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         tests.menu()

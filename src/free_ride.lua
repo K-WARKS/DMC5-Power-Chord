@@ -20,6 +20,7 @@ local KINDS = { ["app.Em0000"] = { 171.5, 4.0 } }
 local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; TempStatus.Fly: nor the body's
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }
+local show = nil                                         -- FOR K TO PICK: "push" or "leap", its effect where he stands
 local flip = nil                                         -- { d, t }: the leap has begun, its motion has not
 local last = nil                                         -- his height a frame ago
 local function say(fmt, ...) T.log(string.format("ride: " .. fmt, ...)) end
@@ -73,36 +74,42 @@ end)
 -- Sparks: the demon's own effect for metal dragged along the floor (K: for whatever metal touches the ground during a ride): Hell Caina's scythe before its hard blow, 2-10 every 5 frames
 local PUSHES, START, DUST = 10.0, { 0, 6 }, { 0, 3, 4 }     -- PUSHES: the frame of the ride's motion in which his left foot pushes off
 local SPARKS = { ["app.Em0000"] = { 2, 10, 5 } }
--- What comes on top at the push and at the leap: K picks (menu)
-local ON_PUSH = { { "nothing more" }, { "Stinger's shockwave", { 0, 4 } }, { "the ring of an enemy step", { 0, 11 } }, { "Million Stab's blast", { 1, 7 } } }
-local ON_LEAP = { { "the dust of his jump", { 0, 2 } }, { "jump and the ring of an enemy step", { 0, 2 }, { 0, 11 } }, { "jump and Stinger's shockwave", { 0, 2 }, { 0, 4 } }, { "all three", { 0, 2 }, { 0, 4 }, { 0, 11 } } }
-local function effect(c, k, n) c:call("get_cachedEffect"):call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", k, n, -1) end
-local function effects(x) for i = 2, #x do effect(r.d, x[i][1], x[i][2]) end end
+-- What comes on top at the push and at the leap: K picks (menu). Copies of the game's own elements with a size and a place of ours: { container, number, size }; at the push under his left foot, at the leap where he stands
+local TOP = { { "nothing" }, { "Stinger's shockwave, big", 0, 4, 2.5 }, { "dust to both sides, big", 0, 3, 2.5 }, { "the ring of an enemy step, big", 0, 11, 2.0 }, { "Balrog's dive kick into the floor: sparks, flash", 4, 56, 1.0 }, { "a sword into the floor: sparks, stones, a crack", 1, 1, 1.0 } }
+local JUMP, WHERE = { 0, 2 }, { push = { 0.2, -0.35, 900 }, leap = { 0.0, 0.2, 950 } }      -- the dust of every jump of his; to the left, ahead, numbers of ours
+local function effect(c, k, n) return c:call("get_cachedEffect"):call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", k, n, -1) end
+local function top(d, which, at)
+    local x, w = TOP[which], WHERE[at]; if not x[2] then return end
+    local data, id = d:call("get_cachedEffect"):call("getStandardData", x[2]), w[3] + which; local el = data:call("getElementFromID", id)
+    if not el then
+        el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); (data:call("getElementFromID", x[3]) or error("no effect " .. x[2] .. "-" .. x[3])):call("CopyTo", el)
+        el:set_field("ID", id); data:get_field("Elements"):call("Add", el)
+    end
+    el:set_field("Offset", Vector3f.new(w[1], 0.0, w[2])); el:set_field("Rotation", Vector3f.new(0.0, 0.0, 0.0)); el:set_field("Scale", Vector3f.new(x[4], x[4], x[4]))
+    say("%s: %s %s", at, x[1], effect(d, x[2], id) and "was made" or "WAS NOT MADE")
+end
 -- Sounds, by the names of the game's own events (their hash is the request); his voice goes through his face
 local CONTAINER, FACE = "via.wwise.WwiseContainer", "app.WwiseFacialController"
 local THUD, WHOOSH, STEP = "SND_MOT_HELL_DOWN_BIG", "SND_MOT_PL_CMN_STINGER_JUMP", "SND_AUTO_PL_CMN_ENEMYSTEP"      -- the jump itself is in the motion of the flip, at 7
-local FLOOR, AGAIN = "SND_COL_PL_MT_SLIDE_L", 36         -- his soles skidding, by the floor's material, 0.8 to 1 s long: anew every so many frames
+local FLOOR, AGAIN = "SND_COL_PL_MT_SLIDE_L", 18         -- his soles skidding, by the floor's material, 0.8 to 1 s long and some 10 dB below the scythe: too quiet alone (K), so two at once every so many frames
 local SCRAPE = { ["app.Em0000"] = "SND_MOT_EM0000_FX_BIGSCRAPE" }      -- its scythe along the floor, 1.7 s: as long as the ride
-local RIDING = { { "the floor and its scythe", FLOOR, true }, { "its scythe", nil, true }, { "the floor", FLOOR }, { "none" } }
-local SAYS = { { "nothing" }, { "what he shouts on his motorcycle (\"Let's go for a ride!\", \"Come on!\", \"Hell yeah!\", \"Wahoo!\")", "SND_AUTO_PL0100_V_SP_EMPEROR_MOTO_WHEELIE" }, { "its long turn (\"Woo-hoo-hoo!\", \"Yee-haha!\")", "SND_AUTO_PL0100_V_SP_EMPEROR_MOTO_MAXTURN" },
-    { "joy (\"Alright!\", \"Haha, yeah!\", \"Woo-hoo!\")", "SND_AUTO_PL0100_V_ATK_JOY" }, { "a short shout (\"Ha!\", \"Yeah!\")", "SND_AUTO_PL0100_V_ATK_M" }, { "Trickster's flip (a grunt, \"Not bad.\")", "SND_AUTO_PL0100_V_SP_ATK_TRICKFLIPPER" } }
+local SHOUT, JOY = "SND_AUTO_PL0100_V_ATK_M", "SND_AUTO_PL0100_V_ATK_JOY"      -- at the push "Ha!", "Yeah!"; at the leap "Alright!", "Haha, yeah!", "Woo-hoo!" (K's picks)
 local function container(c, kind) return c:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(kind or CONTAINER)) or error("no " .. (kind or CONTAINER)) end
 local function sound(c, name, kind) guarded("ride: " .. name, function() container(c, kind):call("trigger(System.UInt32)", hash(name)) end) end
 local function trail(before)                             -- along the floor, as time goes by
     if r.time < PUSHES then return end
-    local pick = T.pick(); local riding = RIDING[pick.riding]
     if before < PUSHES then
-        effect(r.d, START[1], START[2]); effects(ON_PUSH[pick.onPush]); sound(r.d, WHOOSH); if SAYS[pick.pushSays][2] then sound(r.d, SAYS[pick.pushSays][2], FACE) end
-        if riding[3] and SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; sound(r.e, r.scrapes) end
+        effect(r.d, START[1], START[2]); sound(r.d, WHOOSH); sound(r.d, SHOUT, FACE); guarded("ride: on top", top, r.d, T.pick().onPush, "push")
+        if SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; sound(r.e, r.scrapes) end
     end
     if r.air then return end
     local function every(n) return math.floor((r.time - PUSHES) / n) > math.floor((before - PUSHES) / n) end
     if every(DUST[3]) then effect(r.d, DUST[1], DUST[2]) end
     local x = SPARKS[r.kind]; if x and every(x[3]) then effect(r.e, x[1], x[2]) end
-    if riding[2] and every(AGAIN) then sound(r.d, riding[2]) end
+    if every(AGAIN) then sound(r.d, FLOOR); sound(r.d, FLOOR) end
 end
 local function off()                                     -- at the leap
-    local pick = T.pick(); if not r.air then effects(ON_LEAP[pick.onLeap]) end; sound(r.d, STEP); if SAYS[pick.leapSays][2] then sound(r.d, SAYS[pick.leapSays][2], FACE) end
+    sound(r.d, STEP); sound(r.d, JOY, FACE); if not r.air then effect(r.d, JUMP[1], JUMP[2]); guarded("ride: on top", top, r.d, T.pick().onLeap, "leap") end
 end
 
 -- On its back? While it still rolls out of its landing its chest says so (its Z points up then, in 601 as in the landings)
@@ -225,11 +232,12 @@ return {
     -- before the motions, once a frame; true: the ride is on
     update = function(may)
         if not r and may then guarded("ride: look", look) end
+        if show then local at = show; show = nil; local d = T.dante(); if d then guarded("ride: show", top, d, T.pick()[at == "push" and "onPush" or "onLeap"], at) end end
         if flip and not guarded("ride: flip", function() flips(); return true end) then flip = nil end
         if r then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end end
         return r ~= nil
     end,
     -- the game's own steps ask for the flags, too
-    lists = { onPush = ON_PUSH, onLeap = ON_LEAP, riding = RIDING, pushSays = SAYS, leapSays = SAYS },
+    top = TOP, show = function(at) show = at end,        -- for the menu
     status = function() if r and r.phase ~= "kick" then status() end end,
     finish = finish }

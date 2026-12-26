@@ -1,6 +1,6 @@
 # Handoff: DMC5 Power Chord
 
-_State of 2026-12-26: Wild Stomp, Twosome Stomp and Twosome Time are done, the private build v1.1.4-private.29 (a voice line at the kick, K picks one) is on K's PC; **Free Ride (step 7): the film is made, K looks at it, the last design questions are with him**. The public v1.1.4 is complete (K): it is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.4 (pad icons stay pad icons in the Controls screen after the keyboard
+_State of 2026-12-26: Wild Stomp, Twosome Stomp and Twosome Time are done, the private build v1.1.4-private.29 (a voice line at the kick, K picks one) is on K's PC; **Free Ride (step 7): the film is accepted (B), round 5 of the design is with K, then 7b**. The public v1.1.4 is complete (K): it is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.4 (pad icons stay pad icons in the Controls screen after the keyboard
 was touched). K publishes himself._
 
 ## What it is
@@ -86,7 +86,16 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
    d. The other demons of the stomp's list, sounds, effects, the skill list (a third entry in `src/skill_list.lua`).
    e. Last: some of the other guns while riding.
    *Found since:* damage and what the body does to others (`DMC3_NOTES.md`, *Free Ride*): ramming 0 and only throws, the spin's shots 50, the leap off 100, nothing for the ridden one on the way. DMC5's own beside it: Dante's plain shot 10, Twosome Time 15 and 8, Power Shot 25 to 30, our kick 120, the kicked body 150.
-   *Asked, not answered yet (round 4):* those damages, a demon that stands the ram, length of the ride and the spin in it, whether he can be hit, whether the body he leaps off flies on as a projectile.
+   **Round 4, settled with K (2026-12-26):**
+   - Film: **B**, the demon's own answer to a shot when he lands on it. DMC3's writhing is out.
+   - Ramming: 50 damage, the rules of the stomp's kicked body (`follow`, `touches`, `hitsWall`), wall splat included. A demon that stands it, or a wall: the ride ends there, he leaps off.
+   - The ridden one takes nothing on the way (DMC3). The leap off: 80, and it flies on as a projectile like the stomp's.
+   - The spin's shots 50 each. **K's idea, keep the way open for it: every gun of DMC5 while riding,** each from its own upper body motion.
+   - 110 frames of ride, the clock stands still in the spin, one spin a ride.
+   - Can he be hit: whatever DMC3 does: **he can, and a hit ends the ride** (`DMC3_NOTES.md`).
+   - **Demons: a smaller list than the stomp's.** Those that lie flat; not Pyrobat and Green Empusa (too small), nothing with a hump. The lizards (Riot, Chaos, Fury): Claude's call. The foot can't be fitted to a shape here as in the stomp.
+     Claude's call, with pictures of the stance on each (`tools/ride_sheet.py`): **Hell Caina, Hell Antenora, Scudo Angelo, Proto Angelo.** Out: Empusas (his left boot is in the sack, on either side), Judecca (her fan goes through him), lizards, Nobody, Baphomet (5 m long, 0.5 to 1.5 m high). Proto Angelo is the borderline one: he lies exactly like Scudo, but K counts him with the heavy ones for throws.
+   *Asked, not answered yet (round 5):* how the body comes into his line, ways off, off a ledge, the spin's aim, Devil Trigger. After that the design is complete and 7b can begin.
 8. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.
 
 ## Later

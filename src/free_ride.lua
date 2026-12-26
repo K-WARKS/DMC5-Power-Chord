@@ -6,7 +6,7 @@ local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.
 local LANDS, RIDES, BARE = 20, 21, 2                      -- BARE: so much more without Ebony & Ivory
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
-local FASTER, FASTEST, TURNS, LASTS = 0.01, 0.215, 6.0, 110.0      -- metres a frame, more in every frame, and at most; degrees a frame; frames
+local FASTER, FASTEST, TURNS, LASTS = 0.01, 0.215, 6.0, 110.0      -- metres a frame, more in every frame, and at most (both times T.pace: he runs 8.5 cm a frame in DMC3, 10.0 in DMC5); degrees a frame; frames
 local AHEAD = 0.25                                       -- the body's hip lies so far before the middle of him: his right boot is over its stomach, the left one over its thighs
 local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead ends it, looked for at that height; a fall so deep, too
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
@@ -42,18 +42,29 @@ local function still(c) c:call("set_speedY", 0.0) end
 local function status() guarded("ride: no fall", flag, r.d, "playerStatusTmp", NOFALL); guarded("ride: fly", flag, r.e, "tempStatus", FLY) end
 local function layer(c) return c:call("get_cachedMotion"):call("getLayer", 0) end
 
--- where its hip is as seen from its root. The game takes a motion's way out of the root joint, but not all of it: what is left differs from ride to ride. Out of the joints' own numbers, which don't know where the body is and so are never late
+-- where its hip is as seen from its root: off it as long as the physics has a say. Out of the joints' own numbers, which don't know where the body is and so are never late
 local function hipOf(e)
     local tr = e:call("get_GameObject"):call("get_Transform"); local a, h = tr:call("getJointByName", "root"), tr:call("getJointByName", "Hip"); local p, q, v = a:call("get_LocalPosition"), a:call("get_LocalRotation"), h:call("get_LocalPosition")
     local yaw = math.deg(2.0 * math.atan(q.y, q.w)); local x, z = round(yaw, v.x, v.z); return p.x + x, p.z + z, wrap(yaw)
 end
--- FOR TESTS, goes once K has seen it lie still under him: where everything really is, early and late in the frame; metres to the left and ahead of him
-local TRACE = { [3] = true, [8] = true, [20] = true, [34] = true, [42] = true, [44] = true, [47] = true, [49] = true, [52] = true, [60] = true, [80] = true, [100] = true, [120] = true, [138] = true }
-local function trace(when)
+-- A lying demon is a ragdoll (app.EnemyRagdoll: the track of its lying motions gives its physics all the weight), which stays where it is and is pulled along by its hip, up to 1.5 m behind (K: "a ragdoll that's being dragged around"). DMC3's is a body in a motion, fixed to his boot.
+-- So under him it is one, too: the physics fades out while it snaps into his line, then its bodies only follow the motion (the state of every demon that stands), so that they aren't left behind for when it is a ragdoll again
+local follows
+sdk.hook(sdk.find_type_definition("app.EnemyRagdoll"):get_method("updateRagdollSequence"), function(args)
+    if not r or r.sent then return end
+    guarded("ride: ragdoll", function()
+        local g = sdk.to_managed_object(args[2]); local e = g:call("get_cachedEnemy"); if not e or e:get_address() ~= r.at then return end
+        local weight = math.max(0.0, 1.0 - r.f / SNAP); g:call("get_track"):set_field("BlendWeight", weight); if weight > 0.0 then return end
+        follows = follows or sdk.find_type_definition("app.EnemyRagdoll.EnemyRagdollStates"):get_field("DefaultStates"):get_data(nil); g:set_field("setStates", follows)      -- for this one frame, the game takes it back
+    end)
+end, function(x) return x end)
+-- FOR TESTS, goes once K has seen it lie still under him: where everything really is; metres to the left and ahead of him
+local TRACE = { [3] = true, [6] = true, [20] = true, [34] = true, [47] = true, [60] = true, [100] = true, [138] = true }
+local function trace()
     if not TRACE[r.t] or not r.set or r.phase == "kick" then return end
     local function off(p, x, z) local a, c = round(-r.set.yaw, p.x - x, p.z - z); return string.format("%.2f %.2f", a, c) end
-    local h, g, q = joint(r.e, "Hip"), joint(r.d, "Hip"), r.e:call("get_position"); local x, z, a = hipOf(r.e); x, z = round(yawOf(r.e) - r.set.yaw, x, z)
-    say("%d %s: it is %s off its place, its hip %s from it, by its own numbers %.2f %.2f (root turned %.0f), it looks %.0f off; he %s off his, his hip %s from it; motion %d", r.t, when, off(q, r.set.x, r.set.z), off(h, q.x, q.z), x, z, a, wrap(yawOf(r.e) - r.set.way), off(r.d:call("get_position"), r.x, r.z), off(g, r.x, r.z), layer(r.e):call("get_MotionID"))
+    local h, q = joint(r.e, "Hip"), r.e:call("get_position"); local g = r.e:call("get_cachedEnemyRagdoll")
+    say("%d: it is %s off its place, its hip %s from it, he %s off his; motion %d, physics %.2f in state %X", r.t, off(q, r.set.x, r.set.z), off(h, q.x, q.z), off(r.d:call("get_position"), r.x, r.z), layer(r.e):call("get_MotionID"), g and g:get_field("CurrentBlendWeight") or -1.0, g and g:get_field("CurrentState") or 0)
 end
 
 -- On its back? While it still rolls out of its landing its chest says so (its Z points up then, in 601 as in the landings)
@@ -117,7 +128,7 @@ local function ride(d, dt)
     local pad = d:get_field(b("padInput"))
     if pad:get_field(b("buttonTriggerFlags")) & T.jump() ~= 0 then leap("Jump"); return end
     if not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end
-    r.v = math.min(FASTEST, r.v + FASTER * dt); r.time = r.time + dt; r.most = math.max(r.most, r.v)
+    local pace = T.pace(); r.v = math.min(FASTEST * pace, r.v + FASTER * pace * dt); r.time = r.time + dt; r.most = math.max(r.most, r.v)
     local p, way = d:call("get_position"), r.v * dt; local sx, sz = round(r.yaw, 0.0, 1.0)
     if r.asked then                                      -- did he get where he was put?
         local got = (p.x - r.asked[1]) * r.asked[3] + (p.z - r.asked[2]) * r.asked[4]
@@ -137,7 +148,7 @@ end
 local function step()
     local d = T.dante(); if not d or d:get_address() ~= r.d:get_address() then finish("no Dante"); return end
     local n = node(r.e); if n ~= r.last then r.last = n; if #r.nodes < 30 then r.nodes[#r.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), r.t) end end
-    r.t = r.t + 1; guarded("ride: trace", trace, "early")
+    r.t = r.t + 1
     if r.phase == "kick" then
         if r.sent then finish(r.why .. ", the leap sent it off") return end
         r.tries = r.tries + 1; if r.tries > TRIES then finish(r.why .. ", the leap missed it") return end
@@ -178,6 +189,6 @@ return {
         return r ~= nil
     end,
     -- the game's own steps ask for the flags, too
-    late = function() if r then guarded("ride: trace", trace, "late") end end,
+    late = function() if r then guarded("ride: trace", trace) end end,
     status = function() if r and r.phase ~= "kick" then status() end end,
     finish = finish }

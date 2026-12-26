@@ -55,6 +55,8 @@ em005 and all from em010 on: never. The factory (0x2ad6e0, table 0x5f6350) has t
 - **He can be hit while he rides** (read 2026-12-26). Every state has two words of flags (table at 0x595900, 8 bytes a state, copied to +0x2894 and +0x2898 by 0x21ecc0): the ride, 0x22, has 0 and 1 (on the ground), nothing else; only the states of being hit, 0x2c to 0x2f, have 0x80000000, "not again" (asked in 0x2e8d20). Nothing in the ride's own code or in what handles a hit (0x2e86c0, 0x2e8c10, 0x2e94d0) knows of it: he goes into 0x2c like from standing, and the ride is over, because the body lets go once his state isn't 0x22.
 - **Ways off:** Jump only (the button is asked for from the push on); it is the same leap, blow and all. **Off a ledge** he rides on: he falls with the body and is only kept 30 cm over the floor, no state of falling.
 - **Where to:** the way he looks at the push. The body doesn't turn into his line, it stands in it at once, in the first frame.
+- **How fast that is:** he runs 8.5 cm a frame (0-2), so the ride is 2.5 times his run. DMC5's Dante runs 10.0 (100/1000) and dashes 14.3: the same metres are only 2.15 times his run there; 25.4 cm would be the same.
+- **The body is no ragdoll:** it plays one motion and is put on his toe anew in every frame, after his own motion.
 - His numbers are in slot 9 of `pl000.pac`: ride and steering 110 frames each (0x108, 0x100), 6 degrees a frame (0x104), +1 a frame up to 21.5 (0xf8, 0xfc), spin at least 60 (0x10c).
 
 ## Onto DMC5's Dante (`tools/dante.py`, films: `tools/dante_film.py`, `tools/ride_film.py`)

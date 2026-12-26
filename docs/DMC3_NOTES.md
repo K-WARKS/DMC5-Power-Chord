@@ -39,7 +39,7 @@ em005 and all from em010 on: never. The factory (0x2ad6e0, table 0x5f6350) has t
 |---|---|---|
 | lands | 0-10, 0-30 | both feet on the body, left foot down to the floor |
 | pushes off, rides | 0-11, 91-232 | left foot pushes at 101 to 111, settled sideways from 141; loops from 186. Speed 0, +1 cm per frame each frame, up to 21.5 (12.9 m/s); some 21 m in all |
-| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28, then on until he looks ahead again (15 degrees). Four shots a round, at 0, 6, 14 and 20, right and left hand in turn (from the recoil in the motion). Then 0-11 again from its beginning, blended: he pushes once more |
+| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28 to his right (-12.857 degrees a frame, at 0x229560; 8-55 begins unblended, 0-11 after it blends over 5), then on until he looks ahead again (15 degrees). Four shots a round, at 0, 6, 14 and 20, right and left hand in turn (from the recoil in the motion). Then 0-11 again from its beginning, blended: he pushes once more |
 | jumps off | 0-9 from 7 | away from the way he rode |
 - **Steering:** he turns towards the stick by up to 6 degrees a frame, for 110 frames; after a spin no more.
 - **End:** after 110 frames (a spin is finished first), up to four times sooner when he is stopped (slower than half speed, a wall); on Jump; when the enemy is gone.

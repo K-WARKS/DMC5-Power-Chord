@@ -1,4 +1,4 @@
--- moves 37
+-- moves 38
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -50,7 +50,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, ride = true, onPush = 2, onLeap = 4 }
+local tune = { stomp = true, straight = false, time = true, ride = true }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -332,16 +332,16 @@ local function shoot(d, l)
 end
 
 -- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
-local gun                                                -- which gun is about to shoot, for the hook on getLockOnRangeInTarget
+local gun, whom, leave, worth                            -- which gun is about to shoot, at whom, whom its bullet goes through, its damage: for the hooks on getLockOnRangeInTarget and createShell
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
-local function bullet(id, from, x, y, z)
+local function bullet(d, id, from, x, y, z, at, through, damage)
     if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize") end
-    track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(s.d))
-    track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); gun = id; local ok, e = pcall(s.d.call, s.d, "createShell(app.ShellTrack)", track); gun = nil; if not ok then error(e) end
+    track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
+    track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); gun, whom, leave, worth = id, at, through, damage; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
 end
 local function fire()
-    local h, c, m = joint(s.d, "L_WeaponHand"), joint(s.e, "Chest"), joint(s.e, "Stomach"); bullet(EBONY, "L_WeaponHand", (c.x + m.x) / 2.0 - h.x, (c.y + m.y) / 2.0 - h.y, (c.z + m.z) / 2.0 - h.z); s.shots = s.shots + 1
+    local h, c, m = joint(s.d, "L_WeaponHand"), joint(s.e, "Chest"), joint(s.e, "Stomach"); bullet(s.d, EBONY, "L_WeaponHand", (c.x + m.x) / 2.0 - h.x, (c.y + m.y) / 2.0 - h.y, (c.z + m.z) / 2.0 - h.z, s.e); s.shots = s.shots + 1
 end
 -- The right gun at the other demon
 local function barrel(d)
@@ -350,7 +350,7 @@ local function barrel(d)
 end
 local function fireRight()
     local p, bx, by, bz = barrel(s.d); local q = aim(p); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local n = math.sqrt(x * x + y * y + z * z)
-    s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(IVORY, "R_WeaponHand", x, y, z)
+    s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(s.d, IVORY, "R_WeaponHand", x, y, z, s.other, s.e)
 end
 -- The motions point every 45 degrees and level: the arm turns by what is missing up to the demon, while it moves, too. After the motion has set the joints; a frame in which it hasn't (a pause) is left alone, or the turns would add up
 local function times(a, b) return { a[1]*b[1]-a[2]*b[2]-a[3]*b[3]-a[4]*b[4], a[1]*b[2]+a[2]*b[1]+a[3]*b[4]-a[4]*b[3], a[1]*b[3]-a[2]*b[4]+a[3]*b[1]+a[4]*b[2], a[1]*b[4]+a[2]*b[3]-a[3]*b[2]+a[4]*b[1] } end      -- w, x, y, z
@@ -606,10 +606,13 @@ local tests = (function()
     end }
 end)()
 
+local worths, struck = {}, 0                              -- bullets with a damage of our own, by their HitController; how many of them hit
 -- Free Ride (src/free_ride.lua)
 local free = (function(...)
 --@@FREE_RIDE@@
-end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, pick = function() return tune end, kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
+end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
+    shoot = function(d, left, x, y, z, at, through, damage) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage) end,
+     kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
     truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
@@ -649,7 +652,7 @@ local function under(hc) local h = held(); return h ~= nil and hc == h.hc and no
 
 -- A shot of Twosome Time goes at the first demon in the game's list within 50 degrees of its direction and 80 up or down, else straight on. Ours goes at the one we say
 sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("getLockOnRangeInTarget"), function(args) local arm = time.arm(); if gun or arm and (arm.e or arm.air) then return sdk.PreHookResult.SKIP_ORIGINAL end end, function(r)
-    if gun then local e = s.e; if gun == IVORY then e = s.other end; local w = e and guarded("whom", workOf, e); return sdk.to_ptr(w and w:get_address() or 0) end
+    if gun then local w = whom and guarded("whom", workOf, whom); return sdk.to_ptr(w and w:get_address() or 0) end
     local arm = time.arm(); if arm and (arm.e or arm.air) then local w = arm.e and guarded("whom", workOf, arm.e); return sdk.to_ptr(w and w:get_address() or 0) end return r
 end)
 
@@ -657,10 +660,18 @@ end)
 -- The right gun's bullets went into the one under the boot (log: 265 of 422), though they were sent at the other one: a bullet is a ball of a quarter of a metre, 10 m a frame, and touched it on the way. They leave it alone: an entry in the bullet's own HitController, before its first frame
 do local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, via.Quaternion, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")
 if not made then say("error: no createShell to hook") else sdk.hook(made, function(args) end, function(r)
-    if gun == IVORY and s and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
-        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); hc:call("addIgnoreHitObject", s.e:call("get_GameObject"), 2)
+    if gun and (leave or worth) and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
+        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); if leave then hc:call("addIgnoreHitObject", leave:call("get_GameObject"), 2) end
+        if worth then worths[#worths + 1] = { hc:get_address(), worth, os.clock() } end
     end) end return r
 end) end end
+-- The spin's shots do what DMC3's do. Before the game works out the damage of a hit (HitController.calcDamageValue: difficulty, Devil Trigger, the place that was hit), its own number of the bullet is exchanged for ours
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageValue"), function(args)
+    while worths[1] and os.clock() - worths[1][3] > 2.0 do table.remove(worths, 1) end      -- it is long gone, something else may lie there
+    if #worths == 0 then return end
+    guarded("worth", function() local info = sdk.to_managed_object(args[3]); local hc = info:call("get_AttackHitController"); if not hc then return end
+        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then info:set_field("Damage", x[2]); struck = struck + 1; return end end end)
+end, function(r) return r end)
 
 -- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and until the kick begins for every hit that would throw it (above 2), in Devil Trigger for everything.
 -- On its way from the kick a sword's hit does nothing (-1 None), it would end the flight; until it has lifted no hit does, his last bullets come in with the kick. The damage stays, always.
@@ -773,11 +784,7 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        c, tune.ride = imgui.checkbox("Free Ride: land on a Hell Caina that lies with Jump held (Jump again: off)", tune.ride); ch = ch or c
-        for _, x in ipairs({ { "onPush", "push" }, { "onLeap", "leap" } }) do
-            local names = {}; for i, y in ipairs(free.top) do names[i] = y[1] end; if not names[tune[x[1]]] then tune[x[1]] = 2 end
-            c, tune[x[1]] = imgui.combo("Free Ride: on top at the " .. x[2], tune[x[1]], names); ch = ch or c; imgui.same_line(); if imgui.button("show it##" .. x[2]) then free.show(x[2]) end
-        end
+        c, tune.ride = imgui.checkbox("Free Ride: land on a Hell Caina that lies with Jump held (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         tests.menu()
         c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)

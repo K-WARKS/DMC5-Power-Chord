@@ -65,3 +65,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.4-private.34 | Limp arms and legs, dust, sparks, each to pick. | "Way better"; Stinger's dust; the sparks look amazing; speed fine. Something is missing on top at the push and at the leap (the flip begins after its jump's own dust and sound). |
 | v1.1.4-private.35 | Sounds, voice, an effect on top at the push and the leap, each to pick. | Floor and scythe, a short shout, joy. The effects on top: can't tell if they are there (thin grey smoke 30 cm wide, in the middle of Stinger's dust). Floor too quiet. |
 | v1.1.4-private.36 | The effects on top as bigger copies, a button to show them, a louder floor. | The floor is nicer. No effect shows: `getStandardData` without its second argument gave nil (log), and the copies had no files. |
+| v1.1.4-private.37 | The effects on top really made. | All show. Push: a sword into the floor, turned round, so that it flies out behind him; leap: the ring of an enemy step, in Devil Trigger Balrog's dive kick. |
+| v1.1.4-private.38 | K's picks fixed; the ride also starts in the first frames of getting up; the spin with shots. | (K's test) |

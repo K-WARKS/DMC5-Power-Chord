@@ -56,7 +56,7 @@ em005 and all from em010 on: never. The factory (0x2ad6e0, table 0x5f6350) has t
 - **Ways off:** Jump only (the button is asked for from the push on); it is the same leap, blow and all. **Off a ledge** he rides on: he falls with the body and is only kept 30 cm over the floor, no state of falling.
 - **Where to:** the way he looks at the push. The body doesn't turn into his line, it stands in it at once, in the first frame.
 - **How fast that is:** he runs 8.5 cm a frame (0-2), so the ride is 2.5 times his run. DMC5's Dante runs 10.0 (100/1000) and dashes 14.3: the same metres are only 2.15 times his run there; 25.4 cm would be the same.
-- **The body is no ragdoll:** it plays one motion and is put on his toe anew in every frame, after his own motion.
+- **The body is no ragdoll:** it plays one motion and hangs on his toe (above).
 - His numbers are in slot 9 of `pl000.pac`: ride and steering 110 frames each (0x108, 0x100), 6 degrees a frame (0x104), +1 a frame up to 21.5 (0xf8, 0xfc), spin at least 60 (0x10c).
 
 ## Onto DMC5's Dante (`tools/dante.py`, films: `tools/dante_film.py`, `tools/ride_film.py`)

@@ -1,6 +1,6 @@
 # Handoff: DMC5 Power Chord
 
-_State of 2026-12-26: Wild Stomp, Twosome Stomp and Twosome Time are done, the private build v1.1.4-private.28 is on K's PC; **next is Free Ride (step 7)**. The public v1.1.4 is complete (K): it is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.4 (pad icons stay pad icons in the Controls screen after the keyboard
+_State of 2026-12-26: Wild Stomp, Twosome Stomp and Twosome Time are done, the private build v1.1.4-private.29 (a voice line at the kick, K picks one) is on K's PC; **Free Ride (step 7): the film is made, K looks at it, the last design questions are with him**. The public v1.1.4 is complete (K): it is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`. All of v1.1 is accepted by K; open is only one look at v1.1.4 (pad icons stay pad icons in the Controls screen after the keyboard
 was touched). K publishes himself._
 
 ## What it is
@@ -80,12 +80,13 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
    **Only files with paths of our own go into the private build's natives:** both zips then work on any machine, by Fluffy or by hand (REFramework as it is). A changed file of the game's would only get in through Fluffy.
    **Names (K):** "DMC5 Power Chord" is the public mod, "Power Chord" his own with the moves; Fluffy and manual zips of it, to archive and to carry between his machines. Not to be packed before it is finished. (`build.py --private` still says DMC5 Power Chord.)
 7. **Free Ride: next.** Design settled (above, *Settled with K* and *Third round*); DMC3's rules, frames and speeds: `DMC3_NOTES.md`, *Free Ride*. A way to go, in steps K can test (a proposal):
-   a. The film on Dante's model for K, as for the stomp (`tools/dante_film.py`): 0-10, 0-11, 8-55 (raised by 26 cm), 0-9, on a lying Hell Caina. Nothing goes into the game before he has seen it.
+   a. **Made 2026-12-26 (`tools/ride_film.py`), waiting for K:** two versions in his `DMC5/Power Chord Moves`: A, Hell Caina writhes as DMC3's Hell does (its motion 30 on her own lying pose), B, her own answer to a shot (603). Nothing goes into the game before he has seen it.
    b. The ride itself on one Hell Caina: landing on it with Jump held, push off, speed, steering, the end, the leap off backwards. From the stomp there is: finding a lying demon and where to stand on it (`foe`, `middle`, `OUT`), keeping it down, the projectile that knocks others over. For standing on something that moves and the camera: Blake-Warks' `src/ride.lua`, `src/ride_camera.lua`.
    c. The spin with Ebony & Ivory; what the ridden body does to others and takes itself; the kick off at the end.
    d. The other demons of the stomp's list, sounds, effects, the skill list (a third entry in `src/skill_list.lua`).
    e. Last: some of the other guns while riding.
-   *Not found in DMC3's code:* damage of the ride and what the body does to others. Ask K, with DMC5's own numbers beside it.
+   *Found since:* damage and what the body does to others (`DMC3_NOTES.md`, *Free Ride*): ramming 0 and only throws, the spin's shots 50, the leap off 100, nothing for the ridden one on the way. DMC5's own beside it: Dante's plain shot 10, Twosome Time 15 and 8, Power Shot 25 to 30, our kick 120, the kicked body 150.
+   *Asked, not answered yet (round 4):* those damages, a demon that stands the ram, length of the ride and the spin in it, whether he can be hit, whether the body he leaps off flies on as a projectile.
 8. A private build beside the public one: `src/moves.lua` only in that one, Fluffy and manual zip, moves on.
 
 ## Later

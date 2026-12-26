@@ -39,15 +39,22 @@ em005 and all from em010 on: never. The factory (0x2ad6e0, table 0x5f6350) has t
 |---|---|---|
 | lands | 0-10, 0-30 | both feet on the body, left foot down to the floor |
 | pushes off, rides | 0-11, 91-232 | left foot pushes at 101 to 111, settled sideways from 141; loops from 186. Speed 0, +1 cm per frame each frame, up to 21.5 (12.9 m/s); some 21 m in all |
-| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28, then on until he looks ahead again (15 degrees). His script switches four times a round: most likely four shots. Then 0-11 again, blended |
+| **spins and fires** | 8-55, 0-27, loop | from 29 frames into the ride on, on Shoot: 60 frames, one turn in 28, then on until he looks ahead again (15 degrees). Four shots a round, at 0, 6, 14 and 20, right and left hand in turn (from the recoil in the motion). Then 0-11 again from its beginning, blended: he pushes once more |
 | jumps off | 0-9 from 7 | away from the way he rode |
 - **Steering:** he turns towards the stick by up to 6 degrees a frame, for 110 frames; after a spin no more.
 - **End:** after 110 frames (a spin is finished first), up to four times sooner when he is stopped (slower than half speed, a wall); on Jump; when the enemy is gone.
 - In 8-55 the toes are at floor height (3 cm), in 0-11 at 29: when put on a body, 8-55 has to be raised by 26.
-- **The ridden body** has no motion of its own, at least the basic Hell (`em000.pac`, slot 35): lying down it has two loops (55, 56) and two short hits (57, 58), nothing else. DMC5's have the same: 501, 601, 503, 603.
-- **Not found:** what the ridden body does to others and to itself, all damage (in the enemies' code).
+- **The basic Hell's motions lying down** (`em000.pac`, slot 35): two loops (55, 56), two short hits (57, 58), and the writhing (29, 30), missed at first. DMC5's have 501, 601, 503, 603.
+- **Which demons** (read 2026-12-26): the same question as for the stomp (+0x104, now with 2), the same answer: the ordinary Hells but for Greed, on their backs or fronts.
+- **What the body does to others: no damage at all, it knocks them away.** From the push on a ball goes with him (made by 0x4166e0, kept up by 0x416880 as long as he rides): 80 cm round a point 50 cm ahead and 50 up, attack record 0x19 (table at 0x5a79c0, 64 bytes each): damage 0, stun 0, reaction 8, 20 cm a frame, 10 degrees up, hit stop 5. Whether it can hit the same demon twice: not followed.
+- **The leap off is a blow:** one frame, 40 cm round where he stands, record 0x1a: **damage 100**, stun 60, 12 m/s, 5 degrees up. The body lies there, so it is what sends it off (from the places, not watched). He is first set 50 cm back and 30 up.
+- **The spin's shots: 50 damage each** (shot kind 6), five times an ordinary one (10), three times the stomp's (16); on whoever stands round about, not on the ridden one.
+- Landing gives style points (500 and 200 in the table) and 500 to a gauge (0x2e9240, not followed which).
+- **The ridden body,** its actions 0x30 / 0x31 (front / back; 0x377950, 0x3779e0): takes no damage from being ridden. Landed on it writhes once (motion 29 / 30, 77 / 85 frames; both arms and legs up to 1.1 m), then its lying loop (55 / 56). It hangs on his **right toe** (joint 18), 29 cm under it, its long axis the way he faces, head or feet first, whichever is nearer; so in the spin it turns with him.
+  When he is off: it writhes once more and gets up (21 / 22), if the leap's blow didn't throw it.
+- His numbers are in slot 9 of `pl000.pac`: ride and steering 110 frames each (0x108, 0x100), 6 degrees a frame (0x104), +1 a frame up to 21.5 (0xf8, 0xfc), spin at least 60 (0x10c).
 
-## Onto DMC5's Dante (`tools/dante.py`, film: `tools/dante_film.py`)
+## Onto DMC5's Dante (`tools/dante.py`, films: `tools/dante_film.py`, `tools/ride_film.py`)
 - Both games hold the guns alike: the barrel lies along the arm, the top towards the thumb; left gun along +x of `L_WeaponHand` (`wp01_001_00`, in DMC5 **Ebony**), right one along -x of `R_WeaponHand` (`wp01_001_01`, Ivory). So the hand follows from DMC3's exactly; fingers from Honeycomb's (300/5230).
 - Every joint takes DMC3's turn from the pose with arms out and legs straight; elbows and knees are laid by the axis they bend round. Size 0.972 (legs), feet then put where DMC3 has them (2 to 6 cm). DMC3's joint 2 is the waist, 3 the chest, 14 the pelvis.
 - The coat is cloth in the game and stiff in the film. K's model is a costume mod, loose in `natives`; the archive's entries for body and head are blanked by Fluffy.

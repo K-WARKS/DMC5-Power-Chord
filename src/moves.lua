@@ -1,4 +1,4 @@
--- moves 29
+-- moves 30
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -49,29 +49,8 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 -- The kick's sounds (K's pick), by frame of its motion (it hits at 17): a plain whoosh, SND_MOT_PL_CMN_DODGE_WSH, and Dante's long karate shout, SND_AUTO_PL0100_V_ATK_KALATE_L. The ids are murmur3 of the names
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
--- What he says as the foot hits, where DMC3 has its line, too (its motion 8-39, frame 62; tools/dmc3mot.py sounds). Requests of his voice list (snd_pl0100_v.wel): each plays one of its lines at random, in Devil Trigger the same ones with that voice. For K to pick from; 0 is the shout as before, at 9
-local LINES = {
-    { 0x5C8DB572, "Go back to hell! / Sweet dreams! / Adios! / Yes! Out of the ballpark!" },
-    { 0xE72364D5, "You've been a bad boy! / Time to bleed!" },
-    { 0xC5878499, "Get out of my sight! / Chop it up!" },
-    { 0x9A7278EB, "You're mine now! / Busted!" },
-    { 0xA6DC69DC, "Too easy! / Give it up! (one time in three, else a shout)" },
-    { 0x2DE4A6DB, "Too slow! (one time in four, else a shout)" },
-    { 0xFF033377, "Feel this! (one time in four, else a shout)" },
-    { 0x1C4FA417, "Take this!" },
-    { 0x25F8BA4B, "Finish!" },
-    { 0xB1D43C5F, "Jackpot! / Shoot!" },
-    { 0x45A06AE5, "Bingo! / Woo! Payday!" },
-    { 0xBD857932, "You like juggling?" },
-    { 0xB55155C4, "Shall we dance? / I'm on fire!" },
-    { 0x7C3A5992, "Damn, I'm hot!" },
-    { 0x55F0A09A, "Come get me!" },
-    { 0x640280AE, "It's showtime!" },
-    { 0, "no line, the long karate shout" },
-}
-
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, line = LINES[1][1] }
+local tune = { stomp = true, straight = false, time = true, ride = true }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -261,14 +240,14 @@ local function blaze(d, x)
     if x.size then el:set_field("Offset", Vector3f.new(table.unpack(ARC))); el:set_field("Rotation", Vector3f.new(table.unpack(TILT))); el:set_field("RotationOrder", 2); el:set_field("Scale", Vector3f.new(x.size, x.size, x.size)) end
     if not oem:call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", 4, x.id, -1) then error("fire " .. x.id .. " did not start") end
 end
-local function heavy(d)
+local function heavy(d, e, damage)                       -- damage: the leap off the ride, which is no strike of Balrog's
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
     local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; if old == 0xFFFFFFFF then old = -1 end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
-    local g = balrog(d); local burning = g ~= nil and g:call("get_isBurningMode") == true
+    local g = not damage and balrog(d) or nil; local burning = g ~= nil and g:call("get_isBurningMode") == true
     for k, x in pairs(HEAVY) do put(k, x * (g and k == "DamageValue" and GLOVES or 1) * (burning and BURNS[k] or 1)) end
     if burning then put("AttrElement", 0) end
-    s.burning = burning
-    if devil(d) and not HEAVIES[kindOf(s.e)] then put("BlownTransType", DT_THROW) end
+    if damage then put("DamageValue", damage) else s.burning = burning end
+    if devil(d) and not HEAVIES[kindOf(e)] then put("BlownTransType", DT_THROW) end
 end
 
 -- The Hellbat. Capcom: a blow that would kill it leaves it at 1 health; it comes down, arms itself (the action Em0801Explode in its states on the ground: health at most 1, weak spot not broken), swells for a second, and goes off after four, on the hard modes after two.
@@ -392,18 +371,39 @@ local time = (function(...)
 end)({ guarded = guarded, b = b, num = num, node = node, yawOf = yawOf, joint = joint, wrap = wrap, each = each, locked = locked, chestOf = chestOf, workOf = workOf, hidden = hidden, times = times, dante = getDante, on = function() return tune.time end, gun = function() return gun end })
 
 local function sound(d, x) (d:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(x[3])) or error("no " .. x[3])):call("trigger(System.UInt32)", x[1]) end
+-- What he says as the foot hits, where DMC3 has its line, too (its motion 8-39, frame 62; tools/dmc3mot.py sounds); K's pick: "Go back to hell!", "Sweet dreams!", "Adios!". A request of his voice list (snd_pl0100_v.wel) that plays one of four at random; the fourth, "Yes! Out of the ballpark!", is too slow (K).
+-- Which one it is the game hears at once, from the mark at the beginning of each recording, by which it moves his face: that one is marked dialog_s, the three dialog_l, in Devil Trigger, too. So when it comes it is stopped and asked for again; the game never takes the same one twice in a row
+local line = (function()
+    local SAYS, SLOW_ONE = 0x5C8DB572, "dialog_s"
+    local said, slow = nil, nil                          -- his line, for as long as it may still turn out the slow one: { d, t = frames, tries, slow }
+    local x = { SAYS, HITS, SHOUT[3] }
+    sdk.hook(sdk.find_type_definition("app.WwiseFacialController"):get_method("callbackMarkerInfo"), function(args)
+        if said then guarded("mark", function()
+            local m = sdk.to_managed_object(args[3]); if num(m:call("get_TriggerId")) & 0xFFFFFFFF ~= SAYS then return end
+            slow = slow or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, SLOW_ONE) & 0xFFFFFFFF
+            local mark = num(m:call("get_MarkerHash")) & 0xFFFFFFFF; said.slow = mark == slow; say("his line: mark %08X after %d frames%s", mark, said.t, said.slow and ", the slow one: again" or "")
+        end) end
+    end, function(r) return r end)
+    local function listens()
+        said.t = said.t + 1
+        if said.slow and said.tries < 3 then
+            said.slow, said.tries = nil, said.tries + 1; local go = said.d:call("get_GameObject"); go:call("getComponent(System.Type)", sdk.typeof("app.WwiseContainerApp")):call("stopTriggered(System.UInt32, System.Single)", SAYS, 0.0); sound(said.d, x)
+        elseif said.t > 30 then said = nil end
+    end
+    return { x = x, said = function(d) said = { d = d, t = 0, tries = 0 } end, update = function() if said and not guarded("line", function() listens(); return true end) then said = nil end end }
+end)()
 local function sounds(d, f)
     if s.burning then
         for _, x in ipairs({ FOOT_FIRE, FLAMES }) do if f >= x.at and not s.heard[x] then s.heard[x] = true; guarded("fire", blaze, d, x) end end
         local x = SWING; if f >= x[2] and not s.heard[x] then s.heard[x] = true; guarded("swing", function() gloves:call("triggerSE(System.UInt32)", x[1]) end) end
     end
     -- with Balrog his voice says the number of the strike as it hits, so there it stays the shout
-    if not s.voice then s.voice = (tune.line == 0 or balrog(d)) and SHOUT or { tune.line, HITS, SHOUT[3] } end
-    for _, x in ipairs(s.burning and { s.voice } or { WHOOSH, s.voice }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; sound(d, x) end end
+    if not s.voice then s.voice = balrog(d) and SHOUT or line.x end
+    for _, x in ipairs(s.burning and { s.voice } or { WHOOSH, s.voice }) do if f >= x[2] and not s.heard[x] then s.heard[x] = true; sound(d, x); if x == line.x then line.said(d) end end end
 end
 -- The kick: where to, in degrees from where he looks now
 local function kick(d, l)
-    heavy(d); play(l, KICK); s.heard = {}; s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
+    heavy(d, s.e); play(l, KICK); s.heard = {}; s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
     local p = d:call("get_position"); local best, way = FLIES, nil
     local function look(e, any)
         if e:get_address() == s.at then return end
@@ -414,7 +414,7 @@ local function kick(d, l)
 end
 
 local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.0 - 2.0 * k) end
-local function place(f)
+local function stands(f)
     local p = s.d:call("get_position")
     if s.phase == "kick" then s.stay = s.stay or { p.x, p.z }; s.d:call("set_position", Vector3f.new(s.stay[1], p.y, s.stay[2])); if f <= HITS + 2.0 then turn(s.d, s.kickYaw + s.kickTurn * smooth(f / HITS)) end return end
     if s.sinks and s.phase == "foot" and f <= THERE then local x, z = middle(s.e); local q = s.e:call("get_position"); s.to[1], s.to[2] = x - s.sole[1] - q.x, z - s.sole[2] - q.z end      -- the body moves while it goes flat
@@ -458,7 +458,7 @@ local function step()
         if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
-    place(f)
+    stands(f)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -471,12 +471,12 @@ local function copyOf(u)
 end
 local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref(); h:call(".ctor"); h:call("copy(app.HitInfo)", from); return h end
 local slide                                              -- { e, last, short, t }: a heavy one on the floor, below
--- the kick has hit it
-local function away(info)
-    land(); s.sent = true; slide = nil
-    fly = { e = s.e, d = s.d, hc = s.hc, t = 0, at = s.at, met = {}, passed = {}, from = s.e:call("get_position"), short = not devil(s.d) and HEAVIES[kindOf(s.e)] or nil, air = air(kindOf(s.e), devil(s.d)) }
+-- the kick has hit it, or the leap off the ride (h: which of the two)
+local function away(h, info)
+    land(); h.sent = true; slide = nil
+    fly = { e = h.e, d = h.d, hc = h.hc, t = 0, at = h.at, met = {}, passed = {}, from = h.e:call("get_position"), short = not devil(h.d) and HEAVIES[kindOf(h.e)] or nil, air = air(kindOf(h.e), devil(h.d)) }
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
-    guarded("strike", strike)
+    if h == s then guarded("strike", strike) end
 end
 -- A heavy one doesn't slide on as far as its landing would have it: of each frame's way it keeps a part
 local function slides()
@@ -566,42 +566,62 @@ local function follow()
 end
 
 -- FOR TESTS: a demon at the press of a button (menu), beside the way he looks; the numbers are app.EnemyID
-local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat", 17, "app.Em0800" }, { "Behemoth (as a wall)", 12, "app.Em0400" }, { "Empusa Queen (as a wall)", 6, "app.Em0103" }, { "Hellbat", 18, "app.Em0801" } }
-local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
-local ordered, waited, side = {}, 0, 1
--- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
-local weakening = false
-local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
-local function fell()
-    felling = false; local d = getDante(); if not d then return end
-    local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
-    if best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, 600 } end end
-end
-local function keep() local e = kept[1]; kept[2] = kept[2] - 1; if kept[2] <= 0 or s and s.at == e:get_address() or fly then if not s and not fly then release(e) end; kept = nil else flag(e, true) end end
--- and one that leaves the nearest one with next to no health
-local function weaken()
-    weakening = false; local d = getDante(); if not d then return end
-    local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
-    if best then best:call("set_hp", 20.0) end
-end
-local function deliver()
-    local d, id = getDante(), ordered[1][2]; if not d then return end
-    local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", id)
-    if not p or not p:call("get_Ready") then if waited == 0 then m:call("requestLoad", id, false) end; waited = waited + 1; if waited > 600 then say("no %s: its prefab didn't load", ordered[1][1]); ordered, waited = {}, 0 end return end
-    local a, q = math.rad(yawOf(d) + 20.0 * side), d:call("get_position"); side = -side; waited = 0
-    if not p:call("instantiate(via.vec3)", Vector3f.new(q.x + math.sin(a) * 5.0, q.y, q.z + math.cos(a) * 5.0)) then say("no %s: not made", ordered[1][1]) end
-    table.remove(ordered, 1)
-end
+local tests = (function()
+    local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat", 17, "app.Em0800" }, { "Behemoth (as a wall)", 12, "app.Em0400" }, { "Empusa Queen (as a wall)", 6, "app.Em0103" }, { "Hellbat", 18, "app.Em0801" } }
+    local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
+    local ordered, waited, side = {}, 0, 1
+    -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
+    local weakening = false
+    local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
+    local function fell()
+        felling = false; local d = getDante(); if not d then return end
+        local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
+        if best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, 600 } end end
+    end
+    local function keep() local e = kept[1]; kept[2] = kept[2] - 1; if kept[2] <= 0 or s and s.at == e:get_address() or fly then if not s and not fly then release(e) end; kept = nil else flag(e, true) end end
+    -- and one that leaves the nearest one with next to no health
+    local function weaken()
+        weakening = false; local d = getDante(); if not d then return end
+        local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
+        if best then best:call("set_hp", 20.0) end
+    end
+    local function deliver()
+        local d, id = getDante(), ordered[1][2]; if not d then return end
+        local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", id)
+        if not p or not p:call("get_Ready") then if waited == 0 then m:call("requestLoad", id, false) end; waited = waited + 1; if waited > 600 then say("no %s: its prefab didn't load", ordered[1][1]); ordered, waited = {}, 0 end return end
+        local a, q = math.rad(yawOf(d) + 20.0 * side), d:call("get_position"); side = -side; waited = 0
+        if not p:call("instantiate(via.vec3)", Vector3f.new(q.x + math.sin(a) * 5.0, q.y, q.z + math.cos(a) * 5.0)) then say("no %s: not made", ordered[1][1]) end
+        table.remove(ordered, 1)
+    end
+    return { update = function()
+        if felling then guarded("fell", fell) end
+        if weakening then guarded("weaken", weaken) end
+        if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
+        if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
+    end, menu = function()
+        local c; c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
+        imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
+        imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
+    end }
+end)()
+
+-- Free Ride (src/free_ride.lua)
+local free = (function(...)
+--@@FREE_RIDE@@
+end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
+    truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
+-- the demon under his boot or under both
+local function held() return s or free.holds() end
+re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
 
 re.on_pre_application_entry("UpdateMotion", function()
+    line.update()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
     if splat and not guarded("splat", function() splats(); return true end) then splat = nil end
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
-    if felling then guarded("fell", fell) end
-    if weakening then guarded("weaken", weaken) end
-    if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
-    if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
+    tests.update()
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
+    if free.update(tune.ride) then return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
 end)
 
@@ -611,6 +631,7 @@ re.on_pre_application_entry("LateUpdateBehavior", function() if s and s.fine and
 sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0"), function(args)
     local store = thread.get_hook_storage(); store.answer = nil
     guarded("press", function()
+        if free.on() then store.answer = 0; return end
         if not s and not tune.stomp then return end
         local d = getDante(); local me = sdk.to_managed_object(args[2]); if not d or not me or me:get_address() ~= d:get_address() then return end
         if d:get_field(b("currentStyle")) ~= 2 then return end
@@ -623,7 +644,7 @@ end, function(r) local a = thread.get_hook_storage().answer; if a then return sd
 
 -- What a hit may do to the demon under his boot or on its way from the kick: nothing that takes it from there
 local function flying(hc) return fly ~= nil and hc == fly.hc and not fly.down end
-local function under(hc) return s ~= nil and hc == s.hc and not s.sent end
+local function under(hc) local h = held(); return h ~= nil and hc == h.hc and not h.sent end
 
 -- A shot of Twosome Time goes at the first demon in the game's list within 50 degrees of its direction and 80 up or down, else straight on. Ours goes at the one we say
 sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("getLockOnRangeInTarget"), function(args) local arm = time.arm(); if gun or arm and (arm.e or arm.air) then return sdk.PreHookResult.SKIP_ORIGINAL end end, function(r)
@@ -645,26 +666,26 @@ end) end end
 -- The kick throws the demon under the boot, however tough (K). The type goes through a table of the demon's (CharCommonParam.DamageTypeConvert), which can make something else of it: so the answer of that is set, too (setDamageType: DamageActType, 11 is Blown; its flag 3 is "no reaction")
 local thrown                                             -- the DamageInfo of the kick on the demon under the boot
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("getReactionDamageType"), function(args)
-    local store = thread.get_hook_storage(); store.info = nil; if not s and not fly then return end
+    local store = thread.get_hook_storage(); store.info = nil; if not held() and not fly then return end
     guarded("reaction", function()
         local hc = sdk.to_int64(args[2]); if flying(hc) or under(hc) then store.hc, store.info = hc, sdk.to_managed_object(args[3]) end
     end)
 end, function(r)
     local store = thread.get_hook_storage(); local info = store.info; if not info then return r end
     local give = guarded("reaction", function()
-        local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
+        local h = held(); local kind, by, give = sdk.to_int64(r) & 0xFFFFFFFF, sword(info), nil; if kind > 0x7FFFFFFF then kind = -1 end
         if flying(store.hc) then if by or not fly.seen then give = -1 end
-        elseif kind > 0 and (by or s.phase ~= "kick" and (kind > 2 or devil(s.d))) then give = 0
-        elseif not by and s.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
-            if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(s.e), kind) end
-            thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(info)
+        elseif kind > 0 and (by or h.phase ~= "kick" and (kind > 2 or devil(h.d))) then give = 0
+        elseif not by and h.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
+            if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(h.e), kind) end
+            thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(h, info)
         end
         return give or false
     end)
     if give then return sdk.to_ptr(give & 0xFFFFFFFF) end return r
 end)
 
-sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType"), function(args) local store = thread.get_hook_storage(); store.info, store.hc = (s or fly) and args[3] or nil, (s or fly) and args[2] or nil end, function(r)
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType"), function(args) local store = thread.get_hook_storage(); local on = held() or fly; store.info, store.hc = on and args[3] or nil, on and args[2] or nil end, function(r)
     local store = thread.get_hook_storage(); local a = store.info
     if a and fly and next(fly.met) then guarded("answer", function()                      -- what the body did to the one it met
         local hc = sdk.to_int64(store.hc); for _, m in pairs(fly.met) do if m.hc == hc and not m.act then
@@ -690,9 +711,9 @@ end, function(r) return r end)
 -- Until the kick has thrown it, nothing but the kick may kill it (HitController.checkNoDieAttack, asked for every hit on the one that is hit); on its way the swords may not. Killed under the boot it bursts there and doesn't fly (K), and his last bullets still come in while the kick has begun. Killed by the kick it flies first, that is the game's own way
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("checkNoDieAttack"), function(args)
     local store = thread.get_hook_storage(); store.spare = nil
-    if s or fly then guarded("spare", function()
+    local h = held(); if h or fly then guarded("spare", function()
         local hc, info = sdk.to_int64(args[2]), sdk.to_managed_object(args[3])
-        if under(hc) or flying(hc) and not fly.seen then store.spare = s == nil or s.phase ~= "kick" or num(info:call("get_AttackUserData"):get_field("AttackID")) ~= kickId
+        if under(hc) or flying(hc) and not fly.seen then store.spare = h == nil or h.phase ~= "kick" or num(info:call("get_AttackUserData"):get_field("AttackID")) ~= kickId
         elseif flying(hc) then store.spare = sword(info) end
     end) end
 end, function(r) if thread.get_hook_storage().spare then return sdk.to_ptr(1) end return r end)
@@ -718,7 +739,7 @@ end)
 
 -- It stays down as long as he stands on it: the time it lies there (app.fsm2.enemy.DownLoop) doesn't run out
 sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"), function(args)
-    if s then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if s.phase ~= "kick" and x:read_qword(0x40) == s.at then x:set_field("Timer", 60.0) end end) end
+    local h = held(); if h then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if h.phase ~= "kick" and x:read_qword(0x40) == h.at then x:set_field("Timer", 60.0) end end) end
 end, function(r) return r end)
 
 -- Customize, Gunslinger level 4: the game puts the text together weapon by weapon; under Ebony & Ivory's Honeycomb Fire (ReportSkillD_text_8200) comes a line like it with our name
@@ -741,23 +762,19 @@ end)
 --@@SKILL_LIST@@
 end)({ guarded = guarded, on = function() return tune.stomp end })
 
-re.on_script_reset(function() if s then finish("script reset") end; putBack(); land(); slide, splat = nil, nil end)
+re.on_script_reset(function() if s then finish("script reset") end; free.finish("script reset"); putBack(); land(); slide, splat = nil, nil end)
 
 return {
     -- a press now is the stomp's: the scheme leaves out the Gun button, which would make it Twosome Time
-    wants = function() if s then return s.phase ~= "kick" end return guarded("wants", function() local d = getDante(); return d ~= nil and ((foe(d)) ~= nil or settling) end) == true end,
+    wants = function() if free.on() then return true end; if s then return s.phase ~= "kick" end return guarded("wants", function() local d = getDante(); return d ~= nil and ((foe(d)) ~= nil or settling) end) == true end,
     menu = function()
         if not imgui.tree_node("DMC3 moves") then return end
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        local at, said = 1, {}; for i, x in ipairs(LINES) do said[i] = x[2]; if x[1] == tune.line then at = i end end
-        c, at = imgui.combo("  What he says at the kick", at, said); if c then tune.line = LINES[at][1]; ch = true end
-        imgui.same_line(); if (imgui.button("hear it") or c) and tune.line ~= 0 then guarded("hear", function() local d = getDante(); if d then sound(d, { tune.line, 0.0, SHOUT[3] }) end end) end
+        c, tune.ride = imgui.checkbox("Free Ride: land on a Hell Caina that lies with Jump held (Jump again: off)", tune.ride); ch = ch or c
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
-        c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
-        imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
-        imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
+        tests.menu()
         c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()

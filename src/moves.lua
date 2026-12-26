@@ -1,4 +1,4 @@
--- moves 42
+-- moves 43
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -240,9 +240,9 @@ local function blaze(d, x)
     if x.size then el:set_field("Offset", Vector3f.new(table.unpack(ARC))); el:set_field("Rotation", Vector3f.new(table.unpack(TILT))); el:set_field("RotationOrder", 2); el:set_field("Scale", Vector3f.new(x.size, x.size, x.size)) end
     if not oem:call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", 4, x.id, -1) then error("fire " .. x.id .. " did not start") end
 end
--- A demon in Devil Trigger (the hardest modes): Capcom takes 0.3 of a hit's reaction points then (ReactionDevilTriggerDmgRate) and adds them up over hits; once they reach what the demon stands (50 for the small ones, 150 the middle ones, more the heavy ones) it goes down, until then it takes the damage and nothing else.
--- Our 300 points would still throw every small one at once. So there the kick has what Capcom gives that very kick (555, 120 damage, and 470): 100, and enough for a flinch only makes it flinch. Whom the stomp's shots or other hits have worn down before, it throws
-local NATIVE = { DmgReactionValue = 100.0, DamageTypeLean = 2 }
+-- What the kicked or the ridden body does to a demon in Devil Trigger (the hardest modes). Capcom takes 0.3 of a hit's reaction points then (ReactionDevilTriggerDmgRate) and adds them up over hits; once they reach what the demon stands (50 for the small ones, 150 the middle ones, more the heavy ones) it goes down, until then it takes the damage and nothing else.
+-- Our 300 points would still throw every small one at once. So for those the hit has what Capcom gives the kick its numbers come from (555, 120 damage, and 470): 100. The one under the boot or under both is thrown all the same, whoever can be stomped can be kicked away (K)
+local NATIVE = { DmgReactionValue = 100.0 }
 local function raging(e) return e:get_field(b("systemStatus")):read_qword(0x10) & 0x400 ~= 0 end      -- SystemStatus.DevilTrigger
 local function heavy(d, e, damage)                       -- damage: the leap off the ride, which is no strike of Balrog's
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
@@ -251,7 +251,6 @@ local function heavy(d, e, damage)                       -- damage: the leap off
     for k, x in pairs(HEAVY) do put(k, x * (g and k == "DamageValue" and GLOVES or 1) * (burning and BURNS[k] or 1)) end
     if burning then put("AttrElement", 0) end
     if damage then put("DamageValue", damage) else s.burning = burning end
-    if raging(e) then for k, x in pairs(NATIVE) do put(k, x) end end
     if devil(d) and not HEAVIES[kindOf(e)] then put("BlownTransType", DT_THROW) end
 end
 
@@ -464,7 +463,7 @@ local function step()
         end
     else
         guarded("sound", sounds, d, f)
-        if down and f < KICKED then hold() elseif down and not s.missed and not s.stood then s.missed = true; say("the kick went by") end
+        if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
     stands(f)
@@ -669,14 +668,6 @@ end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, y
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
--- Devil Sword Dante's swords fly by themselves at whoever is near while he is in Gunslinger. The ridden one they leave alone (K): while they look for somebody, it can't be locked on to. For a character that is a flag of its own (TempStatus.NoLockOnTarget), for a place on one a switch of the place's
-sdk.hook(sdk.find_type_definition("app.DevilSwordSheathController"):get_method("updateInterceptionAction"), function(args)
-    local store = thread.get_hook_storage(); store.works, store.temp = nil, nil; local h = free.holds(); if not h or h.sent then return end
-    guarded("swords", function()
-        local works = {}; store.works = works; local t = h.e:get_field(b("tempStatus")); store.temp, store.was = t, t:read_qword(0x10); t:write_qword(0x10, store.was | 0x80000000); local l = sdk.get_managed_singleton("app.LockOnTargetManager"):call("get_lockOnTargetList")
-        for i = 0, (l and l:call("get_Count") or 0) - 1 do local w = l:call("get_Item", i); local c = w and w:call("get_cachedCharacter"); if c and c:get_address() == h.at and w:get_field("IsLockOnEnable") == true then w:set_field("IsLockOnEnable", false); works[#works + 1] = w end end
-    end)
-end, function(x) local store = thread.get_hook_storage(); if store.temp then store.temp:write_qword(0x10, store.was) end; for _, w in ipairs(store.works or {}) do w:set_field("IsLockOnEnable", true) end return x end)
 
 re.on_pre_application_entry("UpdateMotion", function()
     line.update()
@@ -749,7 +740,6 @@ end, function(r)
         if flying(store.hc) then if by or not fly.seen then give = -1 end
         elseif kind > 0 and (by or h.phase ~= "kick" and (kind > 2 or devil(h.d))) then give = 0
         elseif not by and h.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
-            if kind ~= HEAVY.DamageTypeBlown and raging(h.e) then if not h.stood then h.stood = true; say("%s stands it in Devil Trigger (answer %d)", kindOf(h.e), kind) end return false end
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(h.e), kind) end
             thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(h, info)
         end

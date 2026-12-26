@@ -6,7 +6,8 @@ local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.
 local LANDS, RIDES, BARE = 20, 21, 2                      -- BARE: so much more without Ebony & Ivory
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
-local FASTER, FASTEST, TURNS, LASTS = 0.01, 0.215, 6.0, 110.0      -- metres a frame, more in every frame, and at most (both times T.pace: he runs 8.5 cm a frame in DMC3, 10.0 in DMC5); degrees a frame; frames
+local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
+local FASTER, FASTEST, TURNS, LASTS = 0.01 * PACE, 0.215 * PACE, 6.0, 110.0      -- metres a frame, more in every frame, and at most; degrees a frame; frames
 local AHEAD = 0.25                                       -- the body's hip lies so far before the middle of him: his right boot is over its stomach, the left one over its thighs
 local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead ends it, looked for at that height; a fall so deep, too
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
@@ -48,50 +49,60 @@ local function hipOf(e)
     local yaw = math.deg(2.0 * math.atan(q.y, q.w)); local x, z = round(yaw, v.x, v.z); return p.x + x, p.z + z, wrap(yaw)
 end
 -- A lying demon is a ragdoll (app.EnemyRagdoll: the track of its lying motions gives its physics all the weight), which stays where it is and is pulled along by its hip, up to 1.5 m behind (K: "a ragdoll that's being dragged around"). DMC3's is a body in a motion, fixed to his boot.
--- So under him its trunk is one, too: those bodies only follow the motion ("keyframed"), and the pose there is the motion's. Its arms and legs stay limp and are dragged along (K: all stiff looks bad, its weapon most of all).
--- DynamicStates: as the state it lies in, but without the demon itself being pulled to where its body is. T.limp: which joints are limp
+-- So under him its trunk is one, too: those bodies only follow the motion ("keyframed"), and the pose there is the motion's. Its arms, its legs from the knees on, neck and head stay limp and are dragged along (K's pick; all stiff looks bad, its weapon most of all).
+-- DynamicStates: as the state it lies in, but without the demon itself being pulled to where its body is
 local FOLLOWS, FALLS_FREE = 2, 3                         -- via.dynamics.RigidBodyState.KeyFramed, .Dynamic
-local FORE, LOWER, UPPER, THIGHS = { "Neck", "Head", "L_Forearm", "L_Hand", "R_Forearm", "R_WeaponHand", "L_Foot", "R_Foot" }, { "L_Shin", "R_Shin" }, { "L_UpperArm", "R_UpperArm" }, { "L_Thigh", "R_Thigh" }
-local LIMP = { {}, { FORE, LOWER }, { FORE, LOWER, UPPER }, { FORE, LOWER, UPPER, THIGHS } }
-local limp, named = {}, {}; for i, x in ipairs(LIMP) do limp[i] = {}; for _, l in ipairs(x) do for _, n in ipairs(l) do limp[i][n] = true end end end
-local function hash(n) named[n] = named[n] or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, n) & 0xFFFFFFFF; return named[n] end
+local LIMP = {}; for _, n in ipairs({ "Neck", "Head", "L_UpperArm", "L_Forearm", "L_Hand", "R_UpperArm", "R_Forearm", "R_WeaponHand", "L_Shin", "L_Foot", "R_Shin", "R_Foot" }) do LIMP[n] = true end
+local hashes = {}
+local function hash(n) hashes[n] = hashes[n] or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, n) & 0xFFFFFFFF; return hashes[n] end
 sdk.hook(sdk.find_type_definition("app.EnemyRagdoll"):get_method("updateRagdollSequence"), function(args)
     local store = thread.get_hook_storage(); store.rag = nil; if not r or r.sent then return end
     guarded("ride: ragdoll", function()
         local g = sdk.to_managed_object(args[2]); local e = g:call("get_cachedEnemy"); if not e or e:get_address() ~= r.at then return end
-        local weight = math.max(0.0, 1.0 - r.f / SNAP); local which = r.stiff and 1 or T.limp(); g:call("get_track"):set_field("BlendWeight", which > 1 and 1.0 or weight)      -- all stiff: the physics fades out while it snaps into his line
-        if weight <= 0.0 or which > 1 then g:set_field("setStates", hash(which > 1 and "DynamicStates" or "DefaultStates")) end      -- for this one frame, the game takes it back. DefaultStates: that of a demon that stands
-        if which > 1 then store.rag, store.which, store.weight = g, which, weight end
+        g:call("get_track"):set_field("BlendWeight", 1.0); g:set_field("setStates", hash("DynamicStates")); store.rag = g      -- for this one frame, the game takes it back
     end)
 end, function(x)
-    local s = thread.get_hook_storage(); if not s.rag or not r then return x end
-    r.stiff = not guarded("ride: limbs", function()
-        local g = s.rag:call("get_cachedRagdoll")
-        for i = 1, g:call("get_NumRigidBodies") - 1 do local free = limp[s.which][g:call("getJointName", i)] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or s.weight) end      -- 0 is the box round the standing demon
-        return true
+    local g = thread.get_hook_storage().rag; if not g or not r then return x end
+    guarded("ride: limbs", function()
+        local weight = math.max(0.0, 1.0 - r.f / SNAP); g = g:call("get_cachedRagdoll")      -- in the trunk the physics fades out while it snaps into his line
+        for i = 1, g:call("get_NumRigidBodies") - 1 do local free = LIMP[g:call("getJointName", i)] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or weight) end      -- 0 is the box round the standing demon
     end)
     return x
 end)
--- Dust. Capcom's own (they choose dust, splashes or nothing by the floor), by container and number in the lists of effects: what Dante's Stinger does along the floor (0-6 as it starts, then 0-3 every 4 frames), his foot skidding (0-5), Prop's to both sides (1-5).
--- Sparks: Hell Caina's own scythe, dragged along the floor before its hard blow (2-10 every 5 frames)
-local PUSHES, START = 10.0, { 0, 6 }                      -- the frame of the ride's motion in which his left foot pushes off
-local DUST = { {}, { { 0, 3, 4 } }, { { 0, 5, 4 } }, { { 1, 5, 4 } }, { { 0, 3, 4 }, { 0, 5, 4 } } }
-local SPARKS = { 2, 10, 5 }
+-- Dust: Capcom's own (they choose dust, splashes or nothing by the floor), by container and number in the lists of effects: what Dante's Stinger does along the floor, 0-6 as it starts, then 0-3 every 4 frames (K's pick).
+-- Sparks: the demon's own effect for metal dragged along the floor (K: for whatever metal touches the ground during a ride): Hell Caina's scythe before its hard blow, 2-10 every 5 frames
+local PUSHES, START, DUST = 10.0, { 0, 6 }, { 0, 3, 4 }     -- PUSHES: the frame of the ride's motion in which his left foot pushes off
+local SPARKS = { ["app.Em0000"] = { 2, 10, 5 } }
+-- What comes on top at the push and at the leap: K picks (menu)
+local ON_PUSH = { { "nothing more" }, { "Stinger's shockwave", { 0, 4 } }, { "the ring of an enemy step", { 0, 11 } }, { "Million Stab's blast", { 1, 7 } } }
+local ON_LEAP = { { "the dust of his jump", { 0, 2 } }, { "jump and the ring of an enemy step", { 0, 2 }, { 0, 11 } }, { "jump and Stinger's shockwave", { 0, 2 }, { 0, 4 } }, { "all three", { 0, 2 }, { 0, 4 }, { 0, 11 } } }
 local function effect(c, k, n) c:call("get_cachedEffect"):call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", k, n, -1) end
-local function dust(before)
+local function effects(x) for i = 2, #x do effect(r.d, x[i][1], x[i][2]) end end
+-- Sounds, by the names of the game's own events (their hash is the request); his voice goes through his face
+local CONTAINER, FACE = "via.wwise.WwiseContainer", "app.WwiseFacialController"
+local THUD, WHOOSH, STEP = "SND_MOT_HELL_DOWN_BIG", "SND_MOT_PL_CMN_STINGER_JUMP", "SND_AUTO_PL_CMN_ENEMYSTEP"      -- the jump itself is in the motion of the flip, at 7
+local FLOOR, AGAIN = "SND_COL_PL_MT_SLIDE_L", 36         -- his soles skidding, by the floor's material, 0.8 to 1 s long: anew every so many frames
+local SCRAPE = { ["app.Em0000"] = "SND_MOT_EM0000_FX_BIGSCRAPE" }      -- its scythe along the floor, 1.7 s: as long as the ride
+local RIDING = { { "the floor and its scythe", FLOOR, true }, { "its scythe", nil, true }, { "the floor", FLOOR }, { "none" } }
+local SAYS = { { "nothing" }, { "what he shouts on his motorcycle (\"Let's go for a ride!\", \"Come on!\", \"Hell yeah!\", \"Wahoo!\")", "SND_AUTO_PL0100_V_SP_EMPEROR_MOTO_WHEELIE" }, { "its long turn (\"Woo-hoo-hoo!\", \"Yee-haha!\")", "SND_AUTO_PL0100_V_SP_EMPEROR_MOTO_MAXTURN" },
+    { "joy (\"Alright!\", \"Haha, yeah!\", \"Woo-hoo!\")", "SND_AUTO_PL0100_V_ATK_JOY" }, { "a short shout (\"Ha!\", \"Yeah!\")", "SND_AUTO_PL0100_V_ATK_M" }, { "Trickster's flip (a grunt, \"Not bad.\")", "SND_AUTO_PL0100_V_SP_ATK_TRICKFLIPPER" } }
+local function container(c, kind) return c:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(kind or CONTAINER)) or error("no " .. (kind or CONTAINER)) end
+local function sound(c, name, kind) guarded("ride: " .. name, function() container(c, kind):call("trigger(System.UInt32)", hash(name)) end) end
+local function trail(before)                             -- along the floor, as time goes by
+    if r.time < PUSHES then return end
+    local pick = T.pick(); local riding = RIDING[pick.riding]
+    if before < PUSHES then
+        effect(r.d, START[1], START[2]); effects(ON_PUSH[pick.onPush]); sound(r.d, WHOOSH); if SAYS[pick.pushSays][2] then sound(r.d, SAYS[pick.pushSays][2], FACE) end
+        if riding[3] and SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; sound(r.e, r.scrapes) end
+    end
     if r.air then return end
     local function every(n) return math.floor((r.time - PUSHES) / n) > math.floor((before - PUSHES) / n) end
-    if r.time < PUSHES then return elseif before < PUSHES and T.dust() > 1 then effect(r.d, START[1], START[2]) end
-    for _, x in ipairs(DUST[T.dust()] or {}) do if every(x[3]) then effect(r.d, x[1], x[2]) end end
-    if T.sparks() and every(SPARKS[3]) then effect(r.e, SPARKS[1], SPARKS[2]) end
+    if every(DUST[3]) then effect(r.d, DUST[1], DUST[2]) end
+    local x = SPARKS[r.kind]; if x and every(x[3]) then effect(r.e, x[1], x[2]) end
+    if riding[2] and every(AGAIN) then sound(r.d, riding[2]) end
 end
--- FOR TESTS, goes once K has seen it lie still under him: where everything really is; metres to the left and ahead of him
-local TRACE = { [3] = true, [6] = true, [20] = true, [34] = true, [47] = true, [60] = true, [100] = true, [138] = true }
-local function trace()
-    if not TRACE[r.t] or not r.set or r.phase == "kick" then return end
-    local function off(p, x, z) local a, c = round(-r.set.yaw, p.x - x, p.z - z); return string.format("%.2f %.2f", a, c) end
-    local h, q = joint(r.e, "Hip"), r.e:call("get_position"); local g = r.e:call("get_cachedEnemyRagdoll")
-    say("%d: it is %s off its place, its hip %s from it, he %s off his; motion %d, physics %.2f in state %X", r.t, off(q, r.set.x, r.set.z), off(h, q.x, q.z), off(r.d:call("get_position"), r.x, r.z), layer(r.e):call("get_MotionID"), g and g:get_field("CurrentBlendWeight") or -1.0, g and g:get_field("CurrentState") or 0)
+local function off()                                     -- at the leap
+    local pick = T.pick(); if not r.air then effects(ON_LEAP[pick.onLeap]) end; sound(r.d, STEP); if SAYS[pick.leapSays][2] then sound(r.d, SAYS[pick.leapSays][2], FACE) end
 end
 
 -- On its back? While it still rolls out of its landing its chest says so (its Z points up then, in 601 as in the landings)
@@ -102,6 +113,7 @@ end
 
 local function finish(why)
     local x = r; r = nil; if not x then return end
+    if x.scrapes then guarded("ride: silence", function() container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(x.scrapes), 0.15) end) end
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
     say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, table.concat(x.nodes, " > "))
 end
@@ -119,7 +131,7 @@ end
 
 local function begin(d, e, far, fall)
     e:add_ref(); d:add_ref(); T.land(); local up, lay = faces(e), T.lies(e); local p, q = d:call("get_position"), e:call("get_position")
-    r = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
+    r = { d = d, e = e, kind = T.kindOf(e), at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
           x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = KINDS[T.kindOf(e)][up and 1 or 2], was = { q.x, q.z, yawOf(e) } }
     r.bare = d:get_field(b("currentWeaponL")) ~= 0 and BARE or 0
     r.flip = math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
@@ -136,7 +148,7 @@ local function leap(why)
     r.phase, r.why, r.tries = "kick", why, 0; T.arm(r.d, r.e, BLOW)
     for _, k in ipairs({ "inertiaVector", "inertiaVectorNew", "inertiaVectorReserved", "inertiaTmp" }) do guarded("ride: " .. k, function() r.d:call("set_" .. k, Vector3f.new(0.0, 0.0, 0.0)) end) end      -- else he takes the ride's way with him
     guarded("ride: jumps", function() r.d:call("clearJumpStatus", true) end)
-    r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }
+    r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }; guarded("ride: off", off)
 end
 local function flips()
     flip.t = flip.t + 1; local l = layer(flip.d)
@@ -148,14 +160,14 @@ end
 local function drag(k)
     local lx, lz, turned = hipOf(r.e); local yaw = r.yaw + r.flip - r.lies - turned; local x, z = round(r.yaw, 0.0, AHEAD); local hx, hz = round(yaw, lx, lz); x, z = r.x + x - hx, r.z + z - hz
     if k < 1.0 then x, z, yaw = r.was[1] + (x - r.was[1]) * k, r.was[2] + (z - r.was[2]) * k, r.was[3] + wrap(yaw - r.was[3]) * k end
-    r.set = { x = x, z = z, way = yaw, yaw = r.yaw }; turn(r.e, yaw); r.e:call("set_position", Vector3f.new(x, r.y, z)); guarded("ride: its fall", still, r.e)
+    turn(r.e, yaw); r.e:call("set_position", Vector3f.new(x, r.y, z)); guarded("ride: its fall", still, r.e)
 end
 
 local function ride(d, dt)
     local pad = d:get_field(b("padInput"))
     if pad:get_field(b("buttonTriggerFlags")) & T.jump() ~= 0 then leap("Jump"); return end
     if not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end
-    local pace = T.pace(); r.v = math.min(FASTEST * pace, r.v + FASTER * pace * dt); r.time = r.time + dt; r.most = math.max(r.most, r.v)
+    r.v = math.min(FASTEST, r.v + FASTER * dt); r.time = r.time + dt; r.most = math.max(r.most, r.v)
     local p, way = d:call("get_position"), r.v * dt; local sx, sz = round(r.yaw, 0.0, 1.0)
     if r.asked then                                      -- did he get where he was put?
         local got = (p.x - r.asked[1]) * r.asked[3] + (p.z - r.asked[2]) * r.asked[4]
@@ -169,7 +181,7 @@ local function ride(d, dt)
     local y = floor(r.x, r.z, r.y + HIGH, r.y - math.max(r.air and step or 0.35, 0.05))      -- on the ground he follows it down over steps and slopes
     if y then if r.air then say("came down again after %.1f m", r.air - y) end; r.y, r.fall, r.air = y, 0.0, nil
     else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
-    guarded("ride: dust", dust, r.time - dt)
+    guarded("ride: trail", trail, r.time - dt)
     if r.time >= LASTS then leap("the time is up") end
 end
 
@@ -188,6 +200,7 @@ local function step()
     elseif bank ~= T.BANK or id ~= r.which then finish("he was taken off: " .. node(d)); return end
     local dt = math.max(0.0, math.min(4.0, (d:call("get_deltaSec") or 0.0) * 60.0)); r.f = r.f + dt
     if not (T.lies(r.e) or T.lands(r.e)) then finish("it lies no more: " .. n); return end
+    if r.phase == "land" and not r.down and r.f >= DOWN then r.down = true; sound(r.e, THUD) end
     if r.phase == "land" and id == r.which and f >= STANDS then play(l, RIDES); r.phase = "ride" end
     if r.phase == "ride" and dt > 0.0 then ride(d, dt); if r.phase == "kick" then d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); return end end
     local y = r.phase == "ride" and r.y or r.from + (r.y - r.from) * smooth(r.f / DOWN)
@@ -217,6 +230,6 @@ return {
         return r ~= nil
     end,
     -- the game's own steps ask for the flags, too
-    late = function() if r then guarded("ride: trace", trace) end end,
+    lists = { onPush = ON_PUSH, onLeap = ON_LEAP, riding = RIDING, pushSays = SAYS, leapSays = SAYS },
     status = function() if r and r.phase ~= "kick" then status() end end,
     finish = finish }

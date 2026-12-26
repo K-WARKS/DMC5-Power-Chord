@@ -250,6 +250,7 @@ local function step()
     r.t = r.t + 1
     if r.phase == "kick" then
         if r.sent then finish(r.why .. ", the leap sent it off") return end
+        if r.stood then finish(r.why .. ", it stood the leap") return end
         r.tries = r.tries + 1; if r.tries > TRIES then finish(r.why .. ", the leap missed it") return end
         d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); drag(1.0); return
     end

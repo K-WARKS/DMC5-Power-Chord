@@ -349,7 +349,18 @@ for what, how, want in (('a boss', 'A.boss = true', 'a boss'), ('one that only f
     L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; ' + how); expect(what + ': he leaps off before it', (want in ends(L)[0], 'the leap sent it off' in ends(L)[0], 7 < L.eval('MOVES.d.z') < 9, L.eval('MOVES.ignore.dante.other2')), (True, True, True, None))
 L = rams('A = demon(0, 9, nil, true); A.act = 1; A.node = "Damages.DownLoopFaceUp"', 45); expect('one that lies is no wall', (len(who(L)), L.eval('MOVES.i')), (1, 21))
 L = rams('A = demon(0, 9, nil, true)', 120); expect('over: all as before', ('rammed 1' in ends(L)[0], L.eval('MOVES.ignore.dante.other2')), (True, None))
-L = rams('A = demon(3, 9, nil, true)', 5); expect('the summoned swords leave the ridden one alone', (L.eval('swords()'), L.eval('swords()')), ('true false true',) * 2); expect('  only while they look', L.eval('tostring(MOVES.foe.lockable)'), 'true'); L.execute('RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('  after the ride no longer', (L.eval('swords()'), len(ends(L))), ('true true true', 1))
+L = rams('A = demon(3, 9, nil, true)', 5); expect('the summoned swords leave the ridden one alone', (L.eval('swords()'), L.eval('swords()')), ('true false true',) * 2); expect('  only while they look', L.eval('tostring(MOVES.foe.lockable)..(MOVES.foe.stat:read_qword(0x10) & 0x80000000)'), 'true0'); L.execute('RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('  after the ride no longer', (L.eval('swords()'), len(ends(L))), ('true true true', 1))
+
+print('-- demons in Devil Trigger')
+RAGE = '%s.sys:write_qword(0x10, 0x401)'
+L, hit = stomp(0, 'straight = true'); L.execute(ON); L.execute(RAGE % 'MOVES.foe'); L.execute(KICKING); expect('the kick has the points of Capcom\'s own', (L.eval('MOVES.set.DmgReactionValue'), L.eval('MOVES.set.DamageTypeLean'), L.eval('MOVES.set.DamageValue')), (100, 2, 120))
+expect('  one that stands it is not thrown', L.eval('reaction(MOVES.foe, "kick", -1)'), -1); L.execute('both(60)'); expect('  he goes on, nothing flies', ('stands it in Devil Trigger' in ' '.join(L.eval('LOG').values()), L.eval('MOVES.set.DmgReactionValue'), errors(L)), (True, 100, []))
+L, hit = stomp(0, 'straight = true'); L.execute(ON); L.execute(RAGE % 'MOVES.foe'); L.execute(KICKING); expect('  one that is worn down is', (L.eval('reaction(MOVES.foe, "kick", 4)'), L.eval('throws()') if L.eval('throws ~= nil') else True), (4, True))
+L, hit = stomp(0, 'straight = true'); L.execute(ON); L.execute(KICKING); expect('without it as before, however tough', (L.eval('MOVES.set.DmgReactionValue'), L.eval('reaction(MOVES.foe, "kick", -1)')), (300, 4))
+L = rams('A = demon(0.4, 6, nil, true); B = demon(-0.5, 9, nil, true); ' + RAGE % 'B', 45); g = lambda i, n: L.eval(f'MOVES.struck[{i}].f.AttackUserData.f.{n}'); expect('ramming: each by its own state', ([g(i, 'DmgReactionValue') for i in (1, 2)], [g(i, 'DamageValue') for i in (1, 2)]), ([300, 100], [50, 50]))
+L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; A.act = -1; ' + RAGE % 'A'); expect('  one that stands it is a wall', 'act -1, stands it' in ends(L)[0], True)
+L = onto(n=60, before=''); L.execute(RAGE % 'MOVES.foe' + '; MOVES.onleap = function() LEAPT = reaction(MOVES.foe, "kick", -1) end; RAW = 0; rides(5); RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('the leap: over at once, it is not thrown', ('it stood the leap' in ends(L)[0], L.eval('LEAPT'), L.eval('MOVES.leaps'), errors(L)), (True, -1, 1, []))
+L = game(); L.execute('demon(0, 3); CLICK = "Devil Trigger for it"; MENU(); CLICK = nil; both(1)'); H = 'HOOK["app.character.Character:checkEnemyDevilTrigger"][1][1]'; expect('for tests: the nearest one gets it and keeps it', (L.eval('MOVES.foe.sys:read_qword(0x10) & 0x400'), L.eval(f'{H}({{ 0, MOVES.foe.e }})')), (0x400, 'skip'))
 
 print('-- a demon for tests')
 CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '

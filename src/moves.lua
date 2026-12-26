@@ -1,4 +1,4 @@
--- moves 41
+-- moves 42
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -240,6 +240,10 @@ local function blaze(d, x)
     if x.size then el:set_field("Offset", Vector3f.new(table.unpack(ARC))); el:set_field("Rotation", Vector3f.new(table.unpack(TILT))); el:set_field("RotationOrder", 2); el:set_field("Scale", Vector3f.new(x.size, x.size, x.size)) end
     if not oem:call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", 4, x.id, -1) then error("fire " .. x.id .. " did not start") end
 end
+-- A demon in Devil Trigger (the hardest modes): Capcom takes 0.3 of a hit's reaction points then (ReactionDevilTriggerDmgRate) and adds them up over hits; once they reach what the demon stands (50 for the small ones, 150 the middle ones, more the heavy ones) it goes down, until then it takes the damage and nothing else.
+-- Our 300 points would still throw every small one at once. So there the kick has what Capcom gives that very kick (555, 120 damage, and 470): 100, and enough for a flinch only makes it flinch. Whom the stomp's shots or other hits have worn down before, it throws
+local NATIVE = { DmgReactionValue = 100.0, DamageTypeLean = 2 }
+local function raging(e) return e:get_field(b("systemStatus")):read_qword(0x10) & 0x400 ~= 0 end      -- SystemStatus.DevilTrigger
 local function heavy(d, e, damage)                       -- damage: the leap off the ride, which is no strike of Balrog's
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
     local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; if old == 0xFFFFFFFF then old = -1 end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
@@ -247,6 +251,7 @@ local function heavy(d, e, damage)                       -- damage: the leap off
     for k, x in pairs(HEAVY) do put(k, x * (g and k == "DamageValue" and GLOVES or 1) * (burning and BURNS[k] or 1)) end
     if burning then put("AttrElement", 0) end
     if damage then put("DamageValue", damage) else s.burning = burning end
+    if raging(e) then for k, x in pairs(NATIVE) do put(k, x) end end
     if devil(d) and not HEAVIES[kindOf(e)] then put("BlownTransType", DT_THROW) end
 end
 
@@ -459,7 +464,7 @@ local function step()
         end
     else
         guarded("sound", sounds, d, f)
-        if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
+        if down and f < KICKED then hold() elseif down and not s.missed and not s.stood then s.missed = true; say("the kick went by") end
         if f >= KICKED and #changed > 0 then putBack() end
     end
     stands(f)
@@ -467,11 +472,14 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- The kicked body. The game makes a HitInfo of what its colliders find, HitController.makeDamageInfo makes a DamageInfo of that, and HitManager works off its DamageList once a frame. So a hit of ours is a copy of the kick's own HitInfo with another demon in it: damage, reaction, style, effect and sound are the game's work
-local blow                                               -- our own AttackUserData, new for every kick: it points to things of the kick's, and those go with the mission
-local function copyOf(u)
-    local n = sdk.create_instance("app.AttackUserData"):add_ref(); n:call(".ctor"); local t = u:get_type_definition()
-    while t and t:get_full_name():sub(1, 4) == "app." do for _, f in ipairs(t:get_fields()) do if not f:is_static() then local k = f:get_name(); local x = u:get_field(k); if x ~= nil then n:set_field(k, x) end end end; t = t:get_parent_type() end
-    for k, x in pairs(STRIKE) do n:set_field(k, x) end return n
+local blow                                               -- our own AttackUserData, new for every kick: it points to things of the kick's, and those go with the mission. Two of them, true: for a demon in Devil Trigger
+local function copyOf(u, damage)
+    local function one(more)
+        local n = sdk.create_instance("app.AttackUserData"):add_ref(); n:call(".ctor"); local t = u:get_type_definition()
+        while t and t:get_full_name():sub(1, 4) == "app." do for _, f in ipairs(t:get_fields()) do if not f:is_static() then local k = f:get_name(); local x = u:get_field(k); if x ~= nil then n:set_field(k, x) end end end; t = t:get_parent_type() end
+        for _, t in ipairs({ STRIKE, { DmgReactionValue = HEAVY.DmgReactionValue }, more, { DamageValue = damage } }) do for k, x in pairs(t) do n:set_field(k, x) end end return n
+    end
+    return { [false] = one({}), [true] = one(NATIVE) }
 end
 local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref(); h:call(".ctor"); h:call("copy(app.HitInfo)", from); return h end
 local slide                                              -- { e, last, short, t }: a heavy one on the floor, below
@@ -512,7 +520,7 @@ local function meet(f, o, at)
     local u, shape = hurt(o)
     local hc, go, h = o:call("get_cachedHitController"), o:call("get_GameObject"), newHit(f.hit); local tr = go:call("get_Transform"); local j = tr:call("getJointByName", "Chest") or tr:call("getJointByName", "Hip")
     local p, q = f.d:call("get_position"), o:call("get_position"); local x, z = q.x - p.x, q.z - p.z; local n = math.max(math.sqrt(x * x + z * z), 0.001)
-    for k, v in pairs({ AttackUserData = blow, DamageHitController = hc, DamageOwnerHitController = hc, DamageGameObject = go, DamageUserData = u, DamageCollidable = shape, DamageJointA = j, DamageJointB = j, Position = at, Normal = Vector3f.new(-x / n, 0.0, -z / n), Direction = Vector3f.new(x / n, 0.0, z / n) }) do h:call("set_" .. k, v) end
+    for k, v in pairs({ AttackUserData = blow[raging(o)], DamageHitController = hc, DamageOwnerHitController = hc, DamageGameObject = go, DamageUserData = u, DamageCollidable = shape, DamageJointA = j, DamageJointB = j, Position = at, Normal = Vector3f.new(-x / n, 0.0, -z / n), Direction = Vector3f.new(x / n, 0.0, z / n) }) do h:call("set_" .. k, v) end
     local info = f.d:call("get_cachedHitController"):call("makeDamageInfo", h); if not info then error("no DamageInfo") end
     sdk.get_managed_singleton("app.HitManager"):get_field("DamageList"):call("Add", info)
 end
@@ -589,6 +597,14 @@ local tests = (function()
         local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
         if best then best:call("set_hp", 20.0) end
     end
+    -- and one that puts the nearest one into Devil Trigger, on easier modes, too: there the game would end it at once (Character.checkEnemyDevilTrigger)
+    local enraging, enraged = false, nil
+    local function enrage()
+        enraging = false; local d = getDante(); if not d then return end
+        local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far and not raging(e) then best, far = e, f end end)
+        if best then enraged = enraged or {}; enraged[best:get_address()] = true; best:call("startEnemyDT") end
+    end
+    sdk.hook(sdk.find_type_definition("app.character.Character"):get_method("checkEnemyDevilTrigger"), function(args) if enraged and enraged[sdk.to_int64(args[2])] then return sdk.PreHookResult.SKIP_ORIGINAL end end, function(x) return x end)
     local function deliver()
         local d, id = getDante(), ordered[1][2]; if not d then return end
         local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", id)
@@ -600,12 +616,14 @@ local tests = (function()
     return { update = function()
         if felling then guarded("fell", fell) end
         if weakening then guarded("weaken", weaken) end
+        if enraging then guarded("enrage", enrage) end
         if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
         if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     end, menu = function()
         local c; c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
+        imgui.same_line(); if imgui.button("Devil Trigger for it") then enraging = true end
     end }
 end)()
 
@@ -616,9 +634,9 @@ local riding = (function()                                -- parts of their own 
     local function unram() local f = rams; rams = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, x[1], x[2], x[3]) end end return f and f.n or 0 end
     local function ram(d, e)
         unram(); heavy(d, e, RAM); local rsc, hc, go = d:call("get_cachedRequestSetCollider"), d:call("get_cachedHitController"), d:call("get_GameObject")
-        local ok, why = pcall(function() blow = copyOf(rsc:call("getRequestSetUserData(System.UInt32)", SET)); blow:set_field("DamageValue", RAM) end); putBack(); if not ok then error(why) end
+        local ok, why = pcall(function() blow = copyOf(rsc:call("getRequestSetUserData(System.UInt32)", SET), RAM) end); putBack(); if not ok then error(why) end
         local h, j = sdk.create_instance("app.HitInfo"):add_ref(), go:call("get_Transform"):call("getJointByName", "R_Foot"); h:call(".ctor")
-        for k, v in pairs({ AttackUserData = blow, AttackHitController = hc, AttackOwnerHitController = hc, AttackGameObject = go, AttackOwnerObject = go, AttackCollidable = rsc:call("getCollidable(System.UInt32, System.UInt32)", SET, 0), AttackJointA = j, AttackJointB = j }) do h:call("set_" .. k, v) end
+        for k, v in pairs({ AttackUserData = blow[false], AttackHitController = hc, AttackOwnerHitController = hc, AttackGameObject = go, AttackOwnerObject = go, AttackCollidable = rsc:call("getCollidable(System.UInt32, System.UInt32)", SET, 0), AttackJointA = j, AttackJointB = j }) do h:call("set_" .. k, v) end
         rams = { d = d, e = e, hit = h, met = {}, passed = {}, r = radius(e), t = 0, n = 0 }
     end
     -- once a frame of the ride; q: the middle of the body, vx, vz: its way in this frame. Gives back who stands it, like a wall
@@ -651,14 +669,14 @@ end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, y
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
--- Devil Sword Dante's swords fly by themselves at whoever is near while he is in Gunslinger. The ridden one they leave alone (K): while they look for somebody, it can't be locked on to
+-- Devil Sword Dante's swords fly by themselves at whoever is near while he is in Gunslinger. The ridden one they leave alone (K): while they look for somebody, it can't be locked on to. For a character that is a flag of its own (TempStatus.NoLockOnTarget), for a place on one a switch of the place's
 sdk.hook(sdk.find_type_definition("app.DevilSwordSheathController"):get_method("updateInterceptionAction"), function(args)
-    local store = thread.get_hook_storage(); store.works = nil; local h = free.holds(); if not h or h.sent then return end
+    local store = thread.get_hook_storage(); store.works, store.temp = nil, nil; local h = free.holds(); if not h or h.sent then return end
     guarded("swords", function()
-        local works = {}; store.works = works; local l = sdk.get_managed_singleton("app.LockOnTargetManager"):call("get_lockOnTargetList")
+        local works = {}; store.works = works; local t = h.e:get_field(b("tempStatus")); store.temp, store.was = t, t:read_qword(0x10); t:write_qword(0x10, store.was | 0x80000000); local l = sdk.get_managed_singleton("app.LockOnTargetManager"):call("get_lockOnTargetList")
         for i = 0, (l and l:call("get_Count") or 0) - 1 do local w = l:call("get_Item", i); local c = w and w:call("get_cachedCharacter"); if c and c:get_address() == h.at and w:get_field("IsLockOnEnable") == true then w:set_field("IsLockOnEnable", false); works[#works + 1] = w end end
     end)
-end, function(x) for _, w in ipairs(thread.get_hook_storage().works or {}) do w:set_field("IsLockOnEnable", true) end return x end)
+end, function(x) local store = thread.get_hook_storage(); if store.temp then store.temp:write_qword(0x10, store.was) end; for _, w in ipairs(store.works or {}) do w:set_field("IsLockOnEnable", true) end return x end)
 
 re.on_pre_application_entry("UpdateMotion", function()
     line.update()
@@ -731,6 +749,7 @@ end, function(r)
         if flying(store.hc) then if by or not fly.seen then give = -1 end
         elseif kind > 0 and (by or h.phase ~= "kick" and (kind > 2 or devil(h.d))) then give = 0
         elseif not by and h.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
+            if kind ~= HEAVY.DamageTypeBlown and raging(h.e) then if not h.stood then h.stood = true; say("%s stands it in Devil Trigger (answer %d)", kindOf(h.e), kind) end return false end
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(h.e), kind) end
             thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(h, info)
         end
@@ -744,7 +763,7 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType
     local f = fly or riding.now()
     if a and f and next(f.met) then guarded("answer", function()                          -- what the body did to the one it met
         local hc = sdk.to_int64(store.hc); for _, m in pairs(f.met) do if m.hc == hc and not m.act then
-            local info = sdk.to_managed_object(a); local u = info:call("get_AttackUserData"); if u and u:get_address() == blow:get_address() then m.act = num(info:get_field("DamageActType")); if m.act > 0x7FFFFFFF then m.act = -1 end end
+            local info = sdk.to_managed_object(a); local u = info:call("get_AttackUserData"); if u and (u:get_address() == blow[false]:get_address() or u:get_address() == blow[true]:get_address()) then m.act = num(info:get_field("DamageActType")); if m.act > 0x7FFFFFFF then m.act = -1 end end
         end end
     end) end
     if a and thrown then guarded("throw", function()

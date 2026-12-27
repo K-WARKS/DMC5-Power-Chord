@@ -1,9 +1,9 @@
 -- FREE RIDE, DMC3's: he lands on a lying demon with Jump held, pushes off with his left foot and rides it about; at the end he leaps off backwards and the leap sends the body off. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build.
--- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
+-- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 26 (the spin with Coyote-A), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
 -- He is in the same borrowed state as for the stomp and is moved from here, the body with him. For the hits it is like the one under the boot (moves.lua, held): nothing takes it from there, nothing kills it; the leap is the kick.
 local T = ...
 local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.num, T.node, T.wrap, T.yawOf, T.turn, T.joint, T.each
-local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 125     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
+local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 126     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
@@ -15,6 +15,14 @@ local READY, SHOOTS, WHOLE, ROUND = 29.0, 60.0, 84.0, 28.0
 local SHOTS = { { 0.0, false, 1.0 }, { 6.0, true, 169.0 }, { 13.0, false, 85.0 }, { 20.0, true, -102.0 } }
 local BANG = "SND_DF_WP_GUN_SHOT"                         -- the sound of a plain shot, the same for both guns. The bullets' own is Twosome Time's: Ebony's a heavy one of 2.5 s, over which Ivory's isn't heard (K)
 local WORTH, CONE, STEEP, SEES = 50.0, 45.0, 60.0, 30.0    -- damage of each; it takes the nearest demon within so many degrees beside its barrel, over or under it, metres
+-- The same spin with the other guns, once a ride whichever it is (K). Their motions hold all of it, the last push, too: the gun's own move over the spin's legs (tools/gun_pose.py)
+-- by currentWeaponL. spin: its motion; starts: what the gun does at the beginning; shots: the spin's frame, where the barrel points then, seen from him; fires: one of them; marks: frame, sound, his voice?
+-- Coyote-A: Fireworks from its frame 3 on. Capcom's three blasts and two more on the same beat (12, 14, 12, 14 frames), where the twirl brings the barrel level: over the shoulder to the back, then ahead. Pellets, spread, damage, sound and flash are the gun's
+local FIREWORKS, ROOM = 64, 1.0                          -- app.ShellID.CA_Fireworks; it leaves so far before his chest, as with Capcom
+local GUNS = { [1] = { name = "Fireworks", spin = 6, shots = { { 6.0, 2.0 }, { 19.0, -54.0 }, { 33.0, 27.0 }, { 44.0, -170.0 }, { 58.0, 4.0 } }, rumble = 6,
+    marks = { { 12.0, "SND_AUTO_PL0100_V_SP_ATK_FIREWORKS", true }, { 41.0, "SND_MOT_PL0100_MVMT_GUN_PUTAWAY03" }, { 51.0, "SND_MOT_PL0100_MVMT_WP01_003_TURN_COYOTE1" }, { 61.0, "SND_MOT_PL0100_MVMT_WP01_003_TURN_COYOTE2" }, { 76.0, "SND_MOT_PL0100_MVMT_WP01_003_PUTAWAY_COYOTE" } },
+    starts = function(d) T.gunOf(d, "app.WeaponCoyoteA"):call(T.FULL:gsub("setActionFullName", "setAction"), sdk.create_managed_string("FireWorks"), 0, 3.0, 0.0, 2, 0, true, true, false, 0) end,      -- the twirl is the gun's own motion
+    fires = function(d, x, y, z, at, through) T.fire(d, FIREWORKS, x, y, z, at, through, ROOM) end } }
 local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead ends it, looked for at that height; a fall so deep, too
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
 local HELD, MISSES = 0.4, 4                              -- something else holds him up: he gets less than that part of his way, for so many frames
@@ -35,7 +43,7 @@ local KINDS = {
 }
 KINDS["app.Em0601"] = KINDS["app.Em0600"]
 local function shape(e, up) local x = KINDS[T.kindOf(e)]; return up and x[1] or x[2] end
-local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; TempStatus.Fly: nor the body's
+local NOFALL, GUNS_ON, FLY = 0x1000000000, 0x800, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; GunAttack: nor changes his gun (updateWeaponChange); TempStatus.Fly: nor the body's
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }
 local flip = nil                                         -- { d, t }: the leap has begun, its motion has not
@@ -58,7 +66,7 @@ end
 local function flag(c, field, bits) local t = c:get_field(b(field)); t:write_qword(0x10, t:read_qword(0x10) | bits) end
 local function still(c) c:call("set_speedY", 0.0) end
 -- both flags are for one frame only
-local function status() guarded("ride: no fall", flag, r.d, "playerStatusTmp", NOFALL); guarded("ride: fly", flag, r.e, "tempStatus", FLY) end
+local function status() guarded("ride: no fall", flag, r.d, "playerStatusTmp", r.spin and r.spin.gun and NOFALL | GUNS_ON or NOFALL); guarded("ride: fly", flag, r.e, "tempStatus", FLY) end
 local function layer(c) return c:call("get_cachedMotion"):call("getLayer", 0) end
 
 -- where its hip is as seen from its root: off it as long as the physics has a say. Out of the joints' own numbers, which don't know where the body is and so are never late
@@ -200,7 +208,14 @@ local function begin(d, e, far, fall)
     say("on %s, %.2f m beside it, %.2f m over its floor, falling %.2f a frame, it %s on its %s, %s ahead, out of %s", T.kindOf(e), far, p.y - q.y, fall, lay, up and "back" or "front", r.flip == 0.0 and "head" or "feet", node(d))
 end
 
-local function play(l, which, blend) r.which = r.set + which + r.bare; l:call("changeMotion", T.BANK, r.which, 0.0, blend or 3.0, 2, 1) end
+local function play(l, which, blend, from) r.which = r.set + which + (which <= RIDES and r.bare or 0); l:call("changeMotion", T.BANK, r.which, from or 0.0, blend or 3.0, 2, 1) end
+
+-- The gun he has chosen (the slot changes at the press) is in his hands at once, as long as he doesn't spin (K: more control). The game would wait until its own states allow it
+local function gunIn(d) return num(d:get_field(b("currentWeaponL"))) end
+local function takes(d, l)
+    local want, has = num(d:call("get_nextWeaponL")), gunIn(d); if want ~= has then d:call("changeWeaponL", want, 0x7FFFFFFF); say("gun %d instead of %d at %.0f", want, has, r.time); has = gunIn(d) end
+    local bare = has ~= 0 and BARE or 0; if bare ~= r.bare then r.bare = bare; play(l, RIDES, 4.0, l:call("get_Frame")) end
+end
 
 -- the body under him: its hip where his boots are, its length along his line
 local function drag(k)
@@ -223,39 +238,62 @@ local function flips()
 end
 
 -- whom a shot goes at: the nearest one within its cone, never the one under him; nobody there: straight on
-local function shot(d, left, way)
-    local p = joint(d, left and "L_WeaponHand" or "R_WeaponHand"); local best, near, bx, by, bz = nil, SEES, nil, nil, nil
+local function nearest(p, way)
+    local best, near, bx, by, bz = nil, SEES, nil, nil, nil
     each(function(e)
         if e:get_address() == r.at or e:call("get_hp") <= 0 then return end
         local q = T.chestOf(e); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local flat = math.sqrt(x * x + z * z); local far = math.sqrt(flat * flat + y * y)
         if far >= near or math.abs(wrap(math.deg(math.atan(x, z)) - way)) > CONE or math.abs(math.deg(math.atan(y, flat))) > STEEP or T.hidden(e) then return end
         best, near, bx, by, bz = e, far, x, y, z
     end)
-    if not best then bx, bz = round(way, 0.0, 1.0); by = 0.0 end
+    if not best then bx, bz = round(way, 0.0, 1.0); by = 0.0 end return best, bx, by, bz
+end
+local function shot(d, left, way)
+    local best, bx, by, bz = nearest(joint(d, left and "L_WeaponHand" or "R_WeaponHand"), way)
     r.spin.shots = r.spin.shots + 1; if best then r.spin.aimed = r.spin.aimed + 1 end
     T.shoot(d, left, bx, by, bz, best, r.e, WORTH, BANG)
 end
 -- The shots, once the motions have set his joints: before that they are where they were a frame ago, and the flash hangs a quarter of a metre behind the gun
+local function blasts(d, s, g)                             -- the other guns: by the frame of the motion itself
+    local l = layer(d); if l:call("get_MotionID") ~= r.which then return end
+    local f = l:call("get_Frame"); while s.shots < #g.shots and f >= g.shots[s.shots + 1][1] do
+        local n = s.shots; s.shots = n + 1; guarded("ride: blast", function()
+            local x = g.shots[n + 1]; local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way); if best then s.aimed = s.aimed + 1 end
+            guarded("ride: test", function()      -- TEST, to be removed: does the gun twirl in step with his arms, and does the barrel point where the table says?
+                local w = T.gunOf(d, "app.WeaponCoyoteA"); local tr, gl = w:call("get_GameObject"):call("get_Transform"), w:call("get_cachedMotion"):call("getLayer", 0); local a, z = tr:call("getJointByName", "_002"):call("get_Position"), tr:call("getJointByName", "vfx_muzzle"):call("get_Position")
+                s.told = (s.told or "") .. string.format(" | %.1f: gun %d/%.1f, barrel %.0f up %.0f (table %.0f), aim %.0f", f, gl:call("get_MotionID"), gl:call("get_Frame"), wrap(math.deg(math.atan(z.x - a.x, z.z - a.z)) - yawOf(d)), math.deg(math.atan(z.y - a.y, math.sqrt((z.x - a.x) ^ 2 + (z.z - a.z) ^ 2))), x[2], wrap(math.deg(math.atan(bx, bz)) - way))
+            end)
+            g.fires(d, bx, by, bz, best, r.e); if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end
+        end)
+    end
+end
 local function shots()
-    local d, s = r.d, r.spin
+    local d, s = r.d, r.spin; if s.gun then blasts(d, s, s.gun) return end
     while true do                                        -- which way the barrel points is in the table
         local x = SHOTS[s.shots % #SHOTS + 1]; local at = math.floor(s.shots / #SHOTS) * ROUND + x[1]; if at >= SHOOTS or s.t < at + 1.0 then break end
         local n = s.shots; if not guarded("ride: shot", function() shot(d, x[2], r.yaw - 360.0 / ROUND * at + x[3]); return true end) then s.shots = n + 1 end
     end
 end
 local function spins(d, l, dt)
-    local s = r.spin; s.t = s.t + dt
-    if not s.pushes and s.t >= SHOOTS then s.pushes = true; play(l, RIDES, 5.0) end      -- blended over 5 frames, as in DMC3
+    local s, g = r.spin, r.spin.gun; local was = s.t; s.t = s.t + dt
+    if not s.pushes and s.t >= SHOOTS then s.pushes = true; if not g then play(l, RIDES, 5.0) end end      -- blended over 5 frames, as in DMC3
     r.face = wrap(r.yaw - 360.0 / ROUND * s.t)
     if s.pushes and not s.pushed and s.t >= SHOOTS + PUSHES then s.pushed = true; sound(d, WHOOSH); if not r.air then guarded("ride: dust", dust, START) end end
-    if s.t >= WHOLE then say("spin over: %d shots, %d of them at demons, %d hits", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw end
+    if g then for _, m in ipairs(g.marks) do if was < m[1] and s.t >= m[1] then sound(d, m[2], m[3] and FACE or nil) end end end
+    if s.t >= WHOLE then
+        if g then play(l, RIDES, 8.0, WHOLE - SHOOTS) end      -- on where the push has got to, his hands empty
+        say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); if s.told then say("test%s", s.told) end; r.spin, r.face = nil, r.yaw
+    end
 end
 
 local function ride(d, l, dt)
     local pad = d:get_field(b("padInput"))
     if pad:get_field(b("buttonTriggerFlags")) & T.jump() ~= 0 then leap("Jump"); return end
     if pad:get_field(b("buttonTriggerFlags")) & T.gun() ~= 0 then r.pressed = true end
-    if r.pressed and not r.spun and r.time >= READY and r.bare == 0 then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0 }; T.hits(true); play(l, SPINS) end
+    if not r.spin then guarded("ride: gun", takes, d, l) end
+    if r.pressed and not r.spun and r.time >= READY then
+        local g = GUNS[gunIn(d)]; if r.bare == 0 or g then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0, gun = g }; T.hits(true); play(l, g and g.spin or SPINS, g and 4.0); if g then guarded("ride: " .. g.name, g.starts, d) end end
+    end
     if r.spin then spins(d, l, dt); if T.devil(d) then r.spent = r.spent + dt end
     elseif not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end
     if not r.spin then r.face = r.yaw end

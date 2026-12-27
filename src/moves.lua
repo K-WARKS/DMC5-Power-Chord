@@ -1,4 +1,4 @@
--- moves 53
+-- moves 54
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -356,10 +356,12 @@ local IVORY = 59                                         -- app.ShellID.EI_Twoso
 local track
 local function gunOf(d, id) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)):get_field("Obj"); if w and w:get_type_definition():get_full_name() == (id == EBONY and "app.WeaponEbony" or "app.WeaponIvory") then return w end end end
 -- bang: another sound than the bullet's own, by the name of the game's event
-local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns)
+-- before: so many metres further on it begins
+local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns, before)
     if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize") end
     local w = bang and guarded("gun", gunOf, d, id); track:set_field("CallSE", w == nil or w == false); track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
-    track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); gun, whom, leave, worth = id, at, through, (damage or stuns) and { damage, stuns }; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
+    local lx, ly, lz = (x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n; local far = before or 0.0
+    track:set_field("Direction", Vector3f.new(lx, ly, lz)); track:set_field("StartOffsetPosition", Vector3f.new(lx * far, ly * far, lz * far)); gun, whom, leave, worth = id, at, through, (damage or stuns) and { damage, stuns }; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
     if w then w:call("soundTrigger(System.String)", sdk.create_managed_string(bang)) end
 end
 local function fire()
@@ -682,7 +684,9 @@ local free = (function(...)
 --@@FREE_RIDE@@
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
-     kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
+    fire = function(d, id, x, y, z, at, through, before) bullet(d, id, "Chest", x, y, z, at, through, nil, nil, 1.0, before) end,      -- 1.0: nothing changed, but its hits are counted
+    gunOf = function(d, type) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)); w = w and w:get_field("Obj"); if w and w:get_type_definition():get_full_name() == type then return w end end error("no " .. type) end,
+    kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
     ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
@@ -740,7 +744,7 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageVal
     while worths[1] and os.clock() - worths[1][3] > 2.0 do table.remove(worths, 1) end      -- it is long gone, something else may lie there
     if #worths == 0 then return end
     guarded("worth", function() local info = sdk.to_managed_object(args[3]); local hc = info:call("get_AttackHitController"); if not hc then return end
-        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then if x[2] then info:set_field("Damage", x[2]); struck = struck + 1 end return end end end)
+        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then struck = struck + 1; if x[2] then info:set_field("Damage", x[2]) end return end end end)
 end, function(r) return r end)
 -- The same for the points of a stagger: calcDamageReaction multiplies the bullet's own by the hit's DamageRateReaction
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageReaction"), function(args)

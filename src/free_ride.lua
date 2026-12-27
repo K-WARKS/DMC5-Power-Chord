@@ -319,7 +319,7 @@ local function ride(d, l, dt)
     if pad:get_field(b("buttonTriggerFlags")) & T.gun() ~= 0 then r.pressed = true end
     if not r.spin then guarded("ride: gun", takes, d, l) end
     if r.pressed and not r.spun and r.time >= READY then
-        local has = gunIn(d); local g = GUNS[has]; if (has == 0 or g) and r.time >= r.up then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0, gun = g }; T.hits(true); play(l, g and g.spin or SPINS, g and 4.0); if g then guarded("ride: " .. g.name, g.starts, d, r.spin) end end
+        local has = gunIn(d); local g = GUNS[has]; if (has == 0 or g) and r.time >= r.up then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0, gun = g }; T.hits(true); play(l, g and g.spin or SPINS, g and (g.holds and 7.0 or 4.0)); if g then guarded("ride: " .. g.name, g.starts, d, r.spin) end end
     end
     if r.spin then spins(d, l, dt); if T.devil(d) then r.spent = r.spent + dt end
     elseif not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end

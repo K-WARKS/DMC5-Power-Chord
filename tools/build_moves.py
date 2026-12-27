@@ -101,7 +101,7 @@ def build(out):
         for j, name in ((i, 'PC_Ride_%d'), (i + 2, 'PC_Ride_Bare_%d')): hit = dict(id=j, base=BASE, name=name % (i - 19)); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in P.items()}))
     def kalina(first, name, lands, rides, spins):
         for j, S, T in ((7, lands, gp.shoulders), (8, rides, gp.holds), (9, spins, gp.multiple), (207, lands, gp.twins_up), (208, rides, gp.twins_hold), (209, spins, gp.twins)):
-            P, miss = gp.carry(S, T(len(S['root'][0])), both=j > 200); assert miss < .02, (name, j, miss); more[first + j] = P, 'PC_Ride_%s_%d' % (name, j)
+            P, miss = gp.carry(S, T(len(S['root'][0])), both=j > 200, push=None if j % 10 == 7 else (1.35, .5, 3.)); assert miss < .02, (name, j, miss); more[first + j] = P, 'PC_Ride_%s_%d' % (name, j)
     for first, shape in SHAPES.items():
         arrays = lambda P: {n: tuple(np.array(x) for x in v) for n, v in P.items()}
         for i, part in RIDE.items():

@@ -54,18 +54,33 @@ FIRES = 4                                                # the spin's frame in w
 def yaw(a): a = np.radians(a); c, s = np.cos(a), np.sin(a); return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])      # to his left
 def ang(R): return np.degrees(np.arctan2(R[0, 2], R[2, 2]))
 
-def carry(S, T, hips=.45, short=12., bend=.5, both=False):
+def rot(R): q = quat(R); q = q if q[3] >= 0 else -q; a = 2 * np.arccos(min(1, q[3])); s = np.linalg.norm(q[:3]); return q[:3] / s * a if s > 1e-9 else np.zeros(3)      # a turn as axis times angle
+def turned(v): a = np.linalg.norm(v); return rm(np.r_[v / a * np.sin(a / 2), np.cos(a / 2)]) if a > 1e-9 else np.eye(3)
+def more(q, w): return turned(rot(rm(q)) * w)
+def even(x, w):
+    from scipy.ndimage import gaussian_filter1d; return gaussian_filter1d(np.asarray(x, float), w, mode='nearest')
+def carry(S, T, hips=.45, short=12., bend=.5, both=False, push=None):
     """a gun on the shoulder over the ride's legs. In the ride he stands sideways, his hips up to 86 degrees to the left, while the chest under the gun looks 27 to the right: the hips turn less far (hips: that part of it; the boots stay where they are),
-    the chest stops short of the gun's pose by so many degrees at most (short); the right arm holds the gun as the game has it, the left hand goes to its place on the gun; both: a gun on each shoulder, the left arm as the right one"""
+    the chest stops short of the gun's pose by so many degrees at most (short); the right arm holds the gun as the game has it, the left hand goes to its place on the gun; both: a gun on each shoulder, the left arm as the right one.
+    Standing he takes half of the ride's own lean and holds the gun nearly level. push = (chest, gun, frames): as far as the ride's chest dips for the push (K: without that the push has no power), his does, up to that much of its lean, and the gun goes along with so much of that, as many frames behind him: it is heavy"""
     WS, WT = world(BONES, S), world(BONES, T); n = len(S['root'][0]); P = {k: (v[0].copy(), v[1].copy()) for k, v in S.items()}; ar = arms(); left = [x for x in ar if x[0] == 'L']
-    lean = lambda W, k: W['Neck'][0][k] - W['Hip'][0][k]; miss = []
+    lean = lambda W, k: W['Neck'][0][k] - W['Hip'][0][k]; miss = []; turn = [ang(rm(WS['Hip'][1][k]) @ br('Hip').T) for k in range(n)]
+    up = [(rm(WS['Chest'][1][k]) @ br('Chest').T)[:, 1] for k in range(n)]; down = np.degrees([np.arctan2(u[2], u[1]) for u in up]); w = np.clip((down - 27) / 20, 0, 1) if push else np.zeros(n); w = even(w * w * (3 - 2 * w), 3.) if push else w      # 27 degrees: how he stands on the ride
+    chest, gun, late = push or (bend, .3, 0); full = [quat(arc(lean(WT, k), yaw(-turn[k] * (1 - hips)) @ lean(WS, k))) for k in range(n)]
+    dips = [quat(more(full[k], bend + (chest - bend) * w[k])) for k in range(n)]; goal = [more(full[k], (bend + (chest - bend) * w[k]) * (.3 + (gun - .3) * w[k])) for k in range(n)]
+    heavy = [rot(g) for g in goal]
+    if late:                                             # a mass on a spring that is damped just enough
+        x, v, s = heavy[0].copy(), np.zeros(3), 2 / late
+        for k in range(n):
+            for _ in range(4): v += ((rot(goal[k]) - x) * s * s - 2 * s * v) / 4; x = x + v / 4
+            heavy[k] = x.copy()
     for k in range(n):
-        h = ang(rm(WS['Hip'][1][k]) @ br('Hip').T); H = yaw(-h * (1 - hips)); B = part(np.eye(3), arc(lean(WT, k), H @ lean(WS, k)), bend); want = {'Hip': H @ rm(WS['Hip'][1][k])}
+        h = turn[k]; H = yaw(-h * (1 - hips)); B = rm(dips[k]); want = {'Hip': H @ rm(WS['Hip'][1][k])}
         tw = ang(rm(WT['Chest'][1][k]) @ br('Chest').T) - h * hips; C = yaw(np.clip(-(tw + 50), 0, short)) if tw < -50 else np.eye(3)      # a twist of 50 degrees between hips and chest is free
         for x in UPPER[:1] + ['L_Shoulder', 'R_Shoulder']: want[x] = C @ B @ rm(WT[x][1][k])
-        for x in UPPER[1:]: want[x] = B @ rm(WT[x][1][k])
+        for x, a in zip(UPPER[1:], (.9, .8, .7)): want[x] = part(B, np.eye(3), (1 - a) * w[k]) @ rm(WT[x][1][k])      # he looks ahead, not at his boots
         for x in ar:
-            if x[2:] != 'Shoulder' and x in WT: want[x] = part(B, np.eye(3), .7) @ rm(WT[x][1][k])      # the gun stays nearly level however he leans
+            if x[2:] != 'Shoulder' and x in WT: want[x] = turned(heavy[k]) @ rm(WT[x][1][k])
         a0, a1 = want['Hip'] @ rm(WS['Hip'][1][k]).T, want['Chest'] @ rm(WS['Chest'][1][k]).T; rel = a0.T @ a1
         for x, a in (('Waist', .33), ('Stomach', .67)): want[x] = a0 @ part(np.eye(3), rel, a) @ rm(WS[x][1][k])
         if both:

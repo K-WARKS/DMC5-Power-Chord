@@ -1,4 +1,4 @@
--- moves 46
+-- moves 47
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -350,15 +350,15 @@ local function shoot(d, l)
 end
 
 -- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
-local gun, whom, leave, worth                            -- which gun is about to shoot, at whom, whom its bullet goes through, its damage: for the hooks on getLockOnRangeInTarget and createShell
+local gun, whom, leave, worth                            -- which gun is about to shoot, at whom, whom its bullet goes through, { its damage, how many times its points for a stagger }: for the hooks on getLockOnRangeInTarget and createShell
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
 local function gunOf(d, id) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)):get_field("Obj"); if w and w:get_type_definition():get_full_name() == (id == EBONY and "app.WeaponEbony" or "app.WeaponIvory") then return w end end end
 -- bang: another sound than the bullet's own, by the name of the game's event
-local function bullet(d, id, from, x, y, z, at, through, damage, bang)
+local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns)
     if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize") end
     local w = bang and guarded("gun", gunOf, d, id); track:set_field("CallSE", w == nil or w == false); track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
-    track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); gun, whom, leave, worth = id, at, through, damage; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
+    track:set_field("Direction", Vector3f.new((x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n)); gun, whom, leave, worth = id, at, through, (damage or stuns) and { damage, stuns }; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
     if w then w:call("soundTrigger(System.String)", sdk.create_managed_string(bang)) end
 end
 local function fire()
@@ -369,9 +369,10 @@ local function barrel(d)
     local g = d:call("get_GameObject"):call("get_Transform"):call("getJointByName", "R_WeaponHand"); local q = g:call("get_Rotation")      -- the barrel is its -x
     return g:call("get_Position"), -(1.0 - 2.0 * (q.y * q.y + q.z * q.z)), -2.0 * (q.x * q.y + q.w * q.z), -2.0 * (q.x * q.z - q.w * q.y)
 end
+-- A stagger takes 50 points of a small demon, 150 of a middle one. In Twosome Time the gun ahead is worth 20 a round (one bullet), the free one 12 (three of 4), and in the stomp the 20 go into the one under the boot: the other demon took twice as long (K). So the right gun's are worth 7.2 here, 21.6 a round
 local function fireRight()
     local p, bx, by, bz = barrel(s.d); local q = aim(p); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local n = math.sqrt(x * x + y * y + z * z)
-    s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(s.d, IVORY, "R_WeaponHand", x, y, z, s.other, s.e)
+    s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(s.d, IVORY, "R_WeaponHand", x, y, z, s.other, s.e, nil, nil, 1.8)
 end
 -- The motions point every 45 degrees and level: the arm turns by what is missing up to the demon, while it moves, too. After the motion has set the joints; a frame in which it hasn't (a pause) is left alone, or the turns would add up
 local function times(a, b) return { a[1]*b[1]-a[2]*b[2]-a[3]*b[3]-a[4]*b[4], a[1]*b[2]+a[2]*b[1]+a[3]*b[4]-a[4]*b[3], a[1]*b[3]-a[2]*b[4]+a[3]*b[1]+a[4]*b[2], a[1]*b[4]+a[2]*b[3]-a[3]*b[2]+a[4]*b[1] } end      -- w, x, y, z
@@ -727,7 +728,7 @@ do local made = sdk.find_type_definition("app.ShellManager"):get_method("createS
 if not made then say("error: no createShell to hook") else sdk.hook(made, function(args) end, function(r)
     if gun and (leave or worth) and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
         local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); if leave then hc:call("addIgnoreHitObject", leave:call("get_GameObject"), 2) end
-        if worth then worths[#worths + 1] = { hc:get_address(), worth, os.clock() } end
+        if worth then worths[#worths + 1] = { hc:get_address(), worth[1], os.clock(), worth[2] } end
     end) end return r
 end) end end
 -- The spin's shots do what DMC3's do. Before the game works out the damage of a hit (HitController.calcDamageValue: difficulty, Devil Trigger, the place that was hit), its own number of the bullet is exchanged for ours
@@ -735,7 +736,13 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageVal
     while worths[1] and os.clock() - worths[1][3] > 2.0 do table.remove(worths, 1) end      -- it is long gone, something else may lie there
     if #worths == 0 then return end
     guarded("worth", function() local info = sdk.to_managed_object(args[3]); local hc = info:call("get_AttackHitController"); if not hc then return end
-        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then info:set_field("Damage", x[2]); struck = struck + 1; return end end end)
+        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then if x[2] then info:set_field("Damage", x[2]); struck = struck + 1 end return end end end)
+end, function(r) return r end)
+-- The same for the points of a stagger: calcDamageReaction multiplies the bullet's own by the hit's DamageRateReaction
+sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageReaction"), function(args)
+    if #worths == 0 then return end
+    guarded("stagger", function() local info = sdk.to_managed_object(args[3]); local hc = info:call("get_AttackHitController"); if not hc then return end
+        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then if x[4] then info:set_field("DamageRateReaction", info:get_field("DamageRateReaction") * x[4]) end return end end end)
 end, function(r) return r end)
 
 -- HitController.getReactionDamageType decides what a hit does to its target (AttackUserData.DamageTypeEnum). Under the boot one that would throw it does what his shots do to a demon that lies (0 Minimum): that goes for the swords, and until the kick begins for every hit that would throw it (above 2), in Devil Trigger for everything.

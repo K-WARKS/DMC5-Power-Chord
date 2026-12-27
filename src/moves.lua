@@ -1,4 +1,4 @@
--- moves 52
+-- moves 53
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -51,7 +51,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, ride = true, baphomet = 2 }
+local tune = { stomp = true, straight = false, time = true, ride = true }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -683,7 +683,7 @@ local free = (function(...)
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
      kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
-    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, pick = function() return tune.baphomet end, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
+    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
@@ -862,7 +862,6 @@ return {
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.ride = imgui.checkbox("Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo, or Baphomet (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
-        c, tune.baphomet = imgui.combo("Free Ride, for K to pick: where he stands on Baphomet's back", tune.baphomet, { "A lowest: left boot on the hips", "B left boot on the small of the back, right one on the hump", "C highest: right boot on top of the hump" }); ch = ch or c      -- CHECK
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         tests.menu()
         c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)

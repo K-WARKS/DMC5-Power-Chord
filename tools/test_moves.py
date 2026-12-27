@@ -281,15 +281,14 @@ expect('  the ids as they lie in memory', (hex(L.eval('ROWS[3].mem[0x20]')), hex
 expect('  names and texts', [x.split('\r\n')[0] for x in L.eval('TEXTS').values()], ['WILD STOMP', 'With Ebony & Ivory equipped:'] * 2); expect('  the page with the clips', [L.eval(f'PRE[{i}]:call("get_Path")').split('/')[-1] for i in (1, 2, 3)], ['PC_SkillMovieHolder_D_Abilities.pfb', 'SkillMovieHolder_D_Trickster.pfb', 'PC_SkillMovieHolder_D_Gunslinger.pfb'])
 L = skills(four=False); expect('below level 4: Wild Stomp alone', (order(L), L.eval('N.PossessNum'), L.eval('N.TotalNum')), ([1, 2, 1.5, 3, 5], 5, 12))
 expect('switched off, or not Dante: nothing', (order(skills(tune='stomp = false; ride = false')), order(skills(tune='', player=0))), ([1, 2, 3, 4, 5],) * 2)
-L = skills(tune=''); expect('Free Ride right behind Wild Stomp', ([hex(x.mem[0x20]) if x.mem and x.mem[0x20] else x.name for x in L.eval('ROWS').values()], L.eval('N.PossessNum'), L.eval('N.TotalNum'), errors(L)), ([1, 2, '0x377e78b6', '0xb5d97f75', 3, 4, '0x3595a726', 5], 8, 13, []))
-L = skills(tune='stomp = false'); expect('  and without the stomp', ([hex(x.mem[0x20]) if x.mem and x.mem[0x20] else x.name for x in L.eval('ROWS').values()], L.eval('N.TotalNum')), ([1, 2, '0xb5d97f75', 3, 4, 5], 11))
+L = skills(tune=''); expect('Free Ride is no action of the style: not on this page', (order(L), L.eval('N.TotalNum'), errors(L)), ([1, 2, 1.5, 3, 4, 4.5, 5], 12, []))
 ABLE = "(function() local t = {}; for i, x in ipairs(ABLE) do t[i] = x.name or string.format('%x', x.mem[0x20]) end return table.concat(t, ' ')..', '..A.PossessNum..' of '..A.TotalNum end)()"
 expect('  among the abilities behind Enemy Step', L.eval(ABLE), '6 7 8 b5d97f75 9, 5 of 18'); expect('  without Enemy Step behind Kick Jump', skills(tune='', step=False).eval(ABLE), '6 7 b5d97f75 8 9, 5 of 18'); expect('  switched off: not there', skills().eval(ABLE), '6 7 8 9, 4 of 17')
 print('-- Free Ride')
 P = 'StyleGunSlinger.Pose'
-def onto(x=0.1, z=0.3, yaw=0, foe='', y=2.0, held='true', n=40, before='', tune=''):
+def onto(x=0.1, z=0.3, yaw=0, foe='', y=2.0, held='true', n=40, before=''):
     """he comes down at 0, 0; the demon's root is at x, z. The stand-in's Hell Caina lies with its hip over its root and its head towards -z"""
-    L = game(tune=tune); L.execute(f'demon({x}, {z}); {foe}; {before}; MOVES.d.yaw = math.rad({yaw}); falls({y}, {n}, {held})'); return L
+    L = game(); L.execute(f'demon({x}, {z}); {foe}; {before}; MOVES.d.yaw = math.rad({yaw}); falls({y}, {n}, {held})'); return L
 def ends(L): return [x for x in L.eval('LOG').values() if 'ride: over' in x]
 L = onto(n=18); expect('it begins in the air, right over it', (L.eval('MOVES.node'), 0 < L.eval('MOVES.d.y') < .5), (P, True)); expect('  it answers like to a shot, neither pushes the other', (L.eval('MOVES.foe.node'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.ignore.demon.dante')), ('Damages.DamageDownFaceUp', 4, 4))
 L.execute('rides(6)'); y = math.degrees(L.eval('MOVES.foe.yaw')); expect('down on it, the landing plays', (round(L.eval('MOVES.d.y'), 3), L.eval('MOVES.b'), L.eval('MOVES.i')), (0, 390, 20))
@@ -371,8 +370,6 @@ for kind, front, first, hip, line, limp in (('0002', 'true', 100, -.15, 1.3, 'R_
         L.execute('for _=1,199 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end'); expect('  and off', (L.eval('MOVES.node'), errors(L)), ('BaseMove.Jump.JumpBack.Normal', []))
 for what, node, id, w, want in (('thrown on his back he rolls over: his front', 'DamageBlownFaceUpLand', 205, '{ w=1, x=0, y=0, z=0 }', 121), ('felled backwards: his back', 'CollapseFaceUp', 600, '{ w=0, x=1, y=0, z=0 }', 111)):      # which side is up shows in his chest's Y
     L = onto(n=60, foe=f'hell("app.Em0300", true); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame, MOVES.foe.chest = "Damages.{node}", {id}, 130, {w}'); expect('Baphomet, ' + what, (L.eval('MOVES.i'), errors(L)), (want, []))
-for pick, first, hip in ((1, 130, -.2), (3, 140, -.5)):
-    L = onto(n=40, foe='hell("app.Em0300", true)', tune=f'baphomet = {pick}'); L.execute('RAW = 0; rides(8)'); expect(f'Baphomet, the place K picks: {pick}', (L.eval('MOVES.i'), her(L, 5.2), errors(L)), (first + 1, (0, hip, 0), []))
 L = game(); L.execute('demon(0.1, 1.4); hell("app.Em0300", true); MOVES.foe.node = "Locomotions.Walk"; CLICK = "onto its back"; MENU(); CLICK = nil; both(2)'); expect('the test button lays him on his back', (L.eval('MOVES.foe.node'), errors(L)), ('Damages.CollapseFaceUp', []))
 print('-- the leap off a Judecca')
 def off(what, dt=False, kind='app.Em0002', then='', held=0):      # held: Jump stays down after the leap

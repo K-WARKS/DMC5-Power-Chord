@@ -3,7 +3,7 @@
 -- He is in the same borrowed state as for the stomp and is moved from here, the body with him. For the hits it is like the one under the boot (moves.lua, held): nothing takes it from there, nothing kills it; the leap is the kick.
 local T = ...
 local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.num, T.node, T.wrap, T.yawOf, T.turn, T.joint, T.each
-local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 145     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
+local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 125     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
@@ -31,11 +31,10 @@ local KINDS = {
     ["app.Em0002"] = { nil, { lies = 1.3, rises = 18.0, ahead = -0.15, set = 100, head = true, high = 0.18, further = true } },      -- Hell Judecca, she never lies on her back either: over her shoulders (K's picks, here and below)
     ["app.Em0100"] = { { lies = 163.2, rises = 39.0, ahead = -0.50, set = 60, head = true }, { lies = 0.8, rises = 60.0, ahead = -0.40, set = 70, head = true, high = 0.09 } },      -- Empusa: over her chest, before the sac; so always her head first
     ["app.Em0102"] = { { lies = 163.2, rises = 39.0, ahead = -0.35, set = 80, head = true, high = 0.06 }, { lies = 0.8, rises = 60.0, ahead = -0.40, set = 90, head = true, high = 0.12 } },      -- Red Empusa: the same skeleton and motions, another body
-    ["app.Em0300"] = { { lies = 190.8, rises = 13.0, ahead = -0.45, set = 110, head = true, high = 0.34, over = true }, { lies = 5.2, rises = 9.0, ahead = -0.35, set = 120, head = true, high = 0.50, over = true } },      -- Baphomet: on his belly, or the right boot on the slope of his hump, the left one on the small of his back
+    ["app.Em0300"] = { { lies = 190.8, rises = 13.0, ahead = -0.45, set = 110, head = true, high = 0.34, over = true }, { lies = 5.2, rises = 9.0, ahead = -0.35, set = 120, head = true, high = 0.50, over = true } },      -- Baphomet: on his belly, or the right boot on the slope of his hump, the left one on the small of his back (K's pick)
 }
 KINDS["app.Em0601"] = KINDS["app.Em0600"]
-do local x = KINDS["app.Em0300"][2]; local function at(ahead, set, high) return setmetatable({ ahead = ahead, set = set, high = high }, { __index = x }) end; x.picks = { at(-0.20, 130, 0.45), x, at(-0.50, 140, 0.52) } end      -- CHECK: for K to pick from
-local function shape(e, up) local x = KINDS[T.kindOf(e)]; x = up and x[1] or x[2]; return x.picks and x.picks[T.pick()] or x end
+local function shape(e, up) local x = KINDS[T.kindOf(e)]; return up and x[1] or x[2] end
 local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; TempStatus.Fly: nor the body's
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }

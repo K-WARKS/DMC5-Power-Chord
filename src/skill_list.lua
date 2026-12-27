@@ -1,5 +1,5 @@
--- WILD STOMP, FREE RIDE AND TWOSOME STOMP IN THE PAUSE MENU'S LIST OF SKILLS (app.ui3110GUI), on Gunslinger's page, Free Ride among the abilities, too. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build. The way is that of Unlimited Blake Works' src/menu.lua.
--- An entry is a copy of one of Dante's own, so the game itself says whether he has it: Wild Stomp and Free Ride of Ebony Shot, which he has with the style, Twosome Stomp of Honeycomb Fire, which comes with level 4. The game makes the list anew each time out of copies.
+-- WILD STOMP, TWOSOME STOMP AND FREE RIDE IN THE PAUSE MENU'S LIST OF SKILLS (app.ui3110GUI), the stomps on Gunslinger's page, Free Ride among the abilities. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build. The way is that of Unlimited Blake Works' src/menu.lua.
+-- An entry is a copy of one of Dante's own, so the game itself says whether he has it: Wild Stomp of Ebony Shot, which he has with the style, Twosome Stomp of Honeycomb Fire, which comes with level 4, Free Ride of Jump. The game makes the list anew each time out of copies.
 -- The ids of texts are those of names that no menu shows (the same names a second time, SkillName_D_tagW_*); what the game writes for them is replaced. The two pages with the clips and pictures are ours (tools/build_menu.py): the EX taunt's "?" for all, until there are some.
 local T = ...
 local guarded = T.guarded
@@ -7,12 +7,11 @@ local LIST, PAGES = "app.ui3110GUI", { "SkillMovieHolder_D_Gunslinger.pfb", "Ski
 local OURS = "Prefab/Menu/Thumbnail/Dante/PC_"
 local SHOT, JUMP = "b1d06fe8-d79c-49a5-8612-3075408d19dc", "01e45e78-e3f1-401f-8594-d1b2d58380d3"      -- what he always has on Gunslinger's page and among the abilities
 local SHOTS = { "5520f619-ab93-48ef-9391-5bc9930cfdac", "5aac9ad7-95fa-4eff-a47d-27278a928f34", "8d2da26d-1ce5-457e-af3e-a658737f4161", "2442d35f-e2ce-4ac7-89a4-da4b518b0a89", SHOT }
-local RIDE = { "b5d97f75-aae5-4d44-9e1e-dac2742132ac", "bace89c4-07ce-4eca-a827-b8caa8e54b52", "e5202ec6-b44d-40c6-817d-3f44006b64af" }
--- on: the switch in our menu; home: the page is the one with this entry; like: the entry copied, else that one; after: behind which it goes, the first of these that is there, so of two in one place the later one stands first. Ids and texts: name, what it is, input
+-- on: the switch in our menu; home: the page is the one with this entry; like: the entry copied, else that one; after: behind which it goes, the first of these that is there. Ids and texts: name, what it is, input
 local MOVES = {
-    { on = "ride", home = SHOT, after = SHOTS, ids = RIDE,
+    { on = "ride", home = JUMP, after = { "6124fdeb-8038-40a9-8a0d-660e1e1b8b23", "8b63a7a1-fca5-4a85-8f1f-5dad7068d294", JUMP },      -- among the abilities, it isn't an action of the style (K): behind Enemy Step, else Kick Jump
+      ids = { "b5d97f75-aae5-4d44-9e1e-dac2742132ac", "bace89c4-07ce-4eca-a827-b8caa8e54b52", "e5202ec6-b44d-40c6-817d-3f44006b64af" },
       "FREE RIDE", "Land on a downed enemy and ride it into\r\nthe others. Tilt <ICON ACT_LS> to steer, press\r\n<ICON ACT_BtnL> to spin and fire Ebony & Ivory.", "In mid-air, hold <ICON ACT_BtnD> while landing on\r\na downed enemy" },
-    { on = "ride", home = JUMP, after = { "6124fdeb-8038-40a9-8a0d-660e1e1b8b23", "8b63a7a1-fca5-4a85-8f1f-5dad7068d294", JUMP }, ids = RIDE },      -- any style can do it (K): behind Enemy Step, else Kick Jump; the texts are those above
     { on = "stomp", home = SHOT, after = SHOTS,
       ids = { "377e78b6-498e-4e4d-b4d6-76d82392b0fb", "f7630253-2db3-4118-8040-3392db4df925", "241bd844-b6ae-4f9f-b897-b9c126776906" },
       "WILD STOMP", "Pin a downed enemy under your boot and\r\nunload into it, then kick it away into\r\nthe others.", "With Ebony & Ivory equipped:\r\nNext to a downed enemy, tap <ICON ACT_BtnR>\r\nrepeatedly" },
@@ -20,7 +19,7 @@ local MOVES = {
       ids = { "3595a726-0ea9-4814-a6ab-f49eef5c64f7", "29228cf6-0eb5-4fb3-85d5-5f76e8920095", "56831b68-28ab-4807-870f-a7c7882ee244" },
       "TWOSOME STOMP", "During Wild Stomp, shoot the other\r\nenemies with your right gun.\r\nTilt <ICON ACT_LS> to change direction.", "With Ebony & Ivory equipped:\r\nTap <ICON ACT_BtnR> repeatedly during Wild\r\nStomp with other enemies around" },
 }
-local words = {}; for _, m in ipairs(MOVES) do for i, id in ipairs(m.ids) do words[id] = m[i] or words[id] end end
+local words = {}; for _, m in ipairs(MOVES) do for i, id in ipairs(m.ids) do words[id] = m[i] end end
 local function put(o, at, id)                            -- the id of a text, written as it lies in memory
     local h = id:gsub("-", ""); local b = {}; for i = 1, 32, 2 do b[#b + 1] = tonumber(h:sub(i, i + 1), 16) end
     local function word(p, q, r, s) return b[p] | b[q] << 8 | b[r] << 16 | b[s] << 24 end

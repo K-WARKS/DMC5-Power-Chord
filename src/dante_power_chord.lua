@@ -630,7 +630,6 @@ local function indFind()
         if g then g:add_ref(); glass[x] = g end
     end
     if next(letters) then IND.letters, IND.glass = letters, glass end
-    L("indicator: letters " .. (IND.letters and "found" or "not found"))
 end
 local function indPaint(on)
     for x, ctl in pairs(IND.letters) do

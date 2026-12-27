@@ -174,13 +174,11 @@ local function faces(e)
     if KINDS[T.kindOf(e)][2].over then return r.x * r.x + r.z * r.z > 0.5 end return r.y * r.z - r.w * r.x > 0.0      -- Judecca has two
 end
 
-local function finish(why)
+local function finish(_)                                 -- why: for who reads this, and for the tests; so is the leap's
     local x = r; r = nil; if not x then return end
     if x.scrapes then guarded("ride: silence", function() for _, n in ipairs(x.scrapes) do container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(n), 0.15) end end) end
     for _, m in ipairs(x.missiles or {}) do guarded("ride: missile", m[1].call, m[1], "removeIgnoreHitObject(via.GameObject)", m[2]) end      -- those still on their way may hit it now (they flew right through it, K)
-    x.rammed = (x.rammed or 0) + T.unram()
-    T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
-    say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, rammed %d; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.rammed, table.concat(x.nodes, " > "))
+    T.unram(); T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
 end
 
 -- at the very start of getting up
@@ -190,18 +188,18 @@ local function rises(e)
 end
 -- the lying demon he is about to come down on
 local function under(d)
-    local p = d:call("get_position"); local best, near, why = nil, SIDE, nil
+    local p = d:call("get_position"); local best, near = nil, SIDE
     each(function(e)
         if not KINDS[T.kindOf(e)] or T.down(e) ~= true and not rises(e) then return end
         local up = p.y - e:call("get_position").y; if up < -0.2 or up > 1.7 then return end
-        local far = T.place(e, p); if far <= near then best, near = e, far elseif far < 2.0 then why = far end
+        local far = T.place(e, p); if far <= near then best, near = e, far end
     end)
-    return best, near, why
+    return best
 end
 
-local function begin(d, e, far, fall)
-    e:add_ref(); d:add_ref(); T.land(); local up = faces(e) and KINDS[T.kindOf(e)][1] ~= nil; local kind, lay = shape(e, up), T.lies(e) and "lies" or T.lands(e) and "lands" or "gets up"; local p, q = d:call("get_position"), e:call("get_position")
-    r = { d = d, e = e, kind = T.kindOf(e), at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, spent = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
+local function begin(d, e)
+    e:add_ref(); d:add_ref(); T.land(); local up = faces(e) and KINDS[T.kindOf(e)][1] ~= nil; local kind = shape(e, up); local p, q = d:call("get_position"), e:call("get_position")
+    r = { d = d, e = e, kind = T.kindOf(e), at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, spent = 0.0, v = 0.0, fall = 0.0, held = 0,
           x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = kind.lies, ahead = kind.ahead, set = kind.set, high = kind.high or 0.0, further = kind.further, was = { q.x, q.z, yawOf(e) } }
     r.face = r.yaw; r.hold, r.up, r.cues = holding(num(d:get_field(b("currentWeaponL")))), 0.0, {}
     r.flip = not kind.head and math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
@@ -209,7 +207,6 @@ local function begin(d, e, far, fall)
     r.before = T.truce(d, e); guarded("ride: ram", T.ram, d, e); if SPARKS[r.kind] and SPARKS[r.kind].blades then guarded("ride: file", file, SCRATCH) end      -- half a second before it is needed: it takes a while to load
     e:call(T.FULL, sdk.create_managed_string(node(e):match("^(.*%.)") .. "DamageDownFace" .. (up and "Up" or "Down")), 0, 0.0, 3.0, 2, 0, true, true, false, 0)      -- its own answer to a shot (K's pick)
     d:call(T.FULL, sdk.create_managed_string(T.STATE), 0, 0.0, 3.0, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m beside it, %.2f m over its floor, falling %.2f a frame, it %s on its %s, %s ahead, out of %s", T.kindOf(e), far, p.y - q.y, fall, lay, up and "back" or "front", r.flip == 0.0 and "head" or "feet", node(d))
 end
 
 local function play(l, which, blend, from) r.which = r.set + which; l:call("changeMotion", T.BANK, r.which, from or 0.0, blend or 3.0, 2, 1) end
@@ -220,7 +217,7 @@ local function rides(l, blend, from) play(l, r.hold[2], blend, from) end
 -- The gun he has chosen (the slot changes at the press) is in his hands at once, as long as he doesn't spin (K: more control). The game would wait until its own states allow it
 local function gunIn(d) return num(d:get_field(b("currentWeaponL"))) end
 local function takes(d, l)
-    local want, has = num(d:call("get_nextWeaponL")), gunIn(d); if want ~= has then d:call("changeWeaponL", want, 0x7FFFFFFF); say("gun %d instead of %d at %.0f", want, has, r.time); has = gunIn(d) end
+    local want, has = num(d:call("get_nextWeaponL")), gunIn(d); if want ~= has then d:call("changeWeaponL", want, 0x7FFFFFFF); has = gunIn(d) end
     local hold = holding(has); if hold == r.hold then return end
     local was = r.hold; r.hold = hold; clanks(0.5); rides(l, hold.up or was.up and 8.0 or 4.0, l:call("get_Frame")); if hold.up then r.up = r.time + hold.up end
 end
@@ -235,8 +232,8 @@ local function drag(k)
 end
 
 -- the leap: the stomp's kick with less damage, asked for from here, and the game's jump backwards
-local function leap(why)
-    r.phase, r.why, r.tries = "kick", why, 0; r.rammed = T.unram(); if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; T.arm(r.d, r.e, BLOW, r.further)
+local function leap(_)
+    r.phase, r.tries = "kick", 0; T.unram(); if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; T.arm(r.d, r.e, BLOW, r.further)
     for _, k in ipairs({ "inertiaVector", "inertiaVectorNew", "inertiaVectorReserved", "inertiaTmp" }) do guarded("ride: " .. k, function() r.d:call("set_" .. k, Vector3f.new(0.0, 0.0, 0.0)) end) end      -- else he takes the ride's way with him
     guarded("ride: jumps", function() r.d:call("clearJumpStatus", true) end)
     r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }; guarded("ride: off", off)
@@ -244,7 +241,7 @@ end
 local function flips()
     flip.t = flip.t + 1; local l = layer(flip.d)
     if node(flip.d) == BACK and l:call("get_MotionBankID") == 0 and l:call("get_MotionID") == 1200 then l:call("changeMotion", T.BANK, FLIP, FROM, 3.0, 2, 1); flip = nil
-    elseif flip.t > 6 then say("no flip: %s, motion %d/%d", node(flip.d), l:call("get_MotionBankID"), l:call("get_MotionID")); flip = nil end
+    elseif flip.t > 6 then flip = nil end
 end
 
 -- whom a shot goes at: the nearest one within its cone, never the one under him; nobody there: straight on
@@ -260,7 +257,7 @@ local function nearest(p, way)
 end
 local function shot(d, left, way)
     local best, bx, by, bz = nearest(joint(d, left and "L_WeaponHand" or "R_WeaponHand"), way)
-    r.spin.shots = r.spin.shots + 1; if best then r.spin.aimed = r.spin.aimed + 1 end
+    r.spin.shots = r.spin.shots + 1
     T.shoot(d, left, bx, by, bz, best, r.e, WORTH, BANG)
 end
 -- The shots, once the motions have set his joints: before that they are where they were a frame ago, and the flash hangs a quarter of a metre behind the gun
@@ -269,7 +266,7 @@ local function blasts(d, s, g)                             -- the other guns: by
     local f = l:call("get_Frame"); while s.shots < #g.shots and f >= g.shots[s.shots + 1][1] do
         local n = s.shots; s.shots = n + 1; guarded("ride: blast", function()
             local x = g.shots[n + 1]; if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end; if g.homes then g.fires(d, r.e, n) return end
-            local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way); if best then s.aimed = s.aimed + 1 end
+            local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way)
             g.fires(d, bx, by, bz, best, r.e)
         end)
     end
@@ -284,12 +281,12 @@ end
 -- Kalina Ann's missiles go for the targets in a list of his, one after the other (setupMultipleLockOn makes it of those the camera sees): here everyone round him, the nearest first (K), never the one under him. Nobody there: straight on
 local MULTIPLE, TWINS, KALINA = 74, 77, "app.WeaponKalinaAnn"      -- app.ShellID.KA_Multiple, DK_Multiple
 local function kalinas(d, f) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)); w = w and w:get_field("Obj"); if w and w:get_type_definition():get_full_name() == KALINA then f(w) end end end
-local function targets(d, s)
+local function targets(d)
     local p, l = joint(d, "Chest"), {}
     each(function(e) if e:get_address() == r.at or e:call("get_hp") <= 0 then return end; local q = T.chestOf(e); local far = math.sqrt((q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2); if far < SEES and not T.hidden(e) then l[#l + 1] = { far, e } end end)
     table.sort(l, function(x, y) return x[1] < y[1] end); local w = T.gunOf(d, KALINA); kalinas(d, function(w) w:set_field(b("isMultipleDispersion"), true) end)
     local list = d:call("get_multipleLockOnList"); if not list then d:call("setupMultipleLockOn", w); list = d:call("get_multipleLockOnList") end
-    list:call("Clear"); for _, x in ipairs(l) do local k = T.workOf(x[2]); if k then list:call("Add", k); s.aimed = s.aimed + 1 end end
+    list:call("Clear"); for _, x in ipairs(l) do local k = T.workOf(x[2]); if k then list:call("Add", k) end end
 end
 -- the n-th (from 0): each gun counts its own, so both get the number, else the two would send theirs at the same ones
 local function missile(d, through, n, id, sub) kalinas(d, function(w) w:set_field(b("multipleCount"), n) end); local x, z = round(r.face, 0.0, 1.0); T.fire(d, id, x, 0.0, z, nil, through, 0.0, sub) end
@@ -324,7 +321,7 @@ sdk.hook(sdk.find_type_definition("app.fsm2.player.pl0100.shell.HatsizerMoveActi
         m:call("set_centerPos", Vector3f.new(c.x, y, c.z)); m:call("set_nowActionTimer", 100.0)      -- above 20 the game leaves the middle alone
     end) end
 end, function(x) return x end)
-local function hats() hat.t = hat.t + (hat.d:call("get_deltaSec") or 0.0) * 60.0; if not out(hat.w) then say("the hat is back after %.0f frames", hat.t); hat = nil elseif hat.t > 300.0 then hat = nil end end
+local function hats() hat.t = hat.t + (hat.d:call("get_deltaSec") or 0.0) * 60.0; if not out(hat.w) or hat.t > 300.0 then hat = nil end end
 local function spins(d, l, dt)
     local s, g = r.spin, r.spin.gun; local was = s.t; s.t = s.t + dt
     if not s.pushes and s.t >= SHOOTS then s.pushes = true; if not g then rides(l, 5.0) end end      -- blended over 5 frames, as in DMC3
@@ -334,7 +331,7 @@ local function spins(d, l, dt)
     if g then for _, m in ipairs(g.marks) do if was < m[1] and s.t >= m[1] then if type(m[3]) == "string" then clank(m[3], m[2]) else sound(d, m[2], m[3] and FACE or nil) end end end end
     if s.t >= WHOLE then
         if g then rides(l, 8.0, WHOLE - SHOOTS) end      -- on where the push has got to
-        say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw; if T.forever() then r.spun, r.pressed = nil, false end
+        r.spin, r.face = nil, r.yaw; if T.forever() then r.spun, r.pressed = nil, false end
     end
 end
 
@@ -345,46 +342,45 @@ local function ride(d, l, dt)
     if pad:get_field(b("buttonTriggerFlags")) & T.gun() ~= 0 then r.pressed = true end
     if not r.spin then guarded("ride: gun", takes, d, l) end
     if r.pressed and not r.spun and r.time >= READY then
-        local has = gunIn(d); local g = GUNS[has]; if g and g.waits and g.waits(d) then r.pressed = false elseif (has == 0 or g) and r.time >= r.up then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0, gun = g }; T.hits(true); play(l, g and g.spin or SPINS, g and (g.holds and 7.0 or 4.0)); if g then guarded("ride: " .. g.name, g.starts, d, r.spin) end end
+        local has = gunIn(d); local g = GUNS[has]; if g and g.waits and g.waits(d) then r.pressed = false elseif (has == 0 or g) and r.time >= r.up then r.spun, r.spin = true, { t = 0.0, shots = 0, gun = g }; play(l, g and g.spin or SPINS, g and (g.holds and 7.0 or 4.0)); if g then guarded("ride: " .. g.name, g.starts, d) end end
     end
     if r.spin then spins(d, l, dt); if T.devil(d) then r.spent = r.spent + dt end
     elseif not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end
     if not r.spin then r.face = r.yaw end
-    r.v = math.min(FASTEST, r.v + FASTER * dt); r.time = r.time + dt; r.most = math.max(r.most, r.v)
+    r.v = math.min(FASTEST, r.v + FASTER * dt); r.time = r.time + dt
     local p, way = d:call("get_position"), r.v * dt; local sx, sz = round(r.yaw, 0.0, 1.0)
     if r.asked then                                      -- did he get where he was put?
         local got = (p.x - r.asked[1]) * r.asked[3] + (p.z - r.asked[2]) * r.asked[4]
-        if got < r.asked[5] * HELD and r.asked[5] > 0.05 then r.held = r.held + 1; r.stuck = r.stuck + 1 else r.held = 0 end
+        if got < r.asked[5] * HELD and r.asked[5] > 0.05 then r.held = r.held + 1 else r.held = 0 end
         if r.held >= MISSES then leap("held up"); return end
         r.x, r.z = p.x, p.z
     end
     if hits(r.x, r.y + HIGH, r.z, r.x + sx * (way + FEELS), r.y + HIGH, r.z + sz * (way + FEELS)) then leap("a wall"); return end
-    local ox, oz = r.x, r.z; r.x, r.z, r.way = r.x + sx * way, r.z + sz * way, r.way + way; r.asked = { ox, oz, sx, sz, way }
+    local ox, oz = r.x, r.z; r.x, r.z = r.x + sx * way, r.z + sz * way; r.asked = { ox, oz, sx, sz, way }
     r.fall = r.fall + FALLS * dt; local step = r.fall * dt
     local y = floor(r.x, r.z, r.y + HIGH, r.y - math.max(r.air and step or 0.35, 0.05))      -- on the ground he follows it down over steps and slopes
-    if y then if r.air then say("came down again after %.1f m", r.air - y) end; r.y, r.fall, r.air = y, 0.0, nil
-    else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
+    if y then r.y, r.fall, r.air = y, 0.0, nil
+    else r.air = r.air or r.y; r.y = r.y - step; if r.air - r.y > DEEP then leap("too deep"); return end end
     guarded("ride: trail", trail, r.time - dt)
-    if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, REACHES); local stands = guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way); if stands then leap(stands .. " stands it"); return end end
+    if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, REACHES); if guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way) then leap("one stands it"); return end end
     if T.forever() then if not r.spin and l:call("get_MotionID") == r.which and l:call("get_Frame") >= AGES then rides(l, 12.0, YOUNG) end      -- before the motion is over, and his state with it
     elseif r.time - r.spent >= LASTS and not r.spin and not (r.pressed and not r.spun and r.hold.up) then leap("the time is up") end
 end
 
 local function step()
     local d = T.dante(); if not d or d:get_address() ~= r.d:get_address() then finish("no Dante"); return end
-    local n = node(r.e); if n ~= r.last then r.last = n; if #r.nodes < 30 then r.nodes[#r.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), r.t) end end
     r.t = r.t + 1
     if r.phase == "kick" then
-        if r.sent then finish(r.why .. ", the leap sent it off") return end
-        r.tries = r.tries + 1; if r.tries > TRIES then finish(r.why .. ", the leap missed it") return end
+        if r.sent then finish("the leap sent it off") return end
+        r.tries = r.tries + 1; if r.tries > TRIES then finish("the leap missed it") return end
         d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); drag(1.0); return
     end
     local l = layer(d); local bank, id, f = l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame")
     if r.phase == "ask" then
-        if bank == T.POSE_BANK and id == T.POSE then lands(l); r.phase = "land" elseif r.t > 12 then finish("the state never came: " .. node(d)); return end
-    elseif bank ~= T.BANK or id ~= r.which then finish("he was taken off: " .. node(d)); return end
+        if bank == T.POSE_BANK and id == T.POSE then lands(l); r.phase = "land" elseif r.t > 12 then finish("the state never came"); return end
+    elseif bank ~= T.BANK or id ~= r.which then finish("he was taken off"); return end
     local dt = math.max(0.0, math.min(4.0, (d:call("get_deltaSec") or 0.0) * 60.0)); r.f = r.f + dt
-    if r.t > 4 and not (T.lies(r.e) or T.lands(r.e)) then finish("it lies no more: " .. n); return end
+    if r.t > 4 and not (T.lies(r.e) or T.lands(r.e)) then finish("it lies no more"); return end
     if r.phase == "land" and not r.down and r.f >= DOWN then r.down = true; sound(r.e, THUD[r.kind] or THUD[1]) end
     if r.phase == "land" and id == r.which and f >= STANDS then rides(l); r.phase = "ride" end
     cues()
@@ -412,10 +408,10 @@ local function look()
     local fall = last and last - p.y or 0.0; last = p.y
     if fall < 0.005 or fall > 1.0 or d:call("isGround") or num(d:get_field(b("_currentDevilTrigger"))) == 2 then return end
     if d:get_field(b("padInput")):get_field(b("buttonOnFlags")) & T.jump() == 0 then return end
-    local e, far = under(d); if not e or p.y - e:call("get_position").y > ABOVE + fall + (shape(e, faces(e)).high or 0.0) then return end
+    local e = under(d); if not e or p.y - e:call("get_position").y > ABOVE + fall + (shape(e, faces(e)).high or 0.0) then return end
     if T.ready(d) then
         if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", T.BANK, LAST) then error("the game has the older motions still: restart it") end
-        begin(d, e, far, fall)
+        begin(d, e)
     end
 end
 

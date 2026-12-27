@@ -1,6 +1,6 @@
 -- WILD STOMP, TWOSOME STOMP AND FREE RIDE IN THE PAUSE MENU'S LIST OF SKILLS (app.ui3110GUI), the stomps on Gunslinger's page, Free Ride among the abilities. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build. The way is that of Unlimited Blake Works' src/menu.lua.
 -- An entry is a copy of one of Dante's own, so the game itself says whether he has it: Wild Stomp of Ebony Shot, which he has with the style, Twosome Stomp of Honeycomb Fire, which comes with level 4, Free Ride of Jump. The game makes the list anew each time out of copies.
--- The ids of texts are those of names that no menu shows (the same names a second time, SkillName_D_tagW_*); what the game writes for them is replaced. The two pages with the clips and pictures are ours (tools/build_menu.py): the EX taunt's "?" for all, until there are some.
+-- The ids of texts are those of names that no menu shows (the same names a second time, SkillName_D_tagW_*); what the game writes for them is replaced. The two pages with the clips and pictures are ours (tools/build_menu.py), and so are those (tools/build_clip.py).
 local T = ...
 local guarded = T.guarded
 local LIST, PAGES = "app.ui3110GUI", { "SkillMovieHolder_D_Gunslinger.pfb", "SkillMovieHolder_D_Abilities.pfb" }
@@ -45,12 +45,10 @@ local function fill(ui)
         end
     end
 end
-local function write(c)                                  -- everything under a panel
-    while c do
-        local t = c:get_type_definition(); if t:is_a("via.gui.Text") then local x = words[guid(c:call("get_MessageId"))]; if x then c:call("set_Message", sdk.create_managed_string(x)) end end
-        if t:is_a("via.gui.TransformObject") then write(c:call("get_Child")) end; c = c:call("get_Next")
-    end
+local function walk(c, f)                                -- everything under a panel
+    while c do local t = c:get_type_definition(); f(c, t); if t:is_a("via.gui.TransformObject") then walk(c:call("get_Child"), f) end; c = c:call("get_Next") end
 end
+local function write(c) walk(c, function(x, t) if t:is_a("via.gui.Text") then local w = words[guid(x:call("get_MessageId"))]; if w then x:call("set_Message", sdk.create_managed_string(w)) end end end) end
 local function after(name, f)                            -- f(menu, first argument) when one of its methods is done
     sdk.hook(sdk.find_type_definition(LIST):get_method(name), function(args) local st = thread.get_hook_storage(); st.ui, st.x = args[2], args[3] end, function(r)
         local st = thread.get_hook_storage(); guarded("list of skills, " .. name, function() f(sdk.to_managed_object(st.ui), st.x) end); return r
@@ -68,3 +66,34 @@ sdk.hook(sdk.find_type_definition("app.SkillMovieManager"):get_method("requestRe
         end
     end)
 end, function(r) return r end)
+-- The clips themselves. This menu only shows pictures; its rows are those of Customize (ui2015.gui) with a play state for the clip, but its layout takes the texture the clip is drawn into out of the row: it is put back, with the part of it that Customize shows. The game puts the pictures into all rows again in every frame: not while a clip plays.
+-- Unlimited Blake Works does the same, for everybody, and so does this. The two may be there together: after half a second on a row Blake Works asks for its clip; this waits a few frames more and leaves the row alone if somebody has asked by then.
+local WAIT, MORE, WIDE, HIGH = 0.5, 3, 320, 170          -- seconds; frames; as in ui2015.gui
+local film, asking = nil, false                          -- { row, since, frames, theirs, asked, shown, screen }
+local function rowOf(ui) return ui:get_field("categoryIndex") .. ":" .. ui:get_field("listIndex") end
+after("doUpdate", function(ui)
+    local movies = sdk.get_managed_singleton("app.SkillMovieManager"); local l, i = ui:get_field("listData"), ui:get_field("listIndex"); if not movies or not l then return end
+    local row = rowOf(ui)
+    if not film or film.row ~= row then
+        if film and film.screen then film.screen:call("set_Visible", false) end
+        film = { row = row, since = os.clock(), frames = 0 }
+    elseif film.theirs then return
+    elseif not film.asked then
+        if os.clock() - film.since <= WAIT or not movies:get_field("MovieHolderList") or i < 0 or i >= l:call("get_Count") then return end
+        film.frames = film.frames + 1; if film.frames <= MORE then return end
+        film.asked, asking = true, true; local ok, e = pcall(movies.call, movies, "requestMoviePlay", l:call("get_Item", i):get_field("NameID")); asking = false; if not ok then error(e) end
+    elseif not film.shown and movies:call("isMoviePlay") then
+        film.shown = true; local screen = movies:get_field("MoviePlayer"):call("get_MovieTextureResource"); if not screen then error("the clip has no texture") end
+        local item = ui:get_field("skillList"):call("get_SelectedItem"); if not item then return end
+        walk(item:call("get_Child"), function(c, t)
+            local name = c:call("get_Name")
+            if name == "t_movie" and t:is_a("via.gui.Texture") then film.screen = c:add_ref(); c:call("setTexture", screen); c:call("set_U0", 0); c:call("set_V0", 0); c:call("set_U1", WIDE); c:call("set_V1", HIGH); c:call("set_Visible", true)
+            elseif name == "c_movie" and t:is_a("via.gui.Control") then ui:call("setPlayState", c, sdk.create_managed_string("MOVIE"), 0) end
+        end)
+    end
+end)
+sdk.hook(sdk.find_type_definition("app.SkillMovieManager"):get_method("requestMoviePlay"), function() if film and not asking then film.theirs = true end end, function(r) return r end)
+sdk.hook(sdk.find_type_definition(LIST):get_method("setupSkillThumbnail_Texture"), function(args)
+    if film and film.shown and guarded("list of skills, pictures", function() return rowOf(sdk.to_managed_object(args[2])) == film.row end) then return sdk.PreHookResult.SKIP_ORIGINAL end
+end, function(r) return r end)
+sdk.hook(sdk.find_type_definition(LIST):get_method("doOnClose"), function() film = nil end, function(r) return r end)      -- the manager goes with the menu

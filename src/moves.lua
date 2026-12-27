@@ -1,4 +1,3 @@
--- moves 62
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -106,18 +105,18 @@ local function onBack(e) local n = node(e); return (n:find("DownLoopFaceUp", 1, 
 -- x, z: from the middle of the body to him; ax, az: along the body, hip to chest
 local function outOf(e, x, z, ax, az)
     local k, up = kindOf(e), onBack(e); local o = OUT[k] and OUT[k][up and 2 or 1]; if not o then return 0.0 end
-    local key, w = k .. (up and " back" or " front"), math.deg(math.atan(x * az - z * ax, x * ax + z * az)) % 360.0 / 30.0; local i = math.floor(w); local a, b = o[i % 12 + 1], o[(i + 1) % 12 + 1]
-    return math.max(0.0, math.min(a + (b - a) * (w - i), math.sqrt(x * x + z * z) - SOLE[2])), key
+    local w = math.deg(math.atan(x * az - z * ax, x * ax + z * az)) % 360.0 / 30.0; local i = math.floor(w); local a, b = o[i % 12 + 1], o[(i + 1) % 12 + 1]
+    return math.max(0.0, math.min(a + (b - a) * (w - i), math.sqrt(x * x + z * z) - SOLE[2]))
 end
 -- The ones with a long neck: he can step on their heads, too (K). Their head lies more than a metre before the middle of the body, nobody gets near that from there
 local NECK = { ["app.Em0200"] = true, ["app.Em0201"] = true, ["app.Em0202"] = true, ["app.Em0300"] = true, ["app.Em0500"] = true, ["app.Em0800"] = true, ["app.Em0801"] = true }
 local function flatOf(e, id) local d = DEMONS[kindOf(e)]; return d and d[id] end
 local function lands(e) local n = node(e); for _, k in ipairs(LANDS) do if n:find(k, 1, true) then return true end end return false end
--- true: the boot can take it; false: not yet, and how far it is; nil: neither
+-- true: the boot can take it; false: not yet; nil: neither
 local function down(e)
     if lies(e) then return true end
     if not lands(e) then return nil end
-    local l = e:call("get_cachedMotion"):call("getLayer", 0); local id, f = l:call("get_MotionID"), l:call("get_Frame"); local flat = flatOf(e, id); return flat ~= nil and f >= flat[1], string.format("motion %d at %.0f", id, f)
+    local l = e:call("get_cachedMotion"):call("getLayer", 0); local flat = flatOf(e, l:call("get_MotionID")); return flat ~= nil and l:call("get_Frame") >= flat[1]
 end
 -- still bouncing: over into the flat part of its landing while the foot comes down
 local function sink(e)
@@ -154,26 +153,23 @@ local function place(e, p)
 end
 
 local settling = false                                    -- one within reach is about to lie: a mashed button isn't Twosome Time then
--- Does it lie there for him? how far, how many degrees off; else nil, why not, how far
+-- Does it lie there for him? how far; else nil
 local function near(d, e)
-    local kind = kindOf(e); local p, q, flat, how = d:call("get_position"), e:call("get_position"), down(e)
+    local p, q, flat = d:call("get_position"), e:call("get_position"), down(e)
     if flat == nil then return nil end
-    local far, x, z = place(e, p); if far > REACH then return nil, string.format("%.2f m away", far), far end
-    if not DEMONS[kind] then return nil, kind .. " isn't one of its demons yet", far end
-    if not flat then settling = true; return nil, "not down yet, " .. how, far end
-    if math.abs(p.y - q.y) > HEIGHT then return nil, string.format("%.2f m higher or lower", p.y - q.y), far end
-    local off = wrap(math.deg(math.atan(x - p.x, z - p.z)) - yawOf(d))
-    if far > 0.3 and math.abs(off) > ANGLE then return nil, string.format("%.0f degrees to the side", off), far end
-    return far, off
+    local far, x, z = place(e, p); if far > REACH or not DEMONS[kindOf(e)] then return nil end
+    if not flat then settling = true; return nil end
+    if math.abs(p.y - q.y) > HEIGHT then return nil end
+    if far > 0.3 and math.abs(wrap(math.deg(math.atan(x - p.x, z - p.z)) - yawOf(d))) > ANGLE then return nil end
+    return far
 end
--- the demon for the stomp, how far, how many degrees off; else nil and why not
+-- the demon for the stomp
 local function foe(d)
     if not tune.stomp or d:get_field(b("currentWeaponL")) ~= 0 or num(d:get_field(b("_currentDevilTrigger"))) == 2 or not d:call("isGround") then return nil end
-    local best, far, off, why, whyFar = nil, 99.0, nil, nil, 3.0; settling = false
-    local function look(e) local f, o, w = near(d, e); if f then if f < far then best, far, off = e, f, o end elseif o and w < whyFar then why, whyFar = o, w end end
+    local best, far = nil, 99.0; settling = false
+    local function look(e) local f = near(d, e); if f and f < far then best, far = e, f end end
     if d:call("get_isLockOn") then local e = locked(d); if e then look(e) end else each(look) end
-    if best then return best, far, off end
-    return nil, why
+    return best
 end
 
 -- The bank sits behind the one slot the game uses for shared motions
@@ -277,29 +273,25 @@ local function armed(e) return hellbat(e) and e:get_field("IsPrepareExplode") ==
 local function ripe(e) return hellbat(e) and e:get_field("IsExploded") ~= true and e:call("get_isWeakBroken") ~= true and num(e:call("getRegion", 0):get_field("Hp")) <= 1.0 end
 local function calm(e) if hellbat(e) then flag(e, true); if e:get_field("IsPrepareExplode") == true then e:set_field("TimerExplode", 0.0); e:set_field("IsSwelled", false) end end end
 local function release(e) if hellbat(e) and e:get_field("IsPrepareExplode") ~= true and not ripe(e) then flag(e, false) end end      -- it may get up again
-local function finish(why)
+local function finish(_)                                 -- why: for who reads this, and for the tests
     local x = s; s = nil; if not x then return end
     guarded("release", release, x.e); putBack(); if x.before then guarded("war", war, x.d, x.e, x.before) end
-    local hp = guarded("hp", function() return x.e:call("get_hp") end)
-    local met = {}; for k, n in pairs(x.met) do met[#met + 1] = n .. " " .. k end; if x.right > 0 then say("the right gun: %d shots at %s, its barrel off by %.0f degrees at most", x.right, table.concat(met, ", "), x.off) end; if x.walls > 0 then say("left out behind walls: %d", x.walls) end
-    say("over in '%s' (%s): %d shots, %d presses, hp %.0f to %s, held back %.2f m (at most %.3f a frame), kicked %s; its states: %s", x.phase, why, x.shots, x.presses, x.hp, type(hp) == "number" and string.format("%.0f", hp) or "?", x.pulled, x.most, x.aimed or "not", table.concat(x.nodes, " > "))
 end
 
 local land
-local function start(d, e, far, off)
+local function start(d, e)
     e:add_ref(); d:add_ref(); land()
     local p, q, c = d:call("get_position"), e:call("get_position"), joint(e, "Chest"); local mx, mz = middle(e)
     local _, tx, tz, head, h = place(e, p); local nx, nz = p.x - tx, p.z - tz; local n = math.sqrt(nx * nx + nz * nz)      -- what he steps on; from there to him
     local yaw, now = math.deg(math.atan(-nx, -nz)), yawOf(d); if n < 0.05 then yaw = now end
-    local out, key; if head then out, key = math.min(0.0, n - SOLE[2]), nil else out, key = outOf(e, nx, nz, c.x - h.x, c.z - h.z) end;
+    local out = head and math.min(0.0, n - SOLE[2]) or not head and outOf(e, nx, nz, c.x - h.x, c.z - h.z)
     n = out / math.max(n, 0.001); nx, nz = tx - mx + nx * n, tz - mz + nz * n              -- from the middle of the body to the place of the boot
-    local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz; local how = select(2, down(e)) or "lies"
+    local a = math.rad(yaw); local x, z = SOLE[1] * math.cos(a) + SOLE[2] * math.sin(a), -SOLE[1] * math.sin(a) + SOLE[2] * math.cos(a); x, z = x - nx, z - nz
     calm(e); if writhes(e) then e:call(FULL, sdk.create_managed_string((node(e):gsub("GetUp", "DownLoop"))), 0, 0.0, BLEND, 2, 0, true, true, false, 0) end      -- back into lying
-    s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", lead = 0.0, right = 0, walls = 0, off = 0.0, met = {}, t = 0, shots = 0, presses = 0, pulled = 0.0, most = 0.0, hp = e:call("get_hp"), nodes = {},
+    s = { d = d, e = e, at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", lead = 0.0, t = 0,
           from = { p.x, p.z, now }, to = { mx - x - q.x, mz - z - q.z, wrap(yaw - now) }, sole = { x, z }, root = { q.x, q.z } }      -- to: as seen from the demon's root; the turn
     s.before = truce(d, e); s.sinks = guarded("sink", sink, e)
     d:call(FULL, sdk.create_managed_string(STATE), 0, 0.0, BLEND, 2, 0, true, true, false, 0)
-    say("on %s, %.2f m away, %.0f degrees, hp %.0f, out of %s; it: %s; boot %.2f m out (%s)", kindOf(e), far, off, s.hp, node(d), how, out, head and "on its head" or key or "on the middle")
 end
 
 local function play(l, which, from) l:call("changeMotion", BANK, which, from or 0.0, BLEND, 2, 1); s.which = which; s.lead = which >= TWOSOME and LEAD or 0.0; s.phase = which == FOOT and "foot" or which == KICK and "kick" or "shot"; s.fired, s.burst = false, 0 end
@@ -323,7 +315,7 @@ local function other(d)
     local best, least, way, any = nil, nil, 0.0, false
     each(function(e)
         local at = e:get_address(); if at == s.at or e:call("get_hp") <= 0 then return end
-        local q = chestOf(e); local x, y, z = q.x - p.x, q.y - p.y - 1.4, q.z - p.z; local flat = math.sqrt(x * x + z * z); if flat * flat + y * y > SEES * SEES then return end; local steep = math.deg(math.atan(y, flat)); if steep > UPS[math.floor(wrap(math.deg(math.atan(x, z)) - yaw) / 45.0 + 0.5) % 8] + BEYOND or steep < DOWN - BEYOND then return end; if hidden(e) then s.walls = s.walls + 1; return end
+        local q = chestOf(e); local x, y, z = q.x - p.x, q.y - p.y - 1.4, q.z - p.z; local flat = math.sqrt(x * x + z * z); if flat * flat + y * y > SEES * SEES then return end; local steep = math.deg(math.atan(y, flat)); if steep > UPS[math.floor(wrap(math.deg(math.atan(x, z)) - yaw) / 45.0 + 0.5) % 8] + BEYOND or steep < DOWN - BEYOND then return end; if hidden(e) then return end
         any = true; local dir, same = math.deg(math.atan(x, z)), s.other ~= nil and s.other:get_address() == at
         if stick and math.abs(wrap(dir - stick)) > CONE then return end
         local cost = stick and math.abs(wrap(dir - stick)) + flat * 0.1 - (same and 5.0 or 0.0) or flat - (lock and lock:get_address() == at and 2000.0 or same and 1000.0 or 0.0)
@@ -343,7 +335,7 @@ local function shoot(d, l)
     local got = guarded("other demon", function() if not master(d) then return {} end; if not d:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", BANK, TWOSOME) then error("the game has the older motions still: restart it") end; return { other(d) } end) or {}
     local e, way = got[1], got[2]; s.air = got[3]
     if not e and not s.air then s.other, s.way = nil, nil; play(l, SHOT); return end
-    if e and (not s.other or s.other:get_address() ~= e:get_address()) then e:add_ref(); s.met[kindOf(e)] = (s.met[kindOf(e)] or 0) + 1 end
+    if e and (not s.other or s.other:get_address() ~= e:get_address()) then e:add_ref() end
     local k = s.way; if not k or math.abs(wrap(way - 45.0 * k)) > STAYS then k = math.floor(way / 45.0 + 0.5) % 8 end
     local same = s.way == k; s.other, s.way, s.fine, s.point = e, k, s.fine or { 0.0, 0.0 }, nil
     play(l, TWOSOME + k, same and LEAD or 0.0)
@@ -364,17 +356,12 @@ local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns, be
     if w then w:call("soundTrigger(System.String)", sdk.create_managed_string(bang)) end
 end
 local function fire()
-    local h, c, m = joint(s.d, "L_WeaponHand"), joint(s.e, "Chest"), joint(s.e, "Stomach"); bullet(s.d, EBONY, "L_WeaponHand", (c.x + m.x) / 2.0 - h.x, (c.y + m.y) / 2.0 - h.y, (c.z + m.z) / 2.0 - h.z, s.e); s.shots = s.shots + 1
+    local h, c, m = joint(s.d, "L_WeaponHand"), joint(s.e, "Chest"), joint(s.e, "Stomach"); bullet(s.d, EBONY, "L_WeaponHand", (c.x + m.x) / 2.0 - h.x, (c.y + m.y) / 2.0 - h.y, (c.z + m.z) / 2.0 - h.z, s.e)
 end
 -- The right gun at the other demon
-local function barrel(d)
-    local g = d:call("get_GameObject"):call("get_Transform"):call("getJointByName", "R_WeaponHand"); local q = g:call("get_Rotation")      -- the barrel is its -x
-    return g:call("get_Position"), -(1.0 - 2.0 * (q.y * q.y + q.z * q.z)), -2.0 * (q.x * q.y + q.w * q.z), -2.0 * (q.x * q.z - q.w * q.y)
-end
 -- A stagger takes 50 points of a small demon, 150 of a middle one. In Twosome Time the gun ahead is worth 20 a round (one bullet), the free one 12 (three of 4), and in the stomp the 20 go into the one under the boot: the other demon took twice as long (K). So the right gun's are worth 7.2 here, 21.6 a round
 local function fireRight()
-    local p, bx, by, bz = barrel(s.d); local q = aim(p); local x, y, z = q.x - p.x, q.y - p.y, q.z - p.z; local n = math.sqrt(x * x + y * y + z * z)
-    s.right = s.right + 1; s.off = math.max(s.off, math.deg(math.acos(math.max(-1.0, math.min(1.0, (bx * x + by * y + bz * z) / n))))); bullet(s.d, IVORY, "R_WeaponHand", x, y, z, s.other, s.e, nil, nil, 1.8)
+    local p = joint(s.d, "R_WeaponHand"); local q = aim(p); bullet(s.d, IVORY, "R_WeaponHand", q.x - p.x, q.y - p.y, q.z - p.z, s.other, s.e, nil, nil, 1.8)
 end
 -- The motions point every 45 degrees and level: the arm turns by what is missing up to the demon, while it moves, too. After the motion has set the joints; a frame in which it hasn't (a pause) is left alone, or the turns would add up
 local function times(a, b) return { a[1]*b[1]-a[2]*b[2]-a[3]*b[3]-a[4]*b[4], a[1]*b[2]+a[2]*b[1]+a[3]*b[4]-a[4]*b[3], a[1]*b[3]-a[2]*b[4]+a[3]*b[1]+a[4]*b[2], a[1]*b[4]+a[2]*b[3]-a[3]*b[2]+a[4]*b[1] } end      -- w, x, y, z
@@ -428,14 +415,14 @@ local function sounds(d, f)
 end
 -- The kick: where to, in degrees from where he looks now
 local function kick(d, l)
-    heavy(d, s.e); play(l, KICK); s.heard = {}; s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then s.aimed = "straight on"; return end
+    heavy(d, s.e); play(l, KICK); s.heard = {}; s.kickYaw, s.kickTurn = yawOf(d), 0.0; if tune.straight then return end
     local p = d:call("get_position"); local best, way = FLIES, nil
     local function look(e, any)
         if e:get_address() == s.at then return end
         local q = e:call("get_position"); local x, z = q.x - p.x, q.z - p.z; local far, off = math.sqrt(x * x + z * z), wrap(math.deg(math.atan(x, z)) - s.kickYaw); if math.abs(off) <= AIM and (any or far < best) then best, way = far, off end
     end
     local e = locked(d); if e then look(e, true) end; if not way then each(look) end
-    s.kickTurn = way or 0.0; s.aimed = way and string.format("%.0f degrees at a demon %.1f m away", way, best) or "straight on, nobody there"
+    s.kickTurn = way or 0.0
 end
 
 local function smooth(k) k = math.max(0.0, math.min(1.0, k)); return k * k * (3.0 - 2.0 * k) end
@@ -449,24 +436,22 @@ end
 -- The boot holds it where it lay: his shots and whatever else push it along the floor
 local function hold()
     local q = s.e:call("get_position"); local x, z = q.x - s.root[1], q.z - s.root[2]; local far = math.sqrt(x * x + z * z); if far > SLIPS then return false end
-    s.pulled = s.pulled + far; s.most = math.max(s.most, far); if far > 0.0005 then s.e:call("set_position", Vector3f.new(s.root[1], q.y, s.root[2])) end return true
+    if far > 0.0005 then s.e:call("set_position", Vector3f.new(s.root[1], q.y, s.root[2])) end return true
 end
 
 local function step()
     local d = getDante(); if not d or d:get_address() ~= s.d:get_address() then finish("no Dante"); return end
     if not s.sent then calm(s.e) end
     local l = d:call("get_cachedMotion"):call("getLayer", 0); local bk, id, f = l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame"); s.t = s.t + 1
-    local n = node(s.e); if n ~= s.last then s.last = n; if #s.nodes < 40 then s.nodes[#s.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), s.t) end end
     if bk == POSE_BANK and id == POSE and s.t <= 12 then play(l, FOOT); return end      -- the state has begun, with its own motion
-    if s.phase == "ask" then if s.t > 12 then finish("the state never came: " .. node(d)) end return end
-    if bk ~= BANK then finish("he went on: " .. node(d)); return end
-    if id ~= s.which then finish("motion " .. id); return end
+    if s.phase == "ask" then if s.t > 12 then finish("the state never came") end return end
+    if bk ~= BANK or id ~= s.which then finish("he went on"); return end
     local down = lies(s.e) or s.phase ~= "kick" and lands(s.e)      -- from the end of the landing it goes over into lying by itself
     f = f - s.lead
     if s.phase ~= "kick" then
-        if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & A.Style ~= 0 then s.pressed = true; s.presses = s.presses + 1 end
-        local gone = not down and "it lies no more: " .. n or not hold() and "thrown away" or s.phase == "shot" and not tune.longStomp and s.e:call("get_hp") <= 1.5 and "the rest is the kick's"
-        if gone and (s.phase == "shot" or f >= THERE) then say("kick at once, %s", gone); kick(d, l)
+        if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & A.Style ~= 0 then s.pressed = true end
+        local gone = not down or not hold() or s.phase == "shot" and not tune.longStomp and s.e:call("get_hp") <= 1.5      -- it lies no more, is thrown away, or the rest of its health is the kick's
+        if gone and (s.phase == "shot" or f >= THERE) then kick(d, l)
         elseif s.phase == "foot" then if f >= PLANTED then shoot(d, l) end
         else
             if not s.fired and f >= (s.lead > 0 and FIRST or FIRES) then s.fired = true; guarded("shot", fire) end
@@ -479,7 +464,7 @@ local function step()
         end
     else
         guarded("sound", sounds, d, f)
-        if down and f < KICKED then hold() elseif down and not s.missed then s.missed = true; say("the kick went by") end
+        if down and f < KICKED then hold() end
         if f >= KICKED and #changed > 0 then putBack() end
     end
     stands(f)
@@ -501,7 +486,7 @@ local slide                                              -- { e, last, short, t 
 -- the kick has hit it, or the leap off the ride (h: which of the two)
 local function away(h, info)
     land(); h.sent = true; slide = nil
-    fly = { e = h.e, d = h.d, hc = h.hc, t = 0, at = h.at, met = {}, passed = {}, from = h.e:call("get_position"), short = not devil(h.d) and HEAVIES[kindOf(h.e)] or nil, air = air(kindOf(h.e), devil(h.d)) }
+    fly = { e = h.e, d = h.d, hc = h.hc, t = 0, at = h.at, met = {}, passed = {}, short = not devil(h.d) and HEAVIES[kindOf(h.e)] or nil, air = air(kindOf(h.e), devil(h.d)) }
     if h.further then fly.air = fly.short and fly.short.leap or nil end
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
     if h == s then guarded("strike", strike) end
@@ -527,7 +512,7 @@ local HURT = {}                                          -- by type of demon
 local function hurt(o)
     local rsc, kind = o:call("get_cachedRequestSetCollider"), kindOf(o)
     local function set(i) local ok, u = pcall(rsc.call, rsc, "getRequestSetUserData(System.UInt32)", i); return ok and u and u:get_type_definition():get_full_name() == "app.DamageUserData" and num(u:get_field("DamageType")) ~= 1 and u or nil end      -- 1: no damage there, isHitSkip
-    if not HURT[kind] then for i = 0, 200 do if set(i) then HURT[kind] = i; say("%s is hurt by set %d, %s shapes", kind, i, tostring(rsc:call("getNumCollidables(System.UInt32)", i))); break end end end
+    if not HURT[kind] then for i = 0, 200 do if set(i) then HURT[kind] = i; break end end end
     local i = HURT[kind]; if not i then error("no hurt shapes on " .. kind) end
     local shape = rsc:call("getCollidable(System.UInt32, System.UInt32)", i, math.min(1, rsc:call("getNumCollidables(System.UInt32)", i) - 1)); if not shape then error("no shape in set " .. i .. " of " .. kind) end
     return set(i), shape
@@ -554,17 +539,16 @@ local function touches(f, o, q, vx, vz)
     local v = math.sqrt(vx * vx + vz * vz); if not at or best > room + v * 0.5 or vx * nx + vz * nz > -0.2 * v then return nil end
     return Vector3f.new(at.x + nx * room, q.y, at.z + nz * room), nx, nz
 end
-local function hitsWall(f, m, p, nx, nz)
-    local e, n = f.e, node(f.e); say("%s hits %s (%s) like a wall, %.1f m from where it was kicked, %.2f m high", kindOf(e), kindOf(m.o), m.act and "act " .. m.act or m.boss and "boss" or "no answer", math.sqrt((p.x - f.from.x) ^ 2 + (p.z - f.from.z) ^ 2), p.y - f.from.y)
-    e:call("set_position", p); if f.down then f.stop, slide = p, nil; return end          -- sliding on the floor it just stops there
+local function hitsWall(f, p, nx, nz)
+    local e, n = f.e, node(f.e); e:call("set_position", p); if f.down then f.stop, slide = p, nil; return end          -- sliding on the floor it just stops there
     local z = e:call("get_GameObject"):call("get_Transform"):call("get_AxisZ"); e:call("set_isDamageWallLandTypeFaceUp", z.x * nx + z.z * nz < 0.0)
     e:call(FULL, sdk.create_managed_string((n:gsub("DamageBlown$", "DamageWall"))), 0, 0.0, 2.0, 2, 0, true, true, false, 0)
     splat = { e = e, x = p.x, z = p.z, nx = nx, nz = nz, t = 0 }; land()
 end
 -- Kicked it goes off at the first demon or wall, else where it comes down (K). As the player's explosion, like after a Buster of Nero's: it hits the demons (1200, 6.5 m) and not Dante
-local function boom(f, why)
+local function boom(f)
     if not armed(f.e) then return false end
-    f.e:call("requestExplodeFromPlayer", false); say("the Hellbat goes off: %s", why); land(); return true
+    f.e:call("requestExplodeFromPlayer", false); land(); return true
 end
 -- In the air it is armed the way Capcom does it and swells twice as fast, the flight is short; then the fuse stands still
 local function swell(f)
@@ -574,9 +558,8 @@ end
 local function follow()
     local f = fly; f.t = f.t + 1; local up = node(f.e):find("%.DamageBlown$") ~= nil; local q = f.e:call("get_position"); local vx, vz = f.last and q.x - f.last.x or 0.0, f.last and q.z - f.last.z or 0.0; local moved = math.sqrt(vx * vx + vz * vz); f.last = q
     if up then f.seen = true elseif f.seen then if not f.down and f.short and not f.stop and lands(f.e) then slide = { e = f.e, last = q, short = f.short, t = 0 } end; f.down = true end                             -- down: it has touched the ground and slides
-    swell(f); if f.down and boom(f, node(f.e):find("DamageWall", 1, true) and "a wall" or "on the ground") then slide = nil; return end
-    if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
-    if f.t > 240 or f.down and moved < SLOW then land(); return end
+    swell(f); if f.down and boom(f) then slide = nil; return end
+    if not f.seen and f.t > 12 or f.t > 240 or f.down and moved < SLOW then land(); return end      -- it never flew, or it is over
     if f.stop then f.last = Vector3f.new(f.stop.x, q.y, f.stop.z); f.e:call("set_position", f.last); return end
     if not f.seen or not f.hit then return end
     f.r = f.r or radius(f.e); local mine = spots(f.e, LIMBS)
@@ -586,86 +569,29 @@ local function follow()
         if not m then
             local far, at = between(mine, spots(o, BODY), o:call("get_position").y); local near = math.max(MEETS, radius(o) + f.r + 0.4); if far > near + 1.8 then return end
             if not f.passed[id] then f.passed[id] = true; f.passed[#f.passed + 1] = { o, truce(f.e, o) } end      -- it goes through them
-            if far > near or boom(f, "at " .. kindOf(o)) then return end
-            m = { o = o, hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; guarded("meet", meet, f, o, at)
+            if far > near or boom(f) then return end
+            m = { hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; guarded("meet", meet, f, o, at)
         end
-        if m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER then local p, nx, nz = touches(f, o, q, vx, vz); if p then hitsWall(f, m, p, nx, nz) end end
+        if m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER then local p, nx, nz = touches(f, o, q, vx, vz); if p then hitsWall(f, p, nx, nz) end end
     end)
 end
-
--- FOR TESTS: a demon at the press of a button (menu), beside the way he looks; the numbers are app.EnemyID
-local tests = (function()
-    local ZOO = { { "Hell Caina", 0, "app.Em0000" }, { "Hell Antenora", 1, "app.Em0001" }, { "Hell Judecca", 2, "app.Em0002" }, { "Empusa", 3, "app.Em0100" }, { "Green Empusa", 4, "app.Em0101" }, { "Red Empusa", 5, "app.Em0102" }, { "Scudo Angelo", 14, "app.Em0600" }, { "Proto Angelo", 15, "app.Em0601" }, { "Riot", 7, "app.Em0200" }, { "Chaos", 8, "app.Em0201" }, { "Fury", 9, "app.Em0202" }, { "Baphomet", 10, "app.Em0300" }, { "Nobody", 13, "app.Em0500" }, { "Pyrobat", 17, "app.Em0800" }, { "Behemoth (as a wall)", 12, "app.Em0400" }, { "Empusa Queen (as a wall)", 6, "app.Em0103" }, { "Hellbat", 18, "app.Em0801" } }
-    local names, pick = {}, 1; for i, x in ipairs(ZOO) do names[i] = x[1] end
-    local ordered, waited, side = {}, 0, 1
-    -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
-    local weakening = false
-    local STAYS, stays = 1800, {}                         -- whom it fells stays down for so many frames (K, for recording): by itself it gets up almost at once; by address, how many are left
-    local felling, kept = false, nil                       -- kept: a Hellbat, whose way up hangs on something else
-    local function fell()
-        local back = felling == "back"; felling = false; local d = getDante(); if not d then return end
-        local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
-        if best then stays[best:get_address()] = STAYS end
-        if best and back then if best:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", 2, 600) then best:call(FULL, sdk.create_managed_string("Damages.CollapseFaceUp"), 0, 0.0, 3.0, 2, 0, true, true, false, 0) else say("%s never falls on its back", kindOf(best)) end
-        elseif best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, STAYS } end end
-    end
-    local function keep() local e = kept[1]; kept[2] = kept[2] - 1; if kept[2] <= 0 or s and s.at == e:get_address() or fly then if not s and not fly then release(e) end; kept = nil else flag(e, true) end end
-    -- and one that leaves the nearest one with next to no health
-    local function weaken()
-        weakening = false; local d = getDante(); if not d then return end
-        local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
-        if best then best:call("set_hp", 20.0) end
-    end
-    -- and one that puts the nearest one into Devil Trigger, on easier modes, too: there the game would end it at once (Character.checkEnemyDevilTrigger)
-    local enraging, enraged = false, nil
-    local function enrage()
-        enraging = false; local d = getDante(); if not d then return end
-        local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far and not raging(e) then best, far = e, f end end)
-        if best then enraged = enraged or {}; enraged[best:get_address()] = true; best:call("startEnemyDT") end
-    end
-    sdk.hook(sdk.find_type_definition("app.character.Character"):get_method("checkEnemyDevilTrigger"), function(args) if enraged and enraged[sdk.to_int64(args[2])] then return sdk.PreHookResult.SKIP_ORIGINAL end end, function(x) return x end)
-    local function deliver()
-        local d, id = getDante(), ordered[1][2]; if not d then return end
-        local m = sdk.get_managed_singleton("app.EnemyManager"):get_field("PrefabManager"); local p = m:call("getPrefab", id)
-        if not p or not p:call("get_Ready") then if waited == 0 then m:call("requestLoad", id, false) end; waited = waited + 1; if waited > 600 then say("no %s: its prefab didn't load", ordered[1][1]); ordered, waited = {}, 0 end return end
-        local a, q = math.rad(yawOf(d) + 20.0 * side), d:call("get_position"); side = -side; waited = 0
-        if not p:call("instantiate(via.vec3)", Vector3f.new(q.x + math.sin(a) * 5.0, q.y, q.z + math.cos(a) * 5.0)) then say("no %s: not made", ordered[1][1]) end
-        table.remove(ordered, 1)
-    end
-    local key = false                                    -- F9: the nearest one down, for recording
-    return { update = function()
-        local now = reframework:is_key_down(0x78); if now and not key then felling = true end; key = now
-        for at, n in pairs(stays) do stays[at] = n > 1 and n - 1 or nil end
-        if felling then guarded("fell", fell) end
-        if weakening then guarded("weaken", weaken) end
-        if enraging then guarded("enrage", enrage) end
-        if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
-        if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
-    end, stays = function(at) return at == nil and next(stays) ~= nil or stays[at] ~= nil end, menu = function()
-        local c; c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
-        imgui.same_line(); if imgui.button("knock the nearest one down (F9)") then felling = true end
-        imgui.same_line(); if imgui.button("onto its back") then felling = "back" end
-        imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
-        imgui.same_line(); if imgui.button("Devil Trigger for it") then enraging = true end
-    end }
-end)()
 
 -- The ridden body rams whom it meets on its way (K: 50 damage, else as the kicked body does): the same made-up hit, but no kick has been there to copy it from, so Dante's half of it is made here, too
 local riding = (function()                                -- parts of their own again: 200 locals
     local RAM, AGAIN = 50.0, 120
-    local rams                                           -- { d, e, hit, met, passed, r, t, n }
-    local function unram() local f = rams; rams = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, x[1], x[2], x[3]) end end return f and f.n or 0 end
+    local rams                                           -- { d, e, hit, met, passed, r, t }
+    local function unram() local f = rams; rams = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, x[1], x[2], x[3]) end end end
     local function ram(d, e)
         unram(); heavy(d, e, RAM); local rsc, hc, go = d:call("get_cachedRequestSetCollider"), d:call("get_cachedHitController"), d:call("get_GameObject")
         local ok, why = pcall(function() blow = copyOf(rsc:call("getRequestSetUserData(System.UInt32)", SET), RAM) end); putBack(); if not ok then error(why) end
         local h, j = sdk.create_instance("app.HitInfo"):add_ref(), go:call("get_Transform"):call("getJointByName", "R_Foot"); h:call(".ctor")
         for k, v in pairs({ AttackUserData = blow[false], AttackHitController = hc, AttackOwnerHitController = hc, AttackGameObject = go, AttackOwnerObject = go, AttackCollidable = rsc:call("getCollidable(System.UInt32, System.UInt32)", SET, 0), AttackJointA = j, AttackJointB = j }) do h:call("set_" .. k, v) end
-        rams = { d = d, e = e, hit = h, met = {}, passed = {}, r = radius(e), t = 0, n = 0 }
+        rams = { d = d, e = e, hit = h, met = {}, passed = {}, r = radius(e), t = 0 }
     end
-    -- once a frame of the ride; q: the middle of the body, vx, vz: its way in this frame. Gives back who stands it, like a wall
+    -- once a frame of the ride; q: the middle of the body, vx, vz: its way in this frame. Gives back whether one stands it, like a wall
     local function knocks(q, vx, vz)
         local f = rams; if not f then return nil end
-        f.t = f.t + 1; local mine, wall = spots(f.e, LIMBS), nil; mine[#mine + 1] = Vector3f.new(q.x, q.y + 0.5, q.z)
+        f.t = f.t + 1; local mine, wall = spots(f.e, LIMBS), false; mine[#mine + 1] = Vector3f.new(q.x, q.y + 0.5, q.z)
         each(function(o)
             local id = o:get_address(); if wall or id == f.e:get_address() then return end
             local m = f.met[id]; if m and tune.longRide and f.t - m.t > AGAIN then f.met[id], m = nil, nil end      -- a ride without an end meets them more than once
@@ -673,21 +599,21 @@ local riding = (function()                                -- parts of their own 
                 local far, at = between(mine, spots(o, BODY), o:call("get_position").y); local near = math.max(MEETS, radius(o) + f.r + 0.4); if far > near + 1.8 then return end
                 if not f.passed[id] then f.passed[id] = true; o:add_ref(); f.passed[#f.passed + 1] = { f.e, o, truce(f.e, o) }; f.passed[#f.passed + 1] = { f.d, o, truce(f.d, o) } end
                 if far > near then return end
-                m = { o = o, hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; f.n = f.n + 1; guarded("ram", meet, f, o, at)
+                m = { hc = o:call("get_cachedHitController"):get_address(), t = f.t, boss = o:call("get_isBoss") == true }; f.met[id] = m; guarded("ram", meet, f, o, at)
             end
-            if not lies(o) and (m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER) and touches(f, o, q, vx, vz) then wall = kindOf(o) .. (m.boss and ", a boss," or m.act and ", act " .. m.act .. "," or ", no answer,") end
+            if not lies(o) and (m.boss or m.act and STANDS[m.act] or not m.act and f.t - m.t >= ANSWER) and touches(f, o, q, vx, vz) then wall = true end
         end)
         return wall
     end
     return { ram = ram, knocks = knocks, unram = unram, now = function() return rams end }
 end)()
-local worths, struck = {}, 0                              -- bullets with a damage of our own, by their HitController; how many of them hit
+local worths = {}                                        -- bullets with numbers of our own, by their HitController
 -- Free Ride (src/free_ride.lua)
 local free = (function(...)
 --@@FREE_RIDE@@
-end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end, forever = function() return tune.longRide end,
+end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, forever = function() return tune.longRide end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
-    fire = function(d, id, x, y, z, at, through, before, half) bullet(d, id, "Chest", x, y, z, at, through, nil, nil, 1.0, before, half) end,      -- 1.0: nothing changed, but its hits are counted
+    fire = function(d, id, x, y, z, at, through, before, half) bullet(d, id, "Chest", x, y, z, at, through, nil, nil, nil, before, half) end,
     workOf = workOf, gunOf = function(d, type) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)); w = w and w:get_field("Obj"); if w and w:get_type_definition():get_full_name() == type then return w end end error("no " .. type) end,
     kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
     ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
@@ -700,7 +626,6 @@ re.on_pre_application_entry("UpdateMotion", function()
     if fly and not guarded("flight", function() follow(); return true end) then land() end
     if splat and not guarded("splat", function() splats(); return true end) then splat = nil end
     if slide and not guarded("slide", function() slides(); return true end) then slide = nil end
-    tests.update()
     if s then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end return end
     if free.update(tune.ride) then return end
     if tune.stomp then guarded("bank", function() local d = getDante(); if d then ready(d) end end) end
@@ -717,8 +642,7 @@ sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("checkSpecial0")
         local d = getDante(); local me = sdk.to_managed_object(args[2]); if not d or not me or me:get_address() ~= d:get_address() then return end
         if d:get_field(b("currentStyle")) ~= 2 then return end
         if s then if s.phase ~= "kick" then store.answer = 0 end return end
-        local e, far, off = foe(d)
-        if e then if ready(d) then start(d, e, far, off); store.answer = 1 else say("the motions aren't there yet") end elseif far then say("no: %s", far) end
+        local e = foe(d); if e and ready(d) then start(d, e); store.answer = 1 end
     end)
     if store.answer then return sdk.PreHookResult.SKIP_ORIGINAL end
 end, function(r) local a = thread.get_hook_storage().answer; if a then return sdk.to_ptr(a) end return r end)
@@ -747,9 +671,8 @@ end) end end
 if not def or not made then say("error: no explosions to hook") else
     sdk.hook(def, function(args) bursts = true end, function(x) bursts = false; return x end)
     sdk.hook(made, function(args) end, function(x)
-        if bursts and sdk.to_int64(x) ~= 0 then guarded("burst", function()
-            local hc = sdk.to_managed_object(x):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); worths[#worths + 1] = { hc:get_address(), nil, os.clock() }      -- its hits are counted
-            local h = free.holds(); if h then hc:call("addIgnoreHitObject", h.e:call("get_GameObject"), 2) end
+        local h = bursts and sdk.to_int64(x) ~= 0 and free.holds(); if h then guarded("burst", function()
+            sdk.to_managed_object(x):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")):call("addIgnoreHitObject", h.e:call("get_GameObject"), 2)
         end) end return x
     end)
 end end)()
@@ -758,7 +681,7 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageVal
     while worths[1] and os.clock() - worths[1][3] > 2.0 do table.remove(worths, 1) end      -- it is long gone, something else may lie there
     if #worths == 0 then return end
     guarded("worth", function() local info = sdk.to_managed_object(args[3]); local hc = info:call("get_AttackHitController"); if not hc then return end
-        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then struck = struck + 1; if x[2] then info:set_field("Damage", x[2]) end return end end end)
+        local at = hc:get_address(); for _, x in ipairs(worths) do if x[1] == at then if x[2] then info:set_field("Damage", x[2]) end return end end end)
 end, function(r) return r end)
 -- The same for the points of a stagger: calcDamageReaction multiplies the bullet's own by the hit's DamageRateReaction
 sdk.hook(sdk.find_type_definition("app.HitController"):get_method("calcDamageReaction"), function(args)
@@ -783,7 +706,6 @@ end, function(r)
         if flying(store.hc) then if by or not fly.seen then give = -1 end
         elseif kind > 0 and (by or h.phase ~= "kick" and (kind > 2 or devil(h.d))) then give = 0
         elseif not by and h.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
-            if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(h.e), kind) end
             thrown = info:get_address(); give = HEAVY.DamageTypeBlown; away(h, info)
         end
         return give or false
@@ -801,8 +723,7 @@ sdk.hook(sdk.find_type_definition("app.HitController"):get_method("setDamageType
     end) end
     if a and thrown then guarded("throw", function()
         if sdk.to_int64(a) ~= thrown then return end
-        thrown = nil; local info = sdk.to_managed_object(a); local was = num(info:get_field("DamageActType")); if was == 11 then return end
-        say("its table made %d of the throw", was); info:set_field("DamageActType", 11); info:call("offFlag", 3)
+        thrown = nil; local info = sdk.to_managed_object(a); if num(info:get_field("DamageActType")) ~= 11 then info:set_field("DamageActType", 11); info:call("offFlag", 3) end
     end) end
     return r
 end)
@@ -846,7 +767,7 @@ end)
 
 -- It stays down as long as he stands on it: the time it lies there (app.fsm2.enemy.DownLoop) doesn't run out
 sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"), function(args)
-    local h = held(); if h or tests.stays() then guarded("hold", function() local x = sdk.to_managed_object(args[2]); local at = x:read_qword(0x40); if h and h.phase ~= "kick" and at == h.at or tests.stays(at) then x:set_field("Timer", 60.0) end end) end
+    local h = held(); if h and h.phase ~= "kick" then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if x:read_qword(0x40) == h.at then x:set_field("Timer", 60.0) end end) end
 end, function(r) return r end)
 
 -- Customize, Gunslinger level 4: the game puts the text together weapon by weapon; under Ebony & Ivory's Honeycomb Fire (ReportSkillD_text_8200) comes a line like it with our name
@@ -884,7 +805,6 @@ return {
         imgui.text("Cheats:")
         c, tune.longStomp = imgui.checkbox("  Infinite Wild Stomp: no time limit as long as you keep tapping; stop, and he kicks", tune.longStomp); ch = ch or c
         c, tune.longRide = imgui.checkbox("  Infinite Free Ride: no time limit, spin as often as you like; Jump, a wall or a long drop ends it", tune.longRide); ch = ch or c
-        tests.menu()
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

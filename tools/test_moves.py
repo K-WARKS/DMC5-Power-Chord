@@ -6,17 +6,22 @@ src = open(sys.argv[1], encoding='utf8').read(); here = os.path.dirname(os.path.
 def expect(what, got, want):
     print('ok  ' if got == want else 'FAIL', what, got, '' if got == want else f'(want {want})')
     if got != want: bad.append(what)
+# Why a move ended the script says to nobody: the tests listen in, the script that ships has nothing of this
+def probe(src, *pairs):
+    for a, b in pairs: assert src.count(a) == 1, a; src = src.replace(a, a + b)
+    return src
+probed = probe(src, ('local x = s; s = nil; if not x then return end\n', 'STOMPS[#STOMPS + 1] = _\n'), ('local x = r; r = nil; if not x then return end\n', 'RIDES[#RIDES + 1] = _\n'), ('local function leap(_)\n', 'LEAPS[#LEAPS + 1] = _\n'))
 def game(home=2, tune=''):
-    L = LuaRuntime(unpack_returned_tuples=True); L.execute(open(os.path.join(here, 'standin.lua'), encoding='utf8').read())
+    L = LuaRuntime(unpack_returned_tuples=True); L.execute(open(os.path.join(here, 'standin.lua'), encoding='utf8').read()); L.execute('STOMPS, RIDES, LEAPS = {}, {}, {}')
     if tune: L.execute('local old = json.load_file; json.load_file = function(n) if n == "dante_power_chord_moves.json" then return {' + tune + '} end return old(n) end')
-    L.execute(src)
+    L.execute(probed)
     L.execute(f'''DANTE.f["<currentStyle>k__BackingField"] = {home}
       -- one frame: pad and style, then the style action (its window is open until the kick), then motions
       function both(n) for _=1,n or 1 do local before=#STYLED; frame(); if #STYLED>before then ANSWER=special0(); FLAGS=PAD.f["<buttonTriggerFlags>k__BackingField"] end; motionstep() end end
       function press(b, held, gap) RAW = RAW | b; both(held or 3); RAW = RAW & ~b; both(gap or 3) end; both(90)'''); return L
 B, X, LT = 0x80, 0x40, 0x200                                # Style, Gun, Power Chord (defaults of the scheme)
 def errors(L): return [x for x in L.eval('LOG').values() if 'error' in x]
-def last(L): return [x for x in L.eval('LOG').values() if 'stomp:' in x][-1]
+def outs(L): return list(L.eval('STOMPS').values())
 
 for name, home, down, up, button in (('plain Style, Home Style Gunslinger', 2, '', '', B), ('chord + Gun out of Swordmaster', 1, f'RAW = {LT}; both(2)', 'RAW = 0', X)):
     print('--', name); L = game(home); ev = L.eval; L.execute('demon(0.1, 1.4)'); L.execute(down)
@@ -30,18 +35,18 @@ for name, home, down, up, button in (('plain Style, Home Style Gunslinger', 2, '
     L.execute('while MOVES.i == 2 do both(1) end'); expect('presses stop: the kick, with heavy numbers, where he looks', (ev('MOVES.i'), ev('MOVES.set.DamageTypeBlown'), ev('MOVES.set.DamageValue'), ev('MOVES.set.HitBackDir')), (3, 4, 120.0, 4)); expect('the kick may kill, a bullet that still comes in may not', (ev('spared(MOVES.foe.hc, "kick")'), ev('spared(MOVES.foe.hc, "shot")')), (False, True))
     L.execute('both(30)'); expect('numbers put back', (ev('MOVES.set.DamageTypeBlown'), ev('MOVES.set.DamageValue')), (-1, 80))
     L.execute(up); L.execute('both(60)'); expect('the kick runs to its end', ev('MOVES.ended'), '390/3'); expect('the lists as before', (ev('MOVES.ignore.dante.demon'), ev('MOVES.ignore.demon.dante')), (None, None)); expect('the time runs again', ev('downloop()'), 1.0)
-    expect('errors', errors(L), []); print('    ' + last(L))
+    expect('errors', errors(L), []); expect('nothing in the log but that it is there', [x for x in L.eval('LOG').values() if 'stomp' in x or 'ride' in x], [])
 
 print('-- slow and early presses, without lock-on')
 L = game(); L.execute(f'MOVES.lock = false; demon(0, 1.8); press({B}, 3, 1)'); expect('not locked on: it begins all the same, from 1.2 m', (L.eval('MOVES.node'), L.eval('ANSWER')), ('StyleGunSlinger.Pose', 1))
 L.execute(f'press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end; both(10)'); expect('a press while the foot goes up is a shot', L.eval('#MOVES.shells') + (1 if L.eval('MOVES.f') < 3 else 0), 2)
 L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; for _=1,5 do both(18); press({B}, 3, 0) end'); expect('a press every 21 frames keeps him there', (L.eval('MOVES.i'), L.eval('#MOVES.shells') >= 5), (2, True))
 
-print('-- when not'); cases = (('too far', 'demon(0, 2.9)', 'm away'), ('standing', 'demon(0, 1.4); MOVES.foe.node = "Locomotions.Walk"', None), ('still bouncing', 'demon(0, 1.4); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.DamageBlownFaceUpLand", 205, 20', 'not down yet, motion 205 at 20'), ('locked on to another', 'demon(0, 1.4, nil, true); demon(0, 4); MOVES.foe.node = "Locomotions.Walk"', None), ('another gun', 'demon(0, 1.4); loadout({0,2},{1,0})', None),
-    ('another demon', 'demon(0, 1.4, "app.Em0301")', "isn't one"), ('behind him', 'demon(0, -0.4)', 'degrees'), ('in the air', 'demon(0, 1.4); MOVES.ground = false', None), ('Sin Devil Trigger', 'demon(0, 1.4); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2', None))
-for what, how, why in cases:
-    L = game(); L.execute(how); L.execute(f'press({B})'); told = [x for x in L.eval('LOG').values() if 'stomp: no' in x]
-    expect(what + ": the game's own action", (L.eval('MOVES.node'), L.eval('MOVES.vanilla'), bool(told) and why in told[0] if why else not told), ('BaseMove.Wait', 1, True)); expect('  errors', errors(L), [])
+print('-- when not'); cases = (('too far', 'demon(0, 2.9)'), ('standing', 'demon(0, 1.4); MOVES.foe.node = "Locomotions.Walk"'), ('still bouncing', 'demon(0, 1.4); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.DamageBlownFaceUpLand", 205, 20'), ('locked on to another', 'demon(0, 1.4, nil, true); demon(0, 4); MOVES.foe.node = "Locomotions.Walk"'), ('another gun', 'demon(0, 1.4); loadout({0,2},{1,0})'),
+    ('another demon', 'demon(0, 1.4, "app.Em0301")'), ('behind him', 'demon(0, -0.4)'), ('in the air', 'demon(0, 1.4); MOVES.ground = false'), ('Sin Devil Trigger', 'demon(0, 1.4); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2'))
+for what, how in cases:
+    L = game(); L.execute(how); L.execute(f'press({B})')
+    expect(what + ": the game's own action", (L.eval('MOVES.node'), L.eval('MOVES.vanilla')), ('BaseMove.Wait', 1)); expect('  errors', errors(L), [])
 
 print('-- a demon that has just landed')
 L = game(); L.execute(f'demon(0, 1.4); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame = "Damages.DamageBlownFaceUpLand", 205, 52; press({B})'); expect('flat already: it begins', (L.eval('MOVES.node'), L.eval('ANSWER'), L.eval('MOVES.vanilla')), ('StyleGunSlinger.Pose', 1, None))
@@ -65,7 +70,7 @@ print('-- ways out')
 L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; MOVES.foe.hp = 1; both(2)'); expect('only its last bit left: the kick at once', L.eval('MOVES.i'), 3)
 L = game(); L.execute(f'demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; MOVES.foe.node = "Damages.DamageBlown"; both(2)'); expect('it lies no more: the kick at once', L.eval('MOVES.i'), 3)
 L = game(); L.execute(f'demon(0, 1.4); press({B}); both(4); for _=1,30 do MOVES.foe.x = MOVES.foe.x + 0.02; both(1) end'); expect('pushed along the floor: held, no kick', (L.eval('MOVES.i'), abs(L.eval('MOVES.foe.x')) < 0.001), (2, True))
-L = game(); L.execute(f'demon(0, 1.4); press({B}); both(8); MOVES.b, MOVES.i, MOVES.node = 500, 1, "Avoid.Dash"; both(1)'); expect('a dash: out, no kick, lists as before', ('Avoid.Dash' in last(L), L.eval('MOVES.i'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.set.DamageValue')), (True, 1, None, 80)); expect('errors', errors(L), [])
+L = game(); L.execute(f'demon(0, 1.4); press({B}); both(8); MOVES.b, MOVES.i, MOVES.node = 500, 1, "Avoid.Dash"; both(1)'); expect('a dash: out, no kick, lists as before', (outs(L), L.eval('MOVES.i'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.set.DamageValue')), (['he went on'], 1, None, 80)); expect('errors', errors(L), [])
 L = game(); L.execute(f'demon(0, 1.4); MOVES.ignore.dante.demon = 2; press({B}); both(3)'); expect('an entry that was in the list stays in it', L.eval('MOVES.ignore.dante.demon'), 6); L.execute('RESET()'); expect('and goes back', (L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.ignore.demon.dante')), (2, None))
 L = game(); L.execute(f'MOVES.node, MOVES.b, MOVES.i, MOVES.f = "StyleGunSlinger.Pose", 2, 700, 30; demon(0, 1.4); press({B}); both(10)'); expect('out of that very pose', (L.eval('MOVES.i'), L.eval('MOVES.node')), (1, 'StyleGunSlinger.Pose'))
 
@@ -126,7 +131,6 @@ L = bat(extra='MOVES.foe.hp = 1; do local f = MOVES.foe.e.f; f.IsPrepareExplode,
 for what, x in (('healthy', 'MOVES.foe.hp = 300'), ('weak spot broken', 'MOVES.foe.hp = 1; MOVES.foe.broken = true')):
     L = bat(ONE, x); y = (L.eval('MOVES.foe.boom'), L.eval('MOVES.foe.armed'), len(who(L)), L.eval('UNDER[1]')); L.execute('MOVES.d.node = "BaseMove.Wait"; ORIG = nil; both(3)'); expect(f'  {what}: kept down, a kicked body like any other', y, (None, None, 1, True))
 L = game(); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); both(2)'); L.execute('script_reset()') if L.eval('script_reset ~= nil') else None
-L = game(); L.execute('demon(0, 1.4, "app.Em0801"); CLICK = "knock the nearest one down (F9)"; MENU(); CLICK = "20 health for it"; MENU(); CLICK = nil; both(3)'); a = (L.eval('MOVES.foe.kept'), L.eval('MOVES.weak')); L.execute('both(1820)'); expect('for tests: stays down 30 seconds; 20 health', (a, L.eval('MOVES.foe.kept'), errors(L)), ((True, 20), False, []))
 
 L = bat(); expect('  in flight: a sword does not take it down (Capcom makes a collapse of "no reaction" at its last health), being thrown stays', (L.eval('blow(3010) & 0xFFFFFFFF'), L.eval('blow(3020)'), L.eval('MOVES.foe.boom')), (0xFFFFFFFF, 3020, None))
 L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  once down it is left alone', L.eval('blow(3010)'), 3010)
@@ -178,7 +182,6 @@ def boot(kind, x, z, node='DownLoopFaceDown', tune=''):
 expect('Hell Caina: on the middle', boot('0000', 1.2, -.45), (0, 0, -90)); expect('Antenora on her front, from one side and the other', (boot('0001', 1.2, -.45), boot('0001', -1.2, -.45)), ((0.42, 0, -90), (-0.46, 0, 90))); expect('  on her back: on the middle', boot('0001', 1.2, -.45, 'DownLoopFaceUp'), (0, 0, -90))
 _, back, looks = boot('0200', 0, .9)
 expect("Riot from the feet's end: he stays where he is and looks along it", (back, looks), (1.0, 180)); expect('  too near for the boot to fit: not pushed back', boot('0200', .6, -.45), (.25, 0, -90))
-L = game(); L.execute(f'demon(0.1, 1.4); press({B}); both(150); MOVES.felled = nil; CLICK = "knock the nearest one down (F9)"; MENU(); CLICK = nil; both(2)'); expect('the button that knocks one down', (L.eval('MOVES.felled'), errors(L)), (3010, []))
 
 L = game(); L.execute(f'demon(0, 0, "app.Em0200"); MOVES.foe.joints = {{ Hip={{0,.3,0}}, Stomach={{0,.3,-.3}}, Chest={{0,.3,-.6}}, Head={{0,.2,-1.7}} }}; MOVES.foe.node = "Damages.DownLoopFaceDown"; MOVES.d.x, MOVES.d.z, MOVES.d.yaw = 0, -2.7, 0; press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end')
 expect('from the head, 2.1 m from the chest: on the head', (round(L.eval('MOVES.d.z') + .347, 2), round(L.eval('MOVES.d.x') - .102, 2) + 0, errors(L)), (-1.7, 0, []))
@@ -215,7 +218,7 @@ L = twosome((-90, 6, 5.5)); expect('one high up: barrel and bullet', (round(aime
 L = twosome((90, 4, 1.3), shots=8); expect('the left one into the body', (L.eval('MOVES.shot.y') < -0.7, abs(L.eval('MOVES.shot.x')) < .5), (True, True))
 lefts, rights = list(L.eval('MOVES.lefts').values()), [r.t for r in L.eval('MOVES.rights').values()]; n = len(lefts) - 1; at = [t - lefts[0] for t in sorted(lefts[:n] + rights) if t < lefts[n]]
 expect("Capcom's beat: left, three times right, a pause, every 20 frames", at[:12], [0, 4, 7, 10, 20, 24, 27, 30, 40, 44, 47, 50]); expect('  his bullets spare the one under the boot', all(r.spares for r in L.eval('MOVES.rights').values()), True); expect('  three of the right gun take 21.6 points for a stagger (the gun ahead in Twosome Time: 20 a round), their damage is their own', (round(3 * L.eval('points(MOVES.rights[1].hc)'), 1), L.eval('harm(MOVES.rights[1].hc, 6)'), L.eval('points(obj("app.HitController", {}, {}))')), (21.6, 6, 4))
-L.execute('while MOVES.i ~= 3 do both(1) end; both(80)'); expect('then the kick as ever', (L.eval('MOVES.ended'), errors(L)), ('390/3', [])); print('    ' + [x for x in L.eval('LOG').values() if 'right gun' in x][-1])
+L.execute('while MOVES.i ~= 3 do both(1) end; both(80)'); expect('then the kick as ever', (L.eval('MOVES.ended'), errors(L)), ('390/3', []))
 near = lambda L: round((aimed(L)[2] + 360) % 360)
 expect('no stick: the nearest', near(twosome((90, 6, 1.3), (180, 3, 1.3))), 180); expect('the stick says which', near(twosome((90, 6, 1.3), (180, 3, 1.3), more='stick(math.deg(MOVES.d.yaw) + 80)')), 90)
 expect('two side by side: the one the stick points at', [near(twosome((130, 4, 1.3), (175, 4, 1.3), more=f'stick(math.deg(MOVES.d.yaw) + {a})')) for a in (120, 190)], [130, 175])
@@ -231,8 +234,6 @@ LONG = 'CLICK = "  Infinite Wild Stomp: no time limit as long as you keep tappin
 L = twosome((90, 3, 1.3), shots=1); L.execute(LONG + f'MOVES.foe.hp = 1; for _=1,60 do press({B}, 3, 7) end'); expect('Infinite Wild Stomp: goes on as long as he taps, also when only the kick could kill it', (L.eval('MOVES.i'), L.eval('#MOVES.rights') > 30), (12, True))
 L.execute('both(40)'); expect('  he stops: the kick', (L.eval('MOVES.i'), errors(L)), (3, []))
 L = game(); L.execute(f'demon(0.1, 1.4); press({B}); for _=1,60 do press({B}, 3, 7) end'); expect('  without it the time runs out', L.eval('MOVES.i') == 12, False)
-L = game(); L.execute('demon(0, 3); KEYDOWN = 0x78; both(5); A = MOVES.felled; MOVES.felled = nil; both(5); C = MOVES.felled; KEYDOWN = nil; both(1); KEYDOWN = 0x78; both(1)'); expect('F9 knocks the nearest one down, once a press', (L.eval('A'), L.eval('C'), L.eval('MOVES.felled'), errors(L)), (3010, None, 3010, []))
-A = L.eval('downloop()'); L.execute('both(1700)'); C = L.eval('downloop()'); L.execute('both(120)'); expect('  it stays down for 30 seconds, then the game has it again', (A, C, L.eval('downloop()'), errors(L)), (60.0, 60.0, 1.0, []))
 L = twosome((70, 3, 1.3), shots=1); L.execute('both(4); MOVES.pause = true; both(1); Q = MOVES.arm.y; both(30)'); expect('a pause doesn\'t turn the arm on and on', abs(L.eval('Q - MOVES.arm.y')) < 1e-6, True)
 L = twosome((90, 3, 1.3), more='DANTE.f["<saveData>k__BackingField"].f.GunSlinger.f.Level = 2'); expect('before Gunslinger level 4: the plain stomp', (L.eval('#MOVES.rights'), errors(L)), (0, []))
 print("-- Dante's own Twosome Time")
@@ -293,7 +294,7 @@ P = 'StyleGunSlinger.Pose'
 def onto(x=0.1, z=0.3, yaw=0, foe='', y=2.0, held='true', n=40, before=''):
     """he comes down at 0, 0; the demon's root is at x, z. The stand-in's Hell Caina lies with its hip over its root and its head towards -z"""
     L = game(); L.execute(f'demon({x}, {z}); {foe}; {before}; MOVES.d.yaw = math.rad({yaw}); falls({y}, {n}, {held})'); return L
-def ends(L): return [x for x in L.eval('LOG').values() if 'ride: over' in x]
+def ends(L): return list(L.eval('RIDES').values())
 L = onto(n=18); expect('it begins in the air, right over it', (L.eval('MOVES.node'), 0 < L.eval('MOVES.d.y') < .5), (P, True)); expect('  it answers like to a shot, neither pushes the other', (L.eval('MOVES.foe.node'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.ignore.demon.dante')), ('Damages.DamageDownFaceUp', 4, 4))
 L.execute('rides(6)'); y = math.degrees(L.eval('MOVES.foe.yaw')); expect('down on it, the landing plays', (round(L.eval('MOVES.d.y'), 3), L.eval('MOVES.b'), L.eval('MOVES.i')), (0, 390, 20))
 def lies(L):
@@ -305,7 +306,7 @@ L.execute('RAW = 0; X0, Z0 = MOVES.d.x, MOVES.d.z; while MOVES.i == 20 do rides(
 L.execute('rides(40)'); z = L.eval('MOVES.d.z'); L.execute('rides(1)'); expect('straight on, at full speed: DMC3\'s, by the pace of his run', (round(L.eval('MOVES.d.x'), 3), round(L.eval('MOVES.d.z') - z, 3)), (0, .253)); expect('  its trunk follows the motion, arms and lower legs are limp', L.eval('MOVES.foe.limp()'), 'L_Shin L_Foot Neck Head L_UpperArm L_Forearm L_Hand R_UpperArm R_Forearm R_WeaponHand R_Shin R_Foot'); expect('  dust as with Stinger, sparks as from its own scythe', (L.eval('MOVES.dust')[:35], L.eval('MOVES.sparks')[:16]), ('0-6@9 1-911@9 0-3@9 0-3@13 0-3@17 0', '2-10@9 2-10@14 2')); expect('  sounds: it takes his weight; at the push his leap, a shout, its scythe; the floor again and again', L.eval('(function() local t = {}; for i, x in ipairs(MOVES.sounds) do t[i] = named(x.id):gsub("PL0100_", "")..(x.voice and " (voice)" or "") end return table.concat(t, ", ") end)()'), 'HELL_DOWN_BIG, PL_CMN_STINGER_JUMP, V_ATK_M (voice), EM0000_FX_BIGSCRAPE, PL_MT_SLIDE_L, PL_MT_SLIDE_L, PL_MT_SLIDE_L, PL_MT_SLIDE_L'); expect('  the body with him', lies(L)[:2], (0, .25))
 L.execute('stick(90)'); L.execute('rides(5)'); expect('steering: 6 degrees a frame', round(math.degrees(L.eval('MOVES.d.yaw'))), 30); L.execute('rides(15)'); expect('  until it is the stick\'s way', round(math.degrees(L.eval('MOVES.d.yaw'))), 90); expect('  the body turns with him', lies(L), (0, .25, 180))
 L.execute('stick(); while MOVES.node == "StyleGunSlinger.Pose" do rides() end'); expect('110 frames, then the leap backwards', (109 <= L.eval('MOVES.t - T0') <= 113, L.eval('MOVES.node')), (True, 'BaseMove.Jump.JumpBack.Normal')); expect('  its numbers: the stomp\'s kick with 80 damage; the leap may kill', (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.DamageTypeBlown'), L.eval('MOVES.set.HitBackDir'), L.eval('spared(MOVES.foe.hc, "kick")')), (80.0, 4, 4, False)); expect('  his jumps are back', L.eval('MOVES.fresh'), True)
-expect('  it is hit and thrown', L.eval('reaction(MOVES.foe, "kick", 2)'), 4); L.execute('rides(2)'); expect('  the scythe is silent, the leap has its dust, ring and sound', (L.eval('MOVES.hushed'), L.eval('MOVES.dust')[-14:], L.eval('named(MOVES.sounds[#MOVES.sounds-1].id)'), L.eval('named(MOVES.sounds[#MOVES.sounds].id)')), ('EM0000_FX_BIGSCRAPE', ' 0-2@0 0-912@0 '[-14:], 'PL_CMN_ENEMYSTEP', 'PL0100_V_ATK_JOY')); expect('  a ragdoll again', (L.eval('MOVES.foe.rag.f.CurrentBlendWeight'), L.eval('MOVES.foe.rag.f.setStates')), (1, 0)); expect('  DMC3\'s flip in the game\'s own jump, from where he leaves the ground', (L.eval('MOVES.b'), L.eval('MOVES.i'), 5 <= L.eval('MOVES.f') <= 8), (390, 24, True)); expect('  all put back', (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.DamageTypeBlown'), L.eval('MOVES.ignore.dante.demon'), len(ends(L))), (80, -1, None, 1)); expect('  errors', errors(L), []); print('    ' + ends(L)[0])
+expect('  it is hit and thrown', L.eval('reaction(MOVES.foe, "kick", 2)'), 4); L.execute('rides(2)'); expect('  the scythe is silent, the leap has its dust, ring and sound', (L.eval('MOVES.hushed'), L.eval('MOVES.dust')[-14:], L.eval('named(MOVES.sounds[#MOVES.sounds-1].id)'), L.eval('named(MOVES.sounds[#MOVES.sounds].id)')), ('EM0000_FX_BIGSCRAPE', ' 0-2@0 0-912@0 '[-14:], 'PL_CMN_ENEMYSTEP', 'PL0100_V_ATK_JOY')); expect('  a ragdoll again', (L.eval('MOVES.foe.rag.f.CurrentBlendWeight'), L.eval('MOVES.foe.rag.f.setStates')), (1, 0)); expect('  DMC3\'s flip in the game\'s own jump, from where he leaves the ground', (L.eval('MOVES.b'), L.eval('MOVES.i'), 5 <= L.eval('MOVES.f') <= 8), (390, 24, True)); expect('  all put back', (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.DamageTypeBlown'), L.eval('MOVES.ignore.dante.demon'), len(ends(L))), (80, -1, None, 1)); expect('  errors', errors(L), [])
 def shakes(lags, more=''):
     L = onto(n=17, foe=more, **({'x': -.3, 'z': 1.3} if more else {})); L.execute(f'RAW = 0; MOVES.lags = {lags}; stick(40); rides(6)'); worst = 0
     for _ in range(120): L.execute('MOVES.foe.node = "Damages.DownLoopFaceUp"; rides(1)'); x, z, y = lies(L); worst = max(worst, abs(x), abs(z - .25), min(y % 180, 180 - y % 180) / 100)
@@ -314,7 +315,7 @@ expect('the body stays under him, also when its joints are a frame late (it went
 L = onto(n=60); L.execute('RAW = 0'); turned = 'MOVES.more[1].f.Elements.t[1].f.Rotation.y'; expect('the push: the floor under a sword, turned round, a little behind him', (L.eval(turned), L.eval('MOVES.more[1].f.Elements.t[1].f.Offset.z') < 0, errors(L)), (180, True, []))
 L = onto(n=60, before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1'); L.execute('MOVES.fires = nil; RAW = 0; rides(3); RAW = 0x20; rides(1)'); expect('the leap in Devil Trigger: Balrog\'s dive kick', (L.eval('MOVES.fires'), errors(L)), ('913@0 ', []))
 L = onto(n=60); L.execute('RAW = 0; MOVES.solid = function(x, z) return z > 2 and -4 or 0 end; rides(26); MOVES.dust = nil; rides(8)'); expect('no dust in the air', (L.eval('MOVES.i'), L.eval('MOVES.dust')), (21, None))
-def leaps(how, **k): L = onto(n=60, **k); L.execute('RAW = 0; rides(10); MOVES.onleap = function() reaction(MOVES.foe, "kick", 2) end; ' + how + '; for _=1,200 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end; rides(3)'); assert not errors(L), errors(L); e = ends(L); return len(e) == 1 and e[0].split('(')[1].split(')')[0], round(L.eval('MOVES.d.z'), 1)
+def leaps(how, **k): L = onto(n=60, **k); L.execute('RAW = 0; rides(10); MOVES.onleap = function() reaction(MOVES.foe, "kick", 2) end; ' + how + '; for _=1,200 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end; rides(3)'); assert not errors(L), errors(L); e = ends(L); return len(e) == 1 and ', '.join([*L.eval('LEAPS').values(), *e]), round(L.eval('MOVES.d.z'), 1)
 expect('Jump: off at once', leaps('RAW = 0x20; rides(1); RAW = 0')[0], 'Jump, the leap sent it off'); expect('Jump still held from the landing: he stays on', onto(n=75).eval('MOVES.i'), 21)
 why, z = leaps('MOVES.walls = function(x, z) return z > 6 end'); expect('a wall: off before it', (why, 4.4 < z < 5), ('a wall, the leap sent it off', True))
 why, z = leaps('MOVES.solid = function(x, z) return z > 4 and -20 or 0 end'); expect('a deep drop: rides on, off after 5 m', (why, 4 < z), ('too deep, the leap sent it off', True))
@@ -375,7 +376,7 @@ shoot = 'RAW = 0; rides(5); RAW = 0x40; rides(1); RAW = 0; while MOVES.i ~= 226 
 L = faust(); expect('he rides with empty hands, the hat on his head', L.eval('MOVES.i'), 23); L.execute(shoot); expect('Shoot: Mad Hatter', (L.eval('MOVES.i'), L.eval('MOVES.thrown')), (226, None)); L.execute('rides(36)')
 expect('  the hat leaves his hand in frame 33, spares the one under him', (round(L.eval('MOVES.thrown.f')), L.eval('MOVES.thrown.spares')), (33, True)); L.execute('G1 = MOVES.thrown.path[1]; for _=1,99 do if MOVES.i ~= 226 then break end rides() end'); H = [(p.r, math.hypot(p.mx, p.mz)) for p in L.eval('MOVES.thrown.path').values()]
 expect('  its circle goes with him, 4.5 m wide, 45 frames as with Capcom', (max(x[1] for x in H) < .3, 4.4 <= max(x[0] for x in H) < 4.8, 44 <= len(H) <= 46), (True, True, True)); expect('  back before the spin is over: 84 frames, then the clock has run out', (L.eval('MOVES.thrown.life'), 82 <= L.eval('MOVES.t - T2') <= 86, L.eval('MOVES.node')), (0, True, 'BaseMove.Jump.JumpBack.Normal'))
-expect('  its sounds', L.eval('MOVES.clanks'), 'ON@0 SIZER_THROW@1 CATCH@77 ON2@81 '); expect('  in the log', [x.split('ride: ')[1] for x in L.eval('LOG').values() if 'the hat is back' in x or 'spin over' in x], [f'the hat is back after {len(H) + 1} frames', 'spin over with Mad Hatter: 1 shots, 0 of them at demons, 0 hits']); expect('  errors', errors(L), [])
+expect('  its sounds', L.eval('MOVES.clanks'), 'ON@0 SIZER_THROW@1 CATCH@77 ON2@81 '); expect('  errors', errors(L), [])
 L = faust(more='MOVES.hat.shell = obj("Shell", {}, {}); GONE = 1; MOVES.hat.shell.read_qword = function() return GONE end'); L.execute('RAW = 0; rides(40); RAW = 0x40; rides(1); RAW = 0; rides(20)'); expect('the hat is out already: Shoot does nothing', (L.eval('MOVES.i'), L.eval('MOVES.thrown')), (23, None)); L.execute('GONE = 0; rides(5)'); expect('  nor later by itself', L.eval('MOVES.i'), 23); L.execute('MOVES.hat.shell = nil; RAW = 0x40; rides(1); RAW = 0; rides(5)'); expect('  once it is back, he has his spin still', (L.eval('MOVES.i'), errors(L)), (226, []))
 L = faust(); L.execute(shoot + 'rides(45); RAW = 0x20; rides(1); RAW = 0; LEAPS = MOVES.leaps; rides(8); MOVES.d.x = MOVES.d.x + 3; rides(2)'); p = list(L.eval('MOVES.thrown.path').values())[-1]; expect('Jump with the hat out: he leaps off, its circle stays with him, it may hit the ridden one now', (L.eval('LEAPS'), round(math.hypot(p.mx, p.mz), 2) < .3, L.eval('MOVES.thrown.spares')), (1, True, False)); L.execute('rides(60)'); expect('  and it comes back', (L.eval('MOVES.thrown.life'), errors(L)), (0, []))
 print('-- a ride without an end')
@@ -413,7 +414,6 @@ for kind, front, first, hip, line, limp in (('0002', 'true', 100, -.15, 1.3, 'R_
         L.execute('for _=1,199 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end'); expect('  and off', (L.eval('MOVES.node'), errors(L)), ('BaseMove.Jump.JumpBack.Normal', []))
 for what, node, id, w, want in (('thrown on his back he rolls over: his front', 'DamageBlownFaceUpLand', 205, '{ w=1, x=0, y=0, z=0 }', 121), ('felled backwards: his back', 'CollapseFaceUp', 600, '{ w=0, x=1, y=0, z=0 }', 111)):      # which side is up shows in his chest's Y
     L = onto(n=60, foe=f'hell("app.Em0300", true); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame, MOVES.foe.chest = "Damages.{node}", {id}, 130, {w}'); expect('Baphomet, ' + what, (L.eval('MOVES.i'), errors(L)), (want, []))
-L = game(); L.execute('demon(0.1, 1.4); hell("app.Em0300", true); MOVES.foe.node = "Locomotions.Walk"; CLICK = "onto its back"; MENU(); CLICK = nil; both(2)'); expect('the test button lays him on his back', (L.eval('MOVES.foe.node'), errors(L)), ('Damages.CollapseFaceUp', []))
 print('-- the leap off a Judecca')
 def off(what, dt=False, kind='app.Em0002', then='', held=0):      # held: Jump stays down after the leap
     L = onto(n=60, foe=f'angelo("{kind}")' if kind == 'app.Em0601' else f'hell("{kind}", true)', before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1' if dt else '')
@@ -422,7 +422,7 @@ HIT = 'GAVE = reaction(MOVES.foe, "kick", -1); SIZE = MOVES.set.BlownTransType'
 for dt, kind, size, part in ((False, 'app.Em0002', 1, .83), (True, 'app.Em0002', 1, 1), (False, 'app.Em0100', 0, 1), (True, 'app.Em0100', 2, 1), (False, 'app.Em0300', 0, 1), (True, 'app.Em0300', 2, 1), (False, 'app.Em0601', 0, .79), (True, 'app.Em0601', 0, 1)):
     L = off(HIT, dt, kind, 'rides(2); MOVES.foe.node = "Damages.DamageBlown"; rides(3)'); expect('%s%s: thrown, the size of the flight, the part of it' % (kind, ' in Devil Trigger' if dt else ''), (L.eval('GAVE'), L.eval('SIZE'), round(L.eval('scaled(MOVES.foe, 1.0)'), 2), errors(L)), (4, size, part, []))
 L = off(HIT, then='rides(2); local at = MOVES.foe; at.node, at.motion = "Damages.DamageBlown", 200; rides(20); at.node, at.motion = "Damages.DamageBlownFaceDownLand", 202; rides(1); Z = at.z; for _ = 1, 49 do at.z = at.z + .1; rides(1) end'); expect('  her landing slides 4.9 m, 2.5 are left', (abs(L.eval('MOVES.foe.z - Z') - 2.5) < .12, errors(L)), (True, []))
-L = onto(n=60, foe='hell("app.Em0002", true)'); L.execute('MOVES.onleap = function() ' + HIT + ' end; RAW = 0; rides(70); RAW = 0x20; rides(90)'); expect('Jump held through the leap, she still lies there: no new ride', (len([x for x in L.eval('LOG').values() if 'ride: on app' in x]), L.eval('MOVES.node') == P, errors(L)), (1, False, []))
+L = onto(n=60, foe='hell("app.Em0002", true)'); L.execute('MOVES.onleap = function() ' + HIT + ' end; RAW = 0; rides(70); RAW = 0x20; rides(90)'); expect('Jump held through the leap, she still lies there: no new ride', (len(ends(L)), L.eval('MOVES.node') == P, errors(L)), (1, False, []))
 L = onto(n=60, foe='antenora(true); MOVES.foe.blade = { 0, 1, 0 }'); L.execute('rides(60)'); expect('a blade that points up makes no sparks', (L.eval('MOVES.sparks'), errors(L)), (None, []))
 L = onto(foe='MOVES.foe.e.get_type_definition = function() return { get_full_name=function() return "app.Em0200" end } end'); expect('no ride: a Riot', L.eval('MOVES.node'), 'BaseMove.Wait')
 L = onto(n=60); L.execute('RESET()'); expect('scripts reset: the lists as before', L.eval('MOVES.ignore.dante.demon'), None)
@@ -431,10 +431,10 @@ print('-- what the ridden body rams')
 def rams(others, n=70, more=''): L = onto(n=60, before=others); L.execute('MOVES.onleap = function() reaction(MOVES.foe, "kick", 2) end; RAW = 0; ' + more + f'; for _=1,{n} do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end; rides(3)'); assert not errors(L), errors(L); return L
 L = rams('A = demon(0.4, 6, nil, true); A.node = "Locomotions.Walk"; B = demon(-0.5, 9, nil, true); C = demon(3, 8, nil, true)', 45); expect('each one in the way is hit once, the ride goes on through them', (len(who(L)), same(L, 1, 'A'), same(L, 2, 'B'), L.eval('MOVES.i'), L.eval('MOVES.d.z') > 9), (2, True, True, 21, True))
 g = lambda n: L.eval(f'MOVES.struck[1].f.AttackUserData.f.{n}'); expect('  50 damage, else as the kicked body does', tuple(map(g, ('DamageValue', 'DamageTypeBlown', 'DamageTypeLean', 'HitBackDir', 'HitStopTime'))), (50.0, 4, 2, 7, 0.0)); expect("  Balrog's stay as they were", (L.eval('MOVES.set.DamageValue'), L.eval('MOVES.set.HitBackDir')), (80, 7)); expect('  Dante\'s half of the hit', (L.eval('MOVES.struck[1].f.AttackCollidable'), L.eval('MOVES.struck[1].f.AttackHitController == MOVES.struck[1].f.AttackOwnerHitController')), ('his leg', True)); expect('  they don\'t hold him up', (L.eval('MOVES.ignore.dante.other2'), L.eval('MOVES.ignore.demon.other2')), (4, 4))
-for what, how, want in (('a boss', 'A.boss = true', 'a boss'), ('one that only flinches', 'A.act = 2', 'act 2'), ('a guard', 'A.act = false', 'no answer')):
-    L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; ' + how); expect(what + ': he leaps off before it', (want in ends(L)[0], 'the leap sent it off' in ends(L)[0], 7 < L.eval('MOVES.d.z') < 9, L.eval('MOVES.ignore.dante.other2')), (True, True, True, None))
+for what, how in (('a boss', 'A.boss = true'), ('one that only flinches', 'A.act = 2'), ('a guard', 'A.act = false')):
+    L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; ' + how); expect(what + ': he leaps off before it', (list(L.eval('LEAPS').values()), 'the leap sent it off' in ends(L)[0], 7 < L.eval('MOVES.d.z') < 9, L.eval('MOVES.ignore.dante.other2')), (['one stands it'], True, True, None))
 L = rams('A = demon(0, 9, nil, true); A.act = 1; A.node = "Damages.DownLoopFaceUp"', 45); expect('one that lies is no wall', (len(who(L)), L.eval('MOVES.i')), (1, 21))
-L = rams('A = demon(0, 9, nil, true)', 120); expect('over: all as before', ('rammed 1' in ends(L)[0], L.eval('MOVES.ignore.dante.other2')), (True, None))
+L = rams('A = demon(0, 9, nil, true)', 120); expect('over: all as before', (len(who(L)), ends(L), L.eval('MOVES.ignore.dante.other2')), (1, ['the leap sent it off'], None))
 
 print('-- the kick is for the one under him')
 OTHER = 'MOVES.ignore.dante.other2'
@@ -446,12 +446,27 @@ L, hit = stomp(0, 'straight = true'); L.execute(ON); L.execute(RAGE % 'MOVES.foe
 L = fly('A = demon(0.3, 5, nil, true); B = demon(-0.4, 8, nil, true); ' + RAGE % 'A'); g = lambda i, n: L.eval(f'MOVES.struck[{i}].f.AttackUserData.f.{n}'); expect('the kicked body: one in Devil Trigger gets the points of Capcom\'s own kick, the next one ours', ([g(i, 'DmgReactionValue') for i in (1, 2)], [g(i, 'DamageValue') for i in (1, 2)]), ([100, 300], [150, 150]))
 L = fly('A = demon(0, 6, nil, true); A.act = -1; ' + RAGE % 'A'); expect('  one that stands it is a wall to it', L.eval('MOVES.foe.node'), 'Damages.DamageWall')
 L = rams('A = demon(0.4, 6, nil, true); B = demon(-0.5, 9, nil, true); ' + RAGE % 'B', 45); g = lambda i, n: L.eval(f'MOVES.struck[{i}].f.AttackUserData.f.{n}'); expect('ramming: each by its own state', ([g(i, 'DmgReactionValue') for i in (1, 2)], [g(i, 'DamageValue') for i in (1, 2)]), ([300, 100], [50, 50]))
-L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; A.act = -1; ' + RAGE % 'A'); expect('  one that stands it is a wall', 'act -1, stands it' in ends(L)[0], True)
+L = rams('A = demon(0, 9, nil, true); A.node = "Locomotions.Walk"; A.act = -1; ' + RAGE % 'A'); expect('  one that stands it is a wall', list(L.eval('LEAPS').values()), ['one stands it'])
 L = onto(n=60); L.execute(RAGE % 'MOVES.foe' + '; MOVES.onleap = function() LEAPT = reaction(MOVES.foe, "kick", -1) end; RAW = 0; rides(5); RAW = 0x20; rides(1); RAW = 0; rides(3)'); expect('the leap: the ridden one is kicked away', ('the leap sent it off' in ends(L)[0], L.eval('LEAPT'), errors(L)), (True, 4, []))
-L = game(); L.execute('demon(0, 3); CLICK = "Devil Trigger for it"; MENU(); CLICK = nil; both(1)'); H = 'HOOK["app.character.Character:checkEnemyDevilTrigger"][1][1]'; expect('for tests: the nearest one gets it and keeps it', (L.eval('MOVES.foe.sys:read_qword(0x10) & 0x400'), L.eval(f'{H}({{ 0, MOVES.foe.e }})')), (0x400, 'skip'))
 
-print('-- a demon for tests')
-CL = 'CLICK = "For tests: put it before me"; MENU(); CLICK = nil; '
-L = game(); L.execute(CL + CL + 'both(3)'); expect('two presses, two demons, 5 m away, not on one place', (L.eval('#MOVES.spawned'), round(math.hypot(L.eval('MOVES.spawned[1].x'), L.eval('MOVES.spawned[1].z')), 1), L.eval('MOVES.spawned[1].x * MOVES.spawned[2].x') < 0), (2, 5.0, True)); expect('  errors', errors(L), [])
-L = game(); L.execute('MOVES.loaded = false; ' + CL + 'both(20)'); a = (L.eval('#MOVES.spawned'), L.eval('MOVES.asked')); L.execute('MOVES.loaded = true; both(3)'); expect('not loaded yet: asked for once, comes when it is there', (a, L.eval('#MOVES.spawned')), ((0, 1), 1))
+print('-- the clips in the pause menu')
+FILM = """
+  local get, ctl = sdk.get_managed_singleton, function(name, kind, child) local seen = {}; return { seen=seen, get_type_definition=function() return { is_a=function(_, k) return k == kind or k == "via.gui.Control" and kind == "via.gui.Panel" or kind == "via.gui.Panel" and k == "via.gui.TransformObject" end } end, add_ref=function(o) return o end,
+    call=function(_, m, x) if m == "get_Name" then return name elseif m == "get_Child" then return child elseif m == "get_Next" then return nil end; seen[m] = x end } end
+  SCREEN = ctl("t_movie", "via.gui.Texture"); ROW = ctl("p", "via.gui.Panel", ctl("c_movie", "via.gui.Panel", SCREEN)); ASKED, PLAYING, HOLDERS = {}, false, 1
+  local function hooked(n, ...) S = {}; local st, r = S, nil; for _, h in ipairs(HOOK[n] or {}) do S = st; r = h[1]({ 0, ... }) or r end; return r, function() for _, h in ipairs(HOOK[n] or {}) do S = st; h[2](0) end end end
+  function ask(id) local _, done = hooked("app.SkillMovieManager:requestMoviePlay"); ASKED[#ASKED + 1] = id; done() end
+  local movies = { get_field=function(_, k) if k == "MovieHolderList" then return HOLDERS end; assert(k == "MoviePlayer"); return { call=function(_, m) assert(m == "get_MovieTextureResource"); return "film" end } end, call=function(_, m, x) if m == "isMoviePlay" then return PLAYING end; assert(m == "requestMoviePlay"); ask(x) end }
+  sdk.get_managed_singleton = function(n) if n == "app.SkillMovieManager" then return movies end return get(n) end
+  UI = { index=0, get_field=function(o, k) return ({ playerID=1, categoryIndex=3, listIndex=o.index, listData={ call=function(_, m, i) if m == "get_Count" then return 2 end; return { get_field=function(_, f) assert(f == "NameID"); return "clip" .. i end } end }, skillList={ call=function(_, m) assert(m == "get_SelectedItem"); return { call=function() return ROW end } end } })[k] end,
+    call=function(_, m, c, state) assert(m == "setPlayState" and c:call("get_Name") == "c_movie"); STATE = state end }
+  function menu(t, other) CLOCK = CLOCK + t; local _, done = hooked("app.ui3110GUI:doUpdate", UI); if other then ask(other) end; done() end
+  function pictures() return (hooked("app.ui3110GUI:setupSkillThumbnail_Texture", UI)) end; function close() local _, done = hooked("app.ui3110GUI:doOnClose", UI); done() end"""
+def film(): L = game(); L.execute(FILM); return L
+asked = lambda L: list(L.eval('ASKED').values())
+L = film(); L.execute('menu(0); menu(.4)'); a = asked(L); L.execute('for _=1,8 do menu(.05) end'); expect('half a second on a row, then its clip, once', (a, asked(L)), ([], ['clip0'])); expect('  the picture stays until it plays', (L.eval('pictures()'), L.eval('STATE')), (None, None))
+L.execute('PLAYING = true; menu(.02)'); expect('  on the screen', (L.eval('STATE'), L.eval('SCREEN.seen.setTexture'), L.eval('SCREEN.seen.set_Visible'), L.eval('SCREEN.seen.set_U1'), L.eval('SCREEN.seen.set_V1')), ('MOVIE', 'film', True, 320, 170)); expect('  and the game puts no picture over it', L.eval('pictures()'), 'skip')
+L.execute('PLAYING = false; UI.index = 1'); a = L.eval('pictures()'); L.execute('menu(.02)'); expect('another row: its picture, the clip gone', (a, L.eval('SCREEN.seen.set_Visible')), (None, False)); L.execute('for _=1,40 do menu(.02) end'); expect('  then its own clip', asked(L), ['clip0', 'clip1']); L.execute('close(); menu(0); menu(.1)'); expect('closed and opened again: from the beginning', (asked(L), errors(L)), (['clip0', 'clip1'], []))
+L = film(); L.execute('menu(0); menu(.51, "theirs"); for _=1,50 do menu(.02) end; PLAYING = true; menu(.02)'); expect('Blake Works is there and has asked: left alone', (asked(L), L.eval('STATE'), L.eval('pictures()'), errors(L)), (['theirs'], None, None, [])); L.execute('PLAYING = false; UI.index = 1; for _=1,40 do menu(.02) end'); expect('  the next row nobody asks for: ours', asked(L), ['theirs', 'clip1'])
+L = film(); L.execute('HOLDERS = false; menu(0); for _=1,50 do menu(.02) end'); a = asked(L); L.execute('HOLDERS = 1; menu(.02, "theirs"); for _=1,9 do menu(.02) end'); expect('the page\'s clips come late: nobody before, then whoever is first', (a, asked(L)), ([], ['theirs']))
 sys.exit(1 if bad else 0)

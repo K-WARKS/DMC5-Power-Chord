@@ -1,9 +1,9 @@
 -- FREE RIDE, DMC3's: he lands on a lying demon with Jump held, pushes off with his left foot and rides it about; at the end he leaps off backwards and the leap sends the body off. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build.
--- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 26 (the spin with Coyote-A), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
+-- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 26 (the spin with Coyote-A), 27 to 29 (landing, ride and spin with Kalina Ann on his shoulder), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
 -- He is in the same borrowed state as for the stomp and is moved from here, the body with him. For the hits it is like the one under the boot (moves.lua, held): nothing takes it from there, nothing kills it; the leap is the kick.
 local T = ...
 local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.num, T.node, T.wrap, T.yawOf, T.turn, T.joint, T.each
-local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 126     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
+local SPINS, LAST = 5, 129                                -- the spin, from the first motion of the set on; LAST: the newest motion of all, to see whether the game has them
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
@@ -16,7 +16,7 @@ local SHOTS = { { 0.0, false, 1.0 }, { 6.0, true, 169.0 }, { 13.0, false, 85.0 }
 local BANG = "SND_DF_WP_GUN_SHOT"                         -- the sound of a plain shot, the same for both guns. The bullets' own is Twosome Time's: Ebony's a heavy one of 2.5 s, over which Ivory's isn't heard (K)
 local WORTH, CONE, STEEP, SEES = 50.0, 45.0, 60.0, 30.0    -- damage of each; it takes the nearest demon within so many degrees beside its barrel, over or under it, metres
 -- The same spin with the other guns, once a ride whichever it is (K). Their motions hold all of it, the last push, too: the gun's own move over the spin's legs (tools/gun_pose.py)
--- by currentWeaponL. spin: its motion; starts: what the gun does at the beginning; shots: the spin's frame, where the barrel points then, seen from him; fires: one of them; marks: frame, sound, his voice?
+-- by currentWeaponL. holds: he lands and rides with it in his hands (else they are empty), and frames until it is up when he changes to it on the ride; spin: its motion; starts: what the gun does at the beginning; shots: the spin's frame, where the barrel points then, seen from him; fires: one of them; marks: frame, sound, his voice?
 -- Coyote-A: Fireworks from its frame 3 on. Capcom's three blasts and two more on the same beat (12, 14, 12, 14 frames), where the twirl brings the barrel level: over the shoulder to the back, then ahead. Pellets, spread, damage, sound and flash are the gun's
 local FIREWORKS, ROOM = 64, 1.0                          -- app.ShellID.CA_Fireworks; it leaves so far before his chest, as with Capcom
 local GUNS = { [1] = { name = "Fireworks", spin = 6, shots = { { 6.0, 2.0 }, { 19.0, -54.0 }, { 33.0, 27.0 }, { 44.0, -170.0 }, { 58.0, 4.0 } }, rumble = 6,
@@ -24,6 +24,8 @@ local GUNS = { [1] = { name = "Fireworks", spin = 6, shots = { { 6.0, 2.0 }, { 1
     starts = function(d) T.gunOf(d, "app.WeaponCoyoteA"):call(T.FULL:gsub("setActionFullName", "setAction"), sdk.create_managed_string("FireWorks"), 0, 0.0, 0.0, 2, 0, true, true, false, 0) end,      -- the twirl is the gun's own motion
     follows = function(d, f) local l = T.gunOf(d, "app.WeaponCoyoteA"):call("get_cachedMotion"):call("getLayer", 0); if l:call("get_MotionID") == 5000 and l:call("get_Frame") < f + 2.5 then l:call("set_Frame", f + 3.0) end end,      -- it begins at 0 whatever setAction is told (log: 3 behind his arms, the barrel of the last blast pointed back)
     fires = function(d, x, y, z, at, through) T.fire(d, FIREWORKS, x, y, z, at, through, ROOM) end } }
+local WITH_THEM, EMPTY = { 0, 1 }, { 2, 3 }              -- landing and ride: with Ebony & Ivory; with nothing in his hands
+local function holding(gun) return gun == 0 and WITH_THEM or GUNS[gun] and GUNS[gun].holds or EMPTY end
 local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead ends it, looked for at that height; a fall so deep, too
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
 local HELD, MISSES = 0.4, 4                              -- something else holds him up: he gets less than that part of his way, for so many frames
@@ -67,7 +69,7 @@ end
 local function flag(c, field, bits) local t = c:get_field(b(field)); t:write_qword(0x10, t:read_qword(0x10) | bits) end
 local function still(c) c:call("set_speedY", 0.0) end
 -- both flags are for one frame only
-local function status() guarded("ride: no fall", flag, r.d, "playerStatusTmp", r.spin and r.spin.gun and NOFALL | GUNS_ON or NOFALL); guarded("ride: fly", flag, r.e, "tempStatus", FLY) end
+local function status() guarded("ride: no fall", flag, r.d, "playerStatusTmp", (r.spin and r.spin.gun or r.phase ~= "ride" and r.hold.up) and NOFALL | GUNS_ON or NOFALL); guarded("ride: fly", flag, r.e, "tempStatus", FLY) end
 local function layer(c) return c:call("get_cachedMotion"):call("getLayer", 0) end
 
 -- where its hip is as seen from its root: off it as long as the physics has a say. Out of the joints' own numbers, which don't know where the body is and so are never late
@@ -200,7 +202,7 @@ local function begin(d, e, far, fall)
     e:add_ref(); d:add_ref(); T.land(); local up = faces(e) and KINDS[T.kindOf(e)][1] ~= nil; local kind, lay = shape(e, up), T.lies(e) and "lies" or T.lands(e) and "lands" or "gets up"; local p, q = d:call("get_position"), e:call("get_position")
     r = { d = d, e = e, kind = T.kindOf(e), at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, spent = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
           x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = kind.lies, ahead = kind.ahead, set = kind.set, high = kind.high or 0.0, further = kind.further, was = { q.x, q.z, yawOf(e) } }
-    r.face = r.yaw; r.bare = d:get_field(b("currentWeaponL")) ~= 0 and BARE or 0
+    r.face = r.yaw; r.hold, r.up, r.cues = holding(num(d:get_field(b("currentWeaponL")))), 0.0, {}
     r.flip = not kind.head and math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
     if r.flip ~= 0.0 then r.ahead = kind.feet or r.ahead end
     r.before = T.truce(d, e); guarded("ride: ram", T.ram, d, e); if SPARKS[r.kind] and SPARKS[r.kind].blades then guarded("ride: file", file, SCRATCH) end      -- half a second before it is needed: it takes a while to load
@@ -209,14 +211,19 @@ local function begin(d, e, far, fall)
     say("on %s, %.2f m beside it, %.2f m over its floor, falling %.2f a frame, it %s on its %s, %s ahead, out of %s", T.kindOf(e), far, p.y - q.y, fall, lay, up and "back" or "front", r.flip == 0.0 and "head" or "feet", node(d))
 end
 
-local function play(l, which, blend, from) r.which = r.set + which + (which <= RIDES and r.bare or 0); l:call("changeMotion", T.BANK, r.which, from or 0.0, blend or 3.0, 2, 1) end
+local function play(l, which, blend, from) r.which = r.set + which; l:call("changeMotion", T.BANK, r.which, from or 0.0, blend or 3.0, 2, 1) end
+local function clanks(pace) r.cues = {}; for i, x in ipairs(r.hold.sounds or {}) do r.cues[i] = { r.f + x[1] * pace, x[2] } end end
+local function lands(l) play(l, r.hold[1]); clanks(1.0) end
+local function rides(l, blend, from) play(l, r.hold[2], blend, from) end
 
 -- The gun he has chosen (the slot changes at the press) is in his hands at once, as long as he doesn't spin (K: more control). The game would wait until its own states allow it
 local function gunIn(d) return num(d:get_field(b("currentWeaponL"))) end
 local function takes(d, l)
     local want, has = num(d:call("get_nextWeaponL")), gunIn(d); if want ~= has then d:call("changeWeaponL", want, 0x7FFFFFFF); say("gun %d instead of %d at %.0f", want, has, r.time); has = gunIn(d) end
-    local bare = has ~= 0 and BARE or 0; if bare ~= r.bare then r.bare = bare; play(l, RIDES, 4.0, l:call("get_Frame")) end
+    local hold = holding(has); if hold == r.hold then return end
+    local was = r.hold; r.hold = hold; clanks(0.5); rides(l, hold.up or was.up and 8.0 or 4.0, l:call("get_Frame")); if hold.up then r.up = r.time + hold.up end
 end
+local function cues() for i = #r.cues, 1, -1 do local x = r.cues[i]; if r.f >= x[1] then table.remove(r.cues, i); guarded("ride: " .. x[2], function() T.gunOf(r.d, r.hold.gun):call("soundTrigger(System.String)", sdk.create_managed_string(x[2])) end) end end end
 
 -- the body under him: its hip where his boots are, its length along his line
 local function drag(k)
@@ -259,8 +266,9 @@ local function blasts(d, s, g)                             -- the other guns: by
     local l = layer(d); if l:call("get_MotionID") ~= r.which then return end
     local f = l:call("get_Frame"); while s.shots < #g.shots and f >= g.shots[s.shots + 1][1] do
         local n = s.shots; s.shots = n + 1; guarded("ride: blast", function()
-            local x = g.shots[n + 1]; local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way); if best then s.aimed = s.aimed + 1 end
-            g.fires(d, bx, by, bz, best, r.e); if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end
+            local x = g.shots[n + 1]; if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end; if g.homes then g.fires(d, r.e) return end
+            local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way); if best then s.aimed = s.aimed + 1 end
+            g.fires(d, bx, by, bz, best, r.e)
         end)
     end
 end
@@ -271,15 +279,29 @@ local function shots()
         local n = s.shots; if not guarded("ride: shot", function() shot(d, x[2], r.yaw - 360.0 / ROUND * at + x[3]); return true end) then s.shots = n + 1 end
     end
 end
+-- Kalina Ann's missiles go for the targets in a list of his, one after the other (setupMultipleLockOn makes it of those the camera sees): here everyone round him, the nearest first (K), never the one under him. Nobody there: straight on
+local MULTIPLE, KALINA = 74, "app.WeaponKalinaAnn"       -- app.ShellID.KA_Multiple
+local function targets(d, s)
+    local p, l = joint(d, "Chest"), {}
+    each(function(e) if e:get_address() == r.at or e:call("get_hp") <= 0 then return end; local q = T.chestOf(e); local far = math.sqrt((q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2); if far < SEES and not T.hidden(e) then l[#l + 1] = { far, e } end end)
+    table.sort(l, function(x, y) return x[1] < y[1] end); local w = T.gunOf(d, KALINA); w:set_field(b("isMultipleDispersion"), true); w:set_field(b("multipleCount"), 0)
+    local list = d:call("get_multipleLockOnList"); if not list then d:call("setupMultipleLockOn", w); list = d:call("get_multipleLockOnList") end
+    list:call("Clear"); for _, x in ipairs(l) do local k = T.workOf(x[2]); if k then list:call("Add", k); s.aimed = s.aimed + 1 end end
+    local far = {}; for i, x in ipairs(l) do far[i] = string.format("%.0f", x[1]) end; say("test: %d targets, metres: %s", s.aimed, table.concat(far, " "))      -- TEST
+end
+GUNS[2] = { name = "Multiple", spin = 9, holds = { 7, 8, up = 14.0, gun = KALINA, sounds = { { 2.0, "SND_MOT_WP01_008_FORLY_WSH3" }, { 5.0, "SND_MOT_WP01_008_FORLY_HYS2" }, { 19.0, "SND_MOT_WP01_008_FORLY_FIRE_READY" } } }, homes = true, rumble = 5,
+    shots = { { 5.0 }, { 13.0 }, { 21.0 }, { 29.0 }, { 37.0 }, { 45.0 } }, marks = { { 2.0, "SND_AUTO_PL0100_V_SP_ATK_MULTIPLE", true } }, starts = targets,
+    fires = function(d, through) local x, z = round(r.face, 0.0, 1.0); T.fire(d, MULTIPLE, x, 0.0, z, nil, through, 0.0) end }
+GUNS[3] = GUNS[2]                                        -- the second Kalina Ann alone
 local function spins(d, l, dt)
     local s, g = r.spin, r.spin.gun; local was = s.t; s.t = s.t + dt
-    if not s.pushes and s.t >= SHOOTS then s.pushes = true; if not g then play(l, RIDES, 5.0) end end      -- blended over 5 frames, as in DMC3
+    if not s.pushes and s.t >= SHOOTS then s.pushes = true; if not g then rides(l, 5.0) end end      -- blended over 5 frames, as in DMC3
     r.face = wrap(r.yaw - 360.0 / ROUND * s.t)
     if s.pushes and not s.pushed and s.t >= SHOOTS + PUSHES then s.pushed = true; sound(d, WHOOSH); if not r.air then guarded("ride: dust", dust, START) end end
-    if g and l:call("get_MotionID") == r.which then guarded("ride: twirl", g.follows, d, l:call("get_Frame")) end
+    if g and g.follows and l:call("get_MotionID") == r.which then guarded("ride: twirl", g.follows, d, l:call("get_Frame")) end
     if g then for _, m in ipairs(g.marks) do if was < m[1] and s.t >= m[1] then sound(d, m[2], m[3] and FACE or nil) end end end
     if s.t >= WHOLE then
-        if g then play(l, RIDES, 8.0, WHOLE - SHOOTS) end      -- on where the push has got to, his hands empty
+        if g then rides(l, 8.0, WHOLE - SHOOTS) end      -- on where the push has got to
         say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw
     end
 end
@@ -290,7 +312,7 @@ local function ride(d, l, dt)
     if pad:get_field(b("buttonTriggerFlags")) & T.gun() ~= 0 then r.pressed = true end
     if not r.spin then guarded("ride: gun", takes, d, l) end
     if r.pressed and not r.spun and r.time >= READY then
-        local g = GUNS[gunIn(d)]; if r.bare == 0 or g then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0, gun = g }; T.hits(true); play(l, g and g.spin or SPINS, g and 4.0); if g then guarded("ride: " .. g.name, g.starts, d) end end
+        local has = gunIn(d); local g = GUNS[has]; if (has == 0 or g) and r.time >= r.up then r.spun, r.spin = true, { t = 0.0, shots = 0, aimed = 0, gun = g }; T.hits(true); play(l, g and g.spin or SPINS, g and 4.0); if g then guarded("ride: " .. g.name, g.starts, d, r.spin) end end
     end
     if r.spin then spins(d, l, dt); if T.devil(d) then r.spent = r.spent + dt end
     elseif not pad:call("isNoLeverInputL", 5.0) then local most = TURNS * dt; r.yaw = wrap(r.yaw + math.max(-most, math.min(most, wrap(math.deg(d:get_field(b("inputAngle"))) - r.yaw)))) end
@@ -311,7 +333,7 @@ local function ride(d, l, dt)
     else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
     guarded("ride: trail", trail, r.time - dt)
     if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, REACHES); local stands = guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way); if stands then leap(stands .. " stands it"); return end end
-    if r.time - r.spent >= LASTS and not r.spin then leap("the time is up") end
+    if r.time - r.spent >= LASTS and not r.spin and not (r.pressed and not r.spun and r.hold.up) then leap("the time is up") end
 end
 
 local function step()
@@ -325,12 +347,13 @@ local function step()
     end
     local l = layer(d); local bank, id, f = l:call("get_MotionBankID"), l:call("get_MotionID"), l:call("get_Frame")
     if r.phase == "ask" then
-        if bank == T.POSE_BANK and id == T.POSE then play(l, LANDS); r.phase = "land" elseif r.t > 12 then finish("the state never came: " .. node(d)); return end
+        if bank == T.POSE_BANK and id == T.POSE then lands(l); r.phase = "land" elseif r.t > 12 then finish("the state never came: " .. node(d)); return end
     elseif bank ~= T.BANK or id ~= r.which then finish("he was taken off: " .. node(d)); return end
     local dt = math.max(0.0, math.min(4.0, (d:call("get_deltaSec") or 0.0) * 60.0)); r.f = r.f + dt
     if r.t > 4 and not (T.lies(r.e) or T.lands(r.e)) then finish("it lies no more: " .. n); return end
     if r.phase == "land" and not r.down and r.f >= DOWN then r.down = true; sound(r.e, THUD[r.kind] or THUD[1]) end
-    if r.phase == "land" and id == r.which and f >= STANDS then play(l, RIDES); r.phase = "ride" end
+    if r.phase == "land" and id == r.which and f >= STANDS then rides(l); r.phase = "ride" end
+    cues()
     if r.phase == "ride" and dt > 0.0 then ride(d, l, dt); if r.phase == "kick" then d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); return end end
     local y = r.phase == "ride" and r.y or r.y + (r.from - r.y - r.high * math.min(1.0, r.f / 3.0)) * (1.0 - smooth(r.f / DOWN))      -- his boots come up by "high" with the blend into the landing
     turn(d, r.face); d:call("set_position", Vector3f.new(r.x, y, r.z)); guarded("ride: his fall", still, d); status()

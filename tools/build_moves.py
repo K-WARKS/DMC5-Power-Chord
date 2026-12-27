@@ -1,6 +1,6 @@
 """DMC3's moves for Dante as a motion list and motion bank of our own (private build only; the result is game data and stays out of the repo).
 usage: python3 tools/build_moves.py <out folder>       needs what tools/dante.py needs, and scipy
-Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), 20 and 21 Free Ride: he lands on the body (0-10), pushes off and rides (0-11), 25 the spin of the ride (8-55), 22 and 23 the same as 20, 21 without Ebony & Ivory in his hands, 26 the spin with Coyote-A (gun_pose.py), 24 the leap off (0-9), 30 to 35 and 40 to 45 the same as 20 to 25 (without 24) for other bodies (ride_fit.py), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
+Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), 20 and 21 Free Ride: he lands on the body (0-10), pushes off and rides (0-11), 25 the spin of the ride (8-55), 22 and 23 the same as 20, 21 without Ebony & Ivory in his hands, 26 the spin with Coyote-A, 27 to 29 landing, ride and spin with Kalina Ann on his shoulder (gun_pose.py), 24 the leap off (0-9), 30 to 35 and 40 to 45 the same as 20 to 25 (without 24) for other bodies (ride_fit.py), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
 The base is the game's own motion of Honeycomb Fire (300/5210): its joints and its sequence tracks, with our times in them. Key places are lent within the motion, the tables keep their size."""
 import os, sys, struct
 from dante import *
@@ -42,7 +42,7 @@ def edit(buf, m, hit, frames):
     want = {}
     def ask(track, name, ks): want[track, name] = ks
     if kind >= 30: kind = 20 + kind % 10                 # the same ride on another body
-    if kind < 22 or kind == 25: ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(0, 0), (end, 0)])
+    if kind < 22 or kind in (25, 27, 28, 29): ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(0, 0), (end, 0)])
     if kind == 26: ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(gp.SHOWN, 0)] + [(f - gp.START, v) for f, v in gp.HANDS] + [(gp.HIDDEN, -1)])      # the rumble of the blasts is the script's: the base has no more keys to lend
     for r, v in zip('1234', (5, 6, 11, 12)): ask('app.SequenceTracks.ColliderReqTracks', 'reqId' + r, [(0, v), (end, v)]); ask('app.player.dante.Em6100ColliderReqTrack', 'reqId' + r, [(0, v), (end, v)])
     if kind in RUMBLE: ask('app.PlayerDanteTrack', 'PadShake', list(RUMBLE[kind]))
@@ -94,19 +94,22 @@ def build(out):
         hit = dict(id=i, base=BASE, name='PC_Stomp_%d' % i); P = pose(part, up, hold); hits.append(hit); motions.append(bm.motion(hit, ids, P))
     for k, (P, off) in enumerate(twosome({n: tuple(x[1:] for x in v) for n, v in pose(SHOT, up, HOLD + 1).items()})):
         P = {n: tuple(np.concatenate([np.repeat(x[:1], LEAD, 0), x]) for x in v) for n, v in P.items()}; hit = dict(id=10 + k, base=BASE, name='PC_Stomp_Twosome_%d' % k); hits.append(hit); motions.append(bm.motion(hit, ids, P))
-    more = {}
+    more, plain = {}, []
     for i, part in RIDE.items():
         F = frames3([part], 0); F += [F[-1]] * HOLD
-        P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0])
+        P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); plain.append({n: tuple(np.array(x) for x in v) for n, v in P.items()})
         for j, name in ((i, 'PC_Ride_%d'), (i + 2, 'PC_Ride_Bare_%d')): hit = dict(id=j, base=BASE, name=name % (i - 19)); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in P.items()}))
+    def kalina(first, name, lands, rides, spins):
+        for j, S, T in ((7, lands, gp.shoulders), (8, rides, gp.holds), (9, spins, gp.multiple)):
+            P, miss = gp.carry(S, T(len(S['root'][0]))); assert miss < .02, (name, j, miss); more[first + j] = P, 'PC_Ride_%s_%d' % (name, j)
     for first, shape in SHAPES.items():
         arrays = lambda P: {n: tuple(np.array(x) for x in v) for n, v in P.items()}
         for i, part in RIDE.items():
             F = frames3([part], 0); P = arrays(fitted(F + [F[-1]] * HOLD, shape)[0])
             for j in (0, 2): more[first + i - 20 + j] = (P, 'PC_Ride_%s_%d' % (shape['name'], i - 20 + j))
         more[first + 5] = arrays(fitted(turning(), shape)[0]), 'PC_Ride_%s_5' % shape['name']
-        more[first + 6] = arrays(gp.fireworks(arrays(fitted(gp.legs3(HOLD), shape)[0]))), 'PC_Ride_%s_6' % shape['name']
-    F = gp.legs3(HOLD); P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); more[26] = gp.fireworks({n: tuple(np.array(x) for x in v) for n, v in P.items()}), 'PC_Ride_Fireworks'
+        whole = arrays(fitted(gp.legs3(HOLD), shape)[0]); more[first + 6] = arrays(gp.fireworks(whole)), 'PC_Ride_%s_6' % shape['name']; kalina(first, shape['name'], more[first][0], more[first + 1][0], whole)
+    F = gp.legs3(HOLD); P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); whole = {n: tuple(np.array(x) for x in v) for n, v in P.items()}; more[26] = gp.fireworks(whole), 'PC_Ride_Fireworks'; kalina(20, 'Caina', *plain, whole)
     hit = dict(id=25, base=BASE, name='PC_Ride_Spin'); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in spin().items()}))
     keep = bm.edit_clips; bm.edit_clips = lambda *a: None; hit = dict(id=24, base=1200, name='PC_Ride_Flip'); hits.append(hit); motions.append(bm.motion(hit, BASIC, flip())); bm.edit_clips = keep
     for j, (P, name) in sorted(more.items()): hit = dict(id=j, base=BASE, name=name); hits.append(hit); motions.append(bm.motion(hit, ids, P))

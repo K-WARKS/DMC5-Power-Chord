@@ -105,14 +105,13 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
    **e. Next: the spin with the other guns.** K wants every gun usable during the ride; until now it works with any gun in hand, without a spin.
    *K's picks (the design's core, settled):* Coyote-A **Fireworks**; Kalina Ann **Multiple**, shouldered during the fall onto the demon, then he holds the pose, and Shoot sends the missiles out while he turns; Double Kalina Ann **Multiple Twins**, the same way; Dr Faust **Mad Hatter**.
    *Where it goes in:* `src/free_ride.lua`: `r.bare` (another gun than Ebony & Ivory at the landing: motions + 2) is what shuts the spin off (`if r.pressed and not r.spun and r.time >= READY and r.bare == 0`); `spins`, `shots`, `SHOTS`, `shot`; the bullets are `bullet` in `src/moves.lua` (`T.shoot`): a `ShellTrack` of our own through `PlayerDante.createShell`, `ShellID` and start joint. Upper bodies on other legs: `tools/twosome_pose.py`, `tools/build_moves.py`.
-   *What the game has* (read from its files 2026-12-27, nothing tried yet; weapon numbers of `currentWeaponL`: 1 Coyote-A, 2 and 3 Kalina Ann, 4 double, 5 Dr Faust):
+   *What the game has* (read 2026-12-27, details in `NATIVE_NOTES.md`, *Dante's other guns*; weapon numbers of `currentWeaponL`: 1 Coyote-A, 2 and 3 Kalina Ann, 4 double, 5 Dr Faust):
    | Move | State | Motions (bank/id, frames) | Shots | `ShellID` |
    |---|---|---|---|---|
-   | Fireworks | `Coyote.CA_FireWorks.Shot` / `.Loop` | 310/5000, 121 (ground); 5500 the same in the air | at 9, 21, 35 | 64, in the air 65 |
-   | Multiple | `Kalina.KA_Multiple.Start` / `Shot` / `End` | 320/7000, 75 (shouldering); 7100 to 7180 aiming in nine directions; 7200 to 7280, 62 (firing); 7010, 102 (down again) | not read yet | 74 |
-   | Multiple Twins | `Kalina.DK_Multiple.Shoot` / `End` | 321/4000, 138; 4030, 100 | nine, from 88 to 136, every 6 | 77 |
-   | Mad Hatter | not clear: `FaustHat.FH_HatSizer` (330/6000, 6500 in the air) or `FH_HatBoomerang` (330/5000, 5500; motions called "Hat_Marking") | 136 / 166 | one, at 35 | 84 / 82 |
-   Mad Hatter: the state's name while K does it once says which. To be read first, so far known by name only: `DanteDoubleKalinaMultipleAction` (in both Multiples: the lock-on?) and `DanteLongWeaponSetAction` (in Fireworks: the gun into his hands?).
+   | Fireworks | `Coyote.CA_FireWorks.Shot` / `.Loop` | 310/5000, 121 (ground); 5500 the same in the air | at 9 ahead, 21 right, 35 left | 64, in the air 65 |
+   | Multiple | `Kalina.KA_Multiple.Start` / `Shot` / `End` | 320/7000, 75 (shouldered at 45); 7100 to 7180 aiming in nine directions; 7200 to 7280, 62 (firing); 7010, 102 (down again) | six, from 1 to 41, every 8 | 74 |
+   | Multiple Twins | `Kalina.DK_Multiple.Shoot` / `End` | 321/4000, 138 (shouldered at 75); 4030, 100 | nine, from 88 to 136, every 6 | 77 |
+   | Mad Hatter | `FaustHat.FH_HatSizer` | 330/6000, 136; 5020 the catch | one, at 35 | 84 |
    *Open, for K (grill-me first):* once a ride like Ebony & Ivory's or more often; how long each lasts and whether the ride's clock stands still in it; damage, and how many targets the missiles get; whether the skill has to be bought; what happens when he changes guns during the ride; the hat on his head while it flies, and its way back; what he holds while riding (now empty hands).
    *Do one gun first and give it to K.* Coyote-A looks like the easiest: one motion, three shots, no lock-on, no way back.
    Files: kit `outgn.tar` (motions of Coyote, Double Kalina, hat; models, prefabs, sound lists of the three guns, effects of Kalina and hat), `outdu.tar` (Kalina's motions, Dante's effect lists for all of them); states: `pc_tools/dn_fsm.txt` on K's PC, `CA_`, `KA_`, `DK_`, `FH_`.

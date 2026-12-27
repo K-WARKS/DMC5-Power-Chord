@@ -1,4 +1,4 @@
--- moves 50
+-- moves 51
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -847,7 +847,7 @@ end)
 
 ;(function(...)
 --@@SKILL_LIST@@
-end)({ guarded = guarded, on = function() return tune.stomp end })
+end)({ guarded = guarded, on = function(k) return tune[k] end })
 
 re.on_script_reset(function() if s then finish("script reset") end; free.finish("script reset"); putBack(); land(); slide, splat = nil, nil end)
 
@@ -859,7 +859,7 @@ return {
         local ch, c = false, false
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        c, tune.ride = imgui.checkbox("Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
+        c, tune.ride = imgui.checkbox("Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo, or Baphomet (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         tests.menu()
         c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)

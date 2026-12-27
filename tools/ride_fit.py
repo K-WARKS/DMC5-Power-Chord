@@ -4,13 +4,14 @@ import sys, os
 from dante import *
 from PIL import ImageDraw
 ANIM = KIT + '/sh/outem/natives/x64/animation/enemy/'; SOLES, SQUAT, LEG = .26, .36, .995 * ll('L_')      # DMC3's soles in the ride are that high over the floor
-KIND = {'caina': ('0000', '0000_damage', '0000'), 'antenora': ('0001', '0001_damage', '0001'), 'judecca': ('0002', '0002_damage2', '0002'), 'empusa': ('0100', '0100_damage', '0100'), 'red': ('0102', '0100_damage', '0100'), 'scudo': ('0600', '0600_damage', '0600'), 'proto': ('0601', '0600_damage', '0600')}
+KIND = {'caina': ('0000', '0000_damage', '0000'), 'antenora': ('0001', '0001_damage', '0001'), 'judecca': ('0002', '0002_damage2', '0002'), 'empusa': ('0100', '0100_damage', '0100'), 'red': ('0102', '0100_damage', '0100'), 'scudo': ('0600', '0600_damage', '0600'), 'proto': ('0601', '0600_damage', '0600'), 'baphomet': ('0300', '0300_damage', '0300')}
 SHAPES = {30: dict(name='Antenora_Back', demon='antenora', lies=601, ahead=.12, most=0),
           40: dict(name='Antenora_Front', demon='antenora', lies=501, ahead=-.05, most=25),
           50: dict(name='Angelo_Front', demon='scudo', lies=501, ahead=-.10, most=0),      # Proto Angelo, too: his back is as high there within 2 cm
           60: dict(name='Empusa_Back', demon='empusa', lies=601, ahead=-.50, most=0), 70: dict(name='Empusa_Front', demon='empusa', lies=501, ahead=-.40, most=0),
           80: dict(name='RedEmpusa_Back', demon='red', lies=601, ahead=-.35, most=0), 90: dict(name='RedEmpusa_Front', demon='red', lies=501, ahead=-.40, most=0),
-          100: dict(name='Judecca_Front', demon='judecca', lies=501, ahead=-.15, most=0)}
+          100: dict(name='Judecca_Front', demon='judecca', lies=501, ahead=-.15, most=0),
+          110: dict(name='Baphomet_Back', demon='baphomet', lies=601, ahead=-.45, most=0), 120: dict(name='Baphomet_Front', demon='baphomet', lies=501, ahead=.20, most=20)}
 own = BODY['bi'][np.arange(len(BODY['bi'])), BODY['bw'].argmax(1)]; SOLE = {s: np.array([x in (s + 'Foot', s + 'Toe', s + 'Foot_twist') for x in BODY['names']])[own] for s in ('R_', 'L_')}
 JOINTS = {'R_': (17, 18), 'L_': (21, 22)}                 # DMC3's ankle and toe
 

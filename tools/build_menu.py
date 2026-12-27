@@ -1,8 +1,8 @@
-"""The clip page of Gunslinger in the list of skills, with Wild Stomp and Twosome Stomp on it (src/skill_list.lua): both with the clip and picture of the EX taunt ("?") until there are some of their own.
+"""The clip page of Gunslinger in the list of skills, with Wild Stomp, Twosome Stomp and Free Ride on it (src/skill_list.lua): all with the clip and picture of the EX taunt ("?") until there are some of their own.
 usage: python3 tools/build_menu.py <folder with skillmovieholder_d_abilities.pfb.16 and _d_gunslinger.pfb.16> <private folder with natives/>   (the two: kit/outpg.tar, .zst). The class Page is Blake-Warks' build/build_menu.py."""
 import os, struct, sys, uuid
 TAUNT = '5f4aeb9c-dde7-4e73-8955-1ea505b51d0c'            # EX Provocation (SkillName_D_tagE_0140)
-OURS = ('377e78b6-498e-4e4d-b4d6-76d82392b0fb', '3595a726-0ea9-4814-a6ab-f49eef5c64f7')      # the ids of our names, as in src/skill_list.lua
+OURS = ('377e78b6-498e-4e4d-b4d6-76d82392b0fb', '3595a726-0ea9-4814-a6ab-f49eef5c64f7', 'b5d97f75-aae5-4d44-9e1e-dac2742132ac')      # the ids of our names, as in src/skill_list.lua
 al = lambda p, a: (p + a - 1) // a * a
 def text(d, p): p = al(p, 4); n, = struct.unpack_from('<I', d, p); return d[p + 4:p + 4 + 2 * n].decode('utf-16le').rstrip('\0'), p + 4 + 2 * n
 def put(d, s): d += b'\0' * (al(len(d), 4) - len(d)); d += struct.pack('<I', len(s) + 1) + (s + '\0').encode('utf-16le')
@@ -32,4 +32,4 @@ if __name__ == '__main__':
     src, out = sys.argv[1:3]; page = lambda n: Page(open(os.path.join(src, 'skillmovieholder_d_%s.pfb.16' % n), 'rb').read()); abilities, guns = page('abilities'), page('gunslinger')
     for p in (abilities, guns): assert p.build(p.entries) == p.d, 'not as the game writes it'
     movie, picture = next(e[:2] for e in abilities.entries if skill(e) == TAUNT); d = guns.build(guns.entries + [(movie, picture, uuid.UUID(i).bytes_le, i) for i in OURS])
-    f = os.path.join(out, 'natives/x64/prefab/menu/thumbnail/dante/pc_skillmovieholder_d_gunslinger.pfb.16'); os.makedirs(os.path.dirname(f), exist_ok=True); open(f, 'wb').write(d); back = Page(d); assert len(back.entries) == len(guns.entries) + 2 and back.build(back.entries) == d; print(len(back.entries), 'entries', len(d), 'bytes')
+    f = os.path.join(out, 'natives/x64/prefab/menu/thumbnail/dante/pc_skillmovieholder_d_gunslinger.pfb.16'); os.makedirs(os.path.dirname(f), exist_ok=True); open(f, 'wb').write(d); back = Page(d); assert len(back.entries) == len(guns.entries) + len(OURS) and back.build(back.entries) == d; print(len(back.entries), 'entries', len(d), 'bytes')

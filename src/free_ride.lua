@@ -3,7 +3,7 @@
 -- He is in the same borrowed state as for the stomp and is moved from here, the body with him. For the hits it is like the one under the boot (moves.lua, held): nothing takes it from there, nothing kills it; the leap is the kick.
 local T = ...
 local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.num, T.node, T.wrap, T.yawOf, T.turn, T.joint, T.each
-local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 105     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
+local LANDS, RIDES, SPINS, BARE, LAST = 0, 1, 5, 2, 125     -- the first three from the first motion of the set on; BARE: so much more without Ebony & Ivory; LAST: the newest motion of all, to see whether the game has them
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
@@ -23,7 +23,7 @@ local BACK, FLIP, FROM = "BaseMove.Jump.JumpBack.Normal", 24, 5.0      -- the ga
 -- Whom he can ride, lying on its back and on its front:
 -- lies: degrees from its root to the way from hip to chest (motions 601, 501). From the files, not measured in the game: its joints are a frame late there, and moved by that the body shook more and more (K's first test)
 -- rises: until which frame of its getting up (602, 502) it is still flat enough to land on: its trunk's upper side is up to 0.65 m high then, lying 0.3
--- ahead: its hip lies so far before the middle of him (tools/ride_fit.py has the same number); set: his motions on it; head: always its head first, else whichever is nearer; feet: ahead, when its feet are; high: his boots are so much higher than on the others when he lands
+-- ahead: its hip lies so far before the middle of him (tools/ride_fit.py has the same number); set: his motions on it; head: always its head first, else whichever is nearer; feet: ahead, when its feet are; high: his boots are so much higher than on the others when he lands; over: which side is up shows in his chest's other axis (Y: 0.5 to 1 up on his front, -0.9 on his back; his Z is level both ways)
 local KINDS = {
     ["app.Em0000"] = { { lies = 171.5, rises = 12.0, ahead = 0.25, set = 20 }, { lies = 4.0, rises = 18.0, ahead = 0.25, set = 20 } },      -- Hell Caina: his right boot is over its stomach, the left one over its thighs
     ["app.Em0001"] = { { lies = 171.6, rises = 12.0, ahead = 0.12, set = 30 }, { lies = 4.0, rises = 40.0, ahead = -0.05, set = 40, head = true, high = 0.47 } },      -- Hell Antenora: on her front the right boot is on her hump, the left one on her hips (K's pick)
@@ -31,6 +31,7 @@ local KINDS = {
     ["app.Em0002"] = { nil, { lies = 1.3, rises = 18.0, ahead = -0.15, set = 100, head = true, high = 0.18, further = true } },      -- Hell Judecca, she never lies on her back either: over her shoulders (K's picks, here and below)
     ["app.Em0100"] = { { lies = 163.2, rises = 39.0, ahead = -0.50, set = 60, head = true }, { lies = 0.8, rises = 60.0, ahead = -0.40, set = 70, head = true, high = 0.09 } },      -- Empusa: over her chest, before the sac; so always her head first
     ["app.Em0102"] = { { lies = 163.2, rises = 39.0, ahead = -0.35, set = 80, head = true, high = 0.06 }, { lies = 0.8, rises = 60.0, ahead = -0.40, set = 90, head = true, high = 0.12 } },      -- Red Empusa: the same skeleton and motions, another body
+    ["app.Em0300"] = { { lies = 190.8, rises = 13.0, ahead = -0.45, set = 110, head = true, high = 0.34, over = true }, { lies = 5.2, rises = 9.0, ahead = 0.20, set = 120, head = true, high = 0.20, over = true } },      -- Baphomet: on his belly, or the right boot on the small of his back with his hump before him, the left one over his hips
 }
 KINDS["app.Em0601"] = KINDS["app.Em0600"]
 local function shape(e, up) local x = KINDS[T.kindOf(e)]; return up and x[1] or x[2] end
@@ -69,7 +70,7 @@ end
 -- So under him its trunk is one, too: those bodies only follow the motion ("keyframed"), and the pose there is the motion's. Its arms, its legs from the knees on, neck and head stay limp and are dragged along (K's pick; all stiff looks bad, its weapon most of all).
 -- DynamicStates: as the state it lies in, but without the demon itself being pulled to where its body is
 local FOLLOWS, FALLS_FREE = 2, 3                         -- via.dynamics.RigidBodyState.KeyFramed, .Dynamic
-local LIMP = {}; for _, n in ipairs({ "Neck", "Head", "L_UpperArm", "L_Forearm", "L_Hand", "R_UpperArm", "R_Forearm", "R_WeaponHand", "L_Shin", "L_Foot", "R_Shin", "R_Foot", "Neck_Middle", "L_WeaponHand", "L_WUpperArm", "L_WForearm", "R_WUpperArm", "R_WForearm" }) do LIMP[n] = true end
+local LIMP = {}; for _, n in ipairs({ "Neck", "Head", "L_UpperArm", "L_Forearm", "L_Hand", "R_UpperArm", "R_Forearm", "R_WeaponHand", "L_Shin", "L_Foot", "R_Shin", "R_Foot", "Neck_Middle", "L_WeaponHand", "L_WUpperArm", "L_WForearm", "R_WUpperArm", "R_WForearm", "Neck2", "Tail_00", "Tail_02", "Tail_04", "Tail_06" }) do LIMP[n] = true end
 local hashes = {}
 local function hash(n) hashes[n] = hashes[n] or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, n) & 0xFFFFFFFF; return hashes[n] end
 sdk.hook(sdk.find_type_definition("app.EnemyRagdoll"):get_method("updateRagdollSequence"), function(args)
@@ -82,7 +83,7 @@ end, function(x)
     local g = thread.get_hook_storage().rag; if not g or not r then return x end
     guarded("ride: limbs", function()
         local weight = math.max(0.0, 1.0 - r.f / SNAP); g = g:call("get_cachedRagdoll")      -- in the trunk the physics fades out while it snaps into his line
-        for i = 0, g:call("get_NumRigidBodies") - 1 do local n = g:call("getJointName", i); if i > 0 or n == "Hip" then local free = LIMP[n] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or weight) end end      -- 0 is the box round the standing demon, but Hell Antenora has none: there it is her hip
+        for i = 0, g:call("get_NumRigidBodies") - 1 do local n = g:call("getJointName", i); if (i > 0 or n == "Hip") and n ~= "Null_Offset" then local free = LIMP[n] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or weight) end end      -- 0 is the box round the standing demon (Null_Offset), but Hell Antenora has none: there it is her hip, as on Baphomet, whose box is the last one
     end)
     return x
 end)
@@ -122,7 +123,7 @@ local COPIES = { [DUST[2]] = { DUST[1], DUST[2], 1.0, 0.0, 0.0, 0.0, 914 }, [STA
 local function dust(x) local off = wrap(r.yaw - r.face); if math.abs(off) < 1.0 then effect(r.d, x[1], x[2]) else own(r.d, COPIES[x[2]], off) end end
 -- Sounds, by the names of the game's own events (their hash is the request); his voice goes through his face
 local CONTAINER, FACE = "via.wwise.WwiseContainer", "app.WwiseFacialController"
-local THUD, WHOOSH, STEP = { "SND_MOT_HELL_DOWN_BIG", ["app.Em0600"] = "SND_MOT_EM0600_EM0601_MT_DOWN_COM", ["app.Em0601"] = "SND_MOT_EM0600_EM0601_MT_DOWN_COM", ["app.Em0002"] = "SND_MOT_EM0002_MT_DOWN", ["app.Em0100"] = "SND_MOT_EM0100_MT_DOWN_COM", ["app.Em0102"] = "SND_MOT_EM0100_MT_DOWN_COM" }, "SND_MOT_PL_CMN_STINGER_JUMP", "SND_AUTO_PL_CMN_ENEMYSTEP"      -- the jump itself is in the motion of the flip, at 7
+local THUD, WHOOSH, STEP = { "SND_MOT_HELL_DOWN_BIG", ["app.Em0600"] = "SND_MOT_EM0600_EM0601_MT_DOWN_COM", ["app.Em0601"] = "SND_MOT_EM0600_EM0601_MT_DOWN_COM", ["app.Em0002"] = "SND_MOT_EM0002_MT_DOWN", ["app.Em0100"] = "SND_MOT_EM0100_MT_DOWN_COM", ["app.Em0102"] = "SND_MOT_EM0100_MT_DOWN_COM", ["app.Em0300"] = "SND_MOT_EM0300_MVMT_DOWN_HEAD" }, "SND_MOT_PL_CMN_STINGER_JUMP", "SND_AUTO_PL_CMN_ENEMYSTEP"      -- the jump itself is in the motion of the flip, at 7
 local FLOOR, AGAIN = "SND_COL_PL_MT_SLIDE_L", 18         -- his soles skidding, by the floor's material, 0.8 to 1 s long and some 10 dB below the scythe: too quiet alone (K), so two at once every so many frames
 local SCRAPE = { ["app.Em0000"] = { "SND_MOT_EM0000_FX_BIGSCRAPE" }, ["app.Em0001"] = { "SND_MOT_EM0001_FX_COUNTER_SCRAPE1", "SND_MOT_EM0001_FX_COUNTER_SCRAPE3" } }      -- its scythe along the floor, 1.7 s: as long as the ride; Antenora's as in that dash of hers, the second is the same recording
 -- Judecca and the Angelos have no sound of a blade along the floor, nor has Dante, and the Hells' can't be lent to them (NATIVE_NOTES.md)
@@ -158,7 +159,8 @@ end
 local function faces(e)
     if T.lies(e) then return T.onBack(e) end
     local id = layer(e):call("get_MotionID"); if id == 602 or id == 502 then return id == 602 end      -- getting up
-    local tr = e:call("get_GameObject"):call("get_Transform"); local r = (tr:call("getJointByName", "Chest") or tr:call("getJointByName", "Chest1")):call("get_Rotation"); return r.y * r.z - r.w * r.x > 0.0      -- Judecca has two
+    local tr = e:call("get_GameObject"):call("get_Transform"); local r = (tr:call("getJointByName", "Chest") or tr:call("getJointByName", "Chest1")):call("get_Rotation")
+    if KINDS[T.kindOf(e)][2].over then return r.x * r.x + r.z * r.z > 0.5 end return r.y * r.z - r.w * r.x > 0.0      -- Judecca has two
 end
 
 local function finish(why)

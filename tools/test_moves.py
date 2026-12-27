@@ -126,7 +126,7 @@ L = bat(extra='MOVES.foe.hp = 1; do local f = MOVES.foe.e.f; f.IsPrepareExplode,
 for what, x in (('healthy', 'MOVES.foe.hp = 300'), ('weak spot broken', 'MOVES.foe.hp = 1; MOVES.foe.broken = true')):
     L = bat(ONE, x); y = (L.eval('MOVES.foe.boom'), L.eval('MOVES.foe.armed'), len(who(L)), L.eval('UNDER[1]')); L.execute('MOVES.d.node = "BaseMove.Wait"; ORIG = nil; both(3)'); expect(f'  {what}: kept down, a kicked body like any other', y, (None, None, 1, True))
 L = game(); L.execute(f'demon(0, 1.4, "app.Em0801"); MOVES.foe.joints.Head = {{0,.1,-1}}; press({B}, 3, 0); both(2)'); L.execute('script_reset()') if L.eval('script_reset ~= nil') else None
-L = game(); L.execute('demon(0, 1.4, "app.Em0801"); CLICK = "knock the nearest one down (F9)"; MENU(); CLICK = "20 health for it"; MENU(); CLICK = nil; both(3)'); a = (L.eval('MOVES.foe.kept'), L.eval('MOVES.weak')); L.execute('both(620)'); expect('for tests: stays down ten seconds; 20 health', (a, L.eval('MOVES.foe.kept'), errors(L)), ((True, 20), False, []))
+L = game(); L.execute('demon(0, 1.4, "app.Em0801"); CLICK = "knock the nearest one down (F9)"; MENU(); CLICK = "20 health for it"; MENU(); CLICK = nil; both(3)'); a = (L.eval('MOVES.foe.kept'), L.eval('MOVES.weak')); L.execute('both(1820)'); expect('for tests: stays down 30 seconds; 20 health', (a, L.eval('MOVES.foe.kept'), errors(L)), ((True, 20), False, []))
 
 L = bat(); expect('  in flight: a sword does not take it down (Capcom makes a collapse of "no reaction" at its last health), being thrown stays', (L.eval('blow(3010) & 0xFFFFFFFF'), L.eval('blow(3020)'), L.eval('MOVES.foe.boom')), (0xFFFFFFFF, 3020, None))
 L.execute('MOVES.foe.node = "Damages.DamageBlownFaceUpLand"; both(2)'); expect('  once down it is left alone', L.eval('blow(3010)'), 3010)
@@ -232,6 +232,7 @@ L = twosome((90, 3, 1.3), shots=1); L.execute(LONG + f'MOVES.foe.hp = 1; for _=1
 L.execute('both(40)'); expect('  he stops: the kick', (L.eval('MOVES.i'), errors(L)), (3, []))
 L = game(); L.execute(f'demon(0.1, 1.4); press({B}); for _=1,60 do press({B}, 3, 7) end'); expect('  without it the time runs out', L.eval('MOVES.i') == 12, False)
 L = game(); L.execute('demon(0, 3); KEYDOWN = 0x78; both(5); A = MOVES.felled; MOVES.felled = nil; both(5); C = MOVES.felled; KEYDOWN = nil; both(1); KEYDOWN = 0x78; both(1)'); expect('F9 knocks the nearest one down, once a press', (L.eval('A'), L.eval('C'), L.eval('MOVES.felled'), errors(L)), (3010, None, 3010, []))
+A = L.eval('downloop()'); L.execute('both(1700)'); C = L.eval('downloop()'); L.execute('both(120)'); expect('  it stays down for 30 seconds, then the game has it again', (A, C, L.eval('downloop()'), errors(L)), (60.0, 60.0, 1.0, []))
 L = twosome((70, 3, 1.3), shots=1); L.execute('both(4); MOVES.pause = true; both(1); Q = MOVES.arm.y; both(30)'); expect('a pause doesn\'t turn the arm on and on', abs(L.eval('Q - MOVES.arm.y')) < 1e-6, True)
 L = twosome((90, 3, 1.3), more='DANTE.f["<saveData>k__BackingField"].f.GunSlinger.f.Level = 2'); expect('before Gunslinger level 4: the plain stomp', (L.eval('#MOVES.rights'), errors(L)), (0, []))
 print("-- Dante's own Twosome Time")

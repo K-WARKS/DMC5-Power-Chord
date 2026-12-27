@@ -1,4 +1,4 @@
--- moves 61
+-- moves 62
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -600,12 +600,14 @@ local tests = (function()
     local ordered, waited, side = {}, 0, 1
     -- and one that knocks the nearest one down (Capcom's own action for it, DamageCollapse)
     local weakening = false
-    local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
+    local STAYS, stays = 1800, {}                         -- whom it fells stays down for so many frames (K, for recording): by itself it gets up almost at once; by address, how many are left
+    local felling, kept = false, nil                       -- kept: a Hellbat, whose way up hangs on something else
     local function fell()
         local back = felling == "back"; felling = false; local d = getDante(); if not d then return end
         local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
+        if best then stays[best:get_address()] = STAYS end
         if best and back then if best:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", 2, 600) then best:call(FULL, sdk.create_managed_string("Damages.CollapseFaceUp"), 0, 0.0, 3.0, 2, 0, true, true, false, 0) else say("%s never falls on its back", kindOf(best)) end
-        elseif best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, 600 } end end
+        elseif best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, STAYS } end end
     end
     local function keep() local e = kept[1]; kept[2] = kept[2] - 1; if kept[2] <= 0 or s and s.at == e:get_address() or fly then if not s and not fly then release(e) end; kept = nil else flag(e, true) end end
     -- and one that leaves the nearest one with next to no health
@@ -633,12 +635,13 @@ local tests = (function()
     local key = false                                    -- F9: the nearest one down, for recording
     return { update = function()
         local now = reframework:is_key_down(0x78); if now and not key then felling = true end; key = now
+        for at, n in pairs(stays) do stays[at] = n > 1 and n - 1 or nil end
         if felling then guarded("fell", fell) end
         if weakening then guarded("weaken", weaken) end
         if enraging then guarded("enrage", enrage) end
         if kept and not guarded("keep", function() keep(); return true end) then kept = nil end
         if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
-    end, menu = function()
+    end, stays = function(at) return at == nil and next(stays) ~= nil or stays[at] ~= nil end, menu = function()
         local c; c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down (F9)") then felling = true end
         imgui.same_line(); if imgui.button("onto its back") then felling = "back" end
@@ -843,7 +846,7 @@ end)
 
 -- It stays down as long as he stands on it: the time it lies there (app.fsm2.enemy.DownLoop) doesn't run out
 sdk.hook(sdk.find_type_definition("app.fsm2.enemy.DownLoop"):get_method("update"), function(args)
-    local h = held(); if h then guarded("hold", function() local x = sdk.to_managed_object(args[2]); if h.phase ~= "kick" and x:read_qword(0x40) == h.at then x:set_field("Timer", 60.0) end end) end
+    local h = held(); if h or tests.stays() then guarded("hold", function() local x = sdk.to_managed_object(args[2]); local at = x:read_qword(0x40); if h and h.phase ~= "kick" and at == h.at or tests.stays(at) then x:set_field("Timer", 60.0) end end) end
 end, function(r) return r end)
 
 -- Customize, Gunslinger level 4: the game puts the text together weapon by weapon; under Ebony & Ivory's Honeycomb Fire (ReportSkillD_text_8200) comes a line like it with our name

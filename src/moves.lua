@@ -788,7 +788,7 @@ end)
 
 ;(function(...)
 --@@SKILL_LIST@@
-end)({ guarded = guarded, on = function(k) return tune[k] end })
+end)({ guarded = guarded, on = function(k) return tune[k] end, set = function(k, on) if tune[k] ~= on then tune[k] = on; json.dump_file(FILE, tune) end end })
 
 re.on_script_reset(function() if s then finish("script reset") end; free.finish("script reset"); putBack(); land(); slide, splat = nil, nil end)
 
@@ -796,15 +796,16 @@ return {
     -- a press now is the stomp's: the scheme leaves out the Gun button, which would make it Twosome Time
     wants = function() if free.on() then return true end; if s then return s.phase ~= "kick" end return guarded("wants", function() local d = getDante(); return d ~= nil and ((foe(d)) ~= nil or settling) end) == true end,
     menu = function()
-        if not imgui.tree_node("DMC3 moves") then return end
+        if not imgui.tree_node("New Moves") then return end
         local ch, c = false, false
-        c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
-        c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
-        c, tune.ride = imgui.checkbox("Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo, or Baphomet (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
-        c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
+        local function switch(key, label) c, tune[key] = imgui.checkbox(label, tune[key]); ch = ch or c end
+        switch("stomp", "Wild Stomp: Gunslinger action with Ebony & Ivory next to a downed demon.")
+        imgui.indent(24); switch("straight", "Straight Shot: Wild Stomp's kick goes exactly where Dante is facing."); imgui.unindent(24)
+        switch("ride", "Free Ride: Ability to jump on a downed Hell Caina, Antenora, Judecca, Empusa, Red Empusa, Scudo Angelo, Proto Angelo or Baphomet, ride 'em, and spin'n'shoot.")
+        switch("time", "Twosome Trajectories: More detailed Twosome Time gun aiming poses.")
         imgui.text("Cheats:")
-        c, tune.longStomp = imgui.checkbox("  Infinite Wild Stomp: no time limit as long as you keep tapping; stop, and he kicks", tune.longStomp); ch = ch or c
-        c, tune.longRide = imgui.checkbox("  Infinite Free Ride: no time limit, spin as often as you like; Jump, a wall or a long drop ends it", tune.longRide); ch = ch or c
+        switch("longStomp", "Free Stomp: No time limit as long as you keep shooting.")
+        switch("longRide", "Wild Ride: No time limit, unlimited spins, jump to end it.")
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

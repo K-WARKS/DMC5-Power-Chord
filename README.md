@@ -31,7 +31,7 @@ the scheme doesn't need, are Power Chord, Set Home Style, Previous Sword and Pre
 your own bindings for the game's actions. If one of them sits on a button the mod needs, its row is left empty. Keys you
 had never changed move to the new layout. Your vanilla layout is put away and comes back when you turn the controls off.
 
-**Before uninstalling, turn "Power Chord controls" off in the mod menu.** The layout is part of your save. Without the
+**Before uninstalling, turn "Power Chord Controls" off in the mod menu.** The layout is part of your save. Without the
 mod, Power Chord, Set Home Style and the previous-weapon buttons would be the game's style changes; the Controls screen's
 default button puts that right, too.
 
@@ -39,21 +39,20 @@ default button puts that right, too.
 
 In the REFramework menu (Insert) under *Script Generated UI > DMC5 Power Chord*:
 
-- **Power Chord controls** (default on): the control scheme itself. Off brings back your own vanilla layout.
+- **Power Chord Controls** (default on): the control scheme itself. Off brings back your own vanilla layout.
 - **Buttons while Power Chord is held:** each of the four style actions can have a button of its own. A button the chord
   doesn't use keeps its normal job, so with Trickster on RB, for example, Jump still jumps (and jump-cancels) in the chord.
 - **Scroll wheel = Change Target** (default on).
-- **Chord indicator** (default on): while the chord is on, the style letters and their glass turn red.
-  Letter colour, brightness (above 1 glows) and whether the glass is coloured too are in the menu.
 - **Twosome Time Streamline** (default on): with Ebony & Ivory in Gunslinger, tapping Style is still
   Power Shot and mashing it gives Twosome Time, without holding Gun. This also covers Power Chord + Gun.
   It works on its own too: with the controls off, it's the only thing the mod changes.
-- **Toggle chord:** tap Power Chord to turn the style layer on, tap again to turn it off. For players
+- **Toggle Chord:** tap Power Chord to turn the style layer on, tap again to turn it off. For players
   who would rather not hold a button.
-- **Chord also locks on** (default off): holding the chord also locks on. Neutral style moves are
+- **Lock-on Chord** (default off): holding the chord also locks on. Neutral style moves are
   unchanged; moving the stick gives the locked-on directional moves, and Trickster dashes toward the
   target.
-- **Settle frames / Return to Home Style delay:** timing fine-tuning. The defaults should suit everyone.
+- **Chord Indicator** (default on): while the chord is on, the style letters and their glass change
+  color. Color and brightness (above 1 glows) are in the menu.
 
 ## Requirements
 

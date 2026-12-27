@@ -1,5 +1,5 @@
 -- DMC5 Power Chord: unified Dante control scheme (REFramework script)
--- v1.1.4
+-- v1.2.0
 --
 -- Controls. All buttons and keys are in the game's Controls screen for Dante (src/controls.lua): the four
 -- style-change rows, which the scheme doesn't need, are Power Chord, Set Home Style, Previous Sword and Previous
@@ -17,7 +17,7 @@
 --
 -- How it works: "vanilla with perfect execution". A chord sends exactly what a frame-perfect vanilla
 -- player would: the style-change input for that style, then Style Action once the game reports the new
--- style (plus a settle frame, e.g. for DSD's Swordmaster state). Plain Style switches back to the Home
+-- style. Plain Style switches back to the Home
 -- Style the same way, and Dante returns to the Home Style as soon as the chord is released. Every cancel, buffer, follow-up, string and hold is the game's
 -- own style-switch behaviour. Nothing is written into Dante's state.
 --   Input:  app.PadInput.update reads the controller into PadInput.padButton, then calls
@@ -28,9 +28,8 @@
 --           free to change (PlayerDante.updateWeaponChange). For a previous-weapon press the index goes one back.
 
 local CFG_FILE = "dante_power_chord.json"
-local cfg = { enabled = true, debug = false, debugLog = false, chordToggle = false,
-              settleFrames = 0, returnDelay = 0, mashWindow = 14,
-              indicator = true, indColor = { 0.427, 0.082, 0.082 }, indBright = 1.0, indGlass = true,
+local cfg = { enabled = true, chordToggle = false,
+              indicator = true, indColor = { 0.427, 0.082, 0.082 }, indBright = 1.0,
               kbm = { scrollTarget = true },
               twosomeChord = true, chordLocksOn = false,
               -- buttons for the four style actions while the chord is held (via.hid.GamePadButton); 0 = Melee, Gun, Jump, Style
@@ -63,12 +62,9 @@ do
 end
 
 local function L(msg) log.info("[PowerChord] " .. msg) end
-local CNT = {}
-local function C(k) CNT[k] = (CNT[k] or 0) + 1 end
 
 local PI  = sdk.find_type_definition("app.PadInput")
 local PD  = sdk.find_type_definition("app.PlayerDante")
-local HID = sdk.find_type_definition("via.hid.GamePad")
 
 -- GameActions (app.PadInput.GameAction). On the four style changes (8 to 11) the scheme has its own actions
 local GA = { chord = 8, home = 9, swordPrev = 10, gunPrev = 11, sword = 13, gun = 14, dt = 16, style = 12, lockOn = 4, target = 5, camera = 15 }
@@ -77,7 +73,6 @@ local VIRTUAL = { [1 << 8] = 0x10000000, [1 << 9] = 0x20000000, [1 << 10] = 0x40
 local VIRTUAL_ALL = 0x70080000
 
 local GP = { DU = 1, DD = 2, DL = 4, DR = 8, Y = 16, A = 32, X = 64, B = 128, LB = 256, LT = 512, RB = 1024, RT = 2048, L3 = 4096 }
-local STYLE_NAME = { [0] = "Trickster", "Swordmaster", "Gunslinger", "Royal Guard" }
 
 ---------------------------------------------------------------------------------------------------
 -- Action flags (static fields of app.PadInput; flag = 1 << GameAction)
@@ -114,7 +109,6 @@ local function elem(arr, i)
     end
     return nil
 end
-local bindsLogged = false
 local function readBinds(pad)
     local arr = pad:get_field("<keyAssignArray>k__BackingField")
     if not arr then return false end
@@ -129,12 +123,6 @@ local function readBinds(pad)
     end
     if not t[1] then return false end
     bind = t
-    if not bindsLogged and cfg.debugLog then
-        bindsLogged = true
-        local b = {}
-        for i = 0, 16 do b[#b + 1] = string.format("%d:%X", i, t[1 << i] or 0) end
-        L("bindings " .. table.concat(b, " "))
-    end
     return true
 end
 
@@ -201,7 +189,7 @@ local function chordButton(f) local b = cfg.chordButtons[f.chord]; if b ~= 0 and
 --   chord: tap the style-change input for that style, then Style Action (held while the face is held)
 --   home:  Home Style = that style; tap its style-change input now
 --   plain Style press while Dante isn't in the Home Style: tap the Home Style's style-change input too
-local latch = {}            -- face index -> { kind, button, start, target, landed = frame the style landed }
+local latch = {}            -- face index -> { kind, button, start, target, landed = the style is there }
 local plainStyleTap = -1    -- frame of a plain Style press that needs a switch back to Home Style
 local homeStyle = nil       -- the mod's Home Style (initialised from Dante's style)
 local actualStyle = nil
@@ -213,14 +201,15 @@ local chordOn = false        -- the chord layer is active (held, or toggled on)
 local chordToggled = false   -- toggle mode state
 local lastChordFrame = -100000   -- last frame the chord button was held or a chord latch was live
 local returnTapFrame = -100000   -- last auto-return tap
-local plainLanded = nil   -- frame the Home Style landed after a plain Style press
+local plainLanded = false        -- after a plain Style press: the Home Style is there
 
 -- Twosome Time Streamline (E&I in Gunslinger, plain Style): a single tap stays Power Shot; a second press
--- within cfg.mashWindow frames (mashing) adds Gun, which makes it Twosome Time.
+-- within MASH frames (mashing) adds Gun, which makes it Twosome Time.
+local MASH = 14
 local ts = { lastDown = -1000, mash = false, prevHeld = false }
 local function twosomeGun(styleHeld)
     if styleHeld and not ts.prevHeld then
-        ts.mash = (frameNo - ts.lastDown) <= cfg.mashWindow
+        ts.mash = (frameNo - ts.lastDown) <= MASH
         ts.lastDown = frameNo
     end
     ts.prevHeld = styleHeld
@@ -247,7 +236,7 @@ local function updateLatches(raw, chordHeld, homeHeld)
             if chordOn then
                 claimed = claimed | button
                 latch[i] = { kind = "chord", button = button, start = frameNo, target = f.style,
-                             landed = (actualStyle == f.style) and (frameNo - 1000) or nil }
+                             landed = actualStyle == f.style }
             elseif homeHeld then
                 claimed = claimed | button
                 latch[i] = { kind = "home", button = button, start = frameNo }
@@ -257,22 +246,22 @@ local function updateLatches(raw, chordHeld, homeHeld)
     end
     if down & B(A.Style, GP.B) & ~claimed ~= 0 and homeStyle ~= nil and actualStyle ~= homeStyle then
         plainStyleTap = frameNo
-        plainLanded = nil
+        plainLanded = false
     end
     for i = 1, 4 do
         local Lt = latch[i]
-        if Lt and Lt.kind == "chord" and Lt.landed == nil and actualStyle == Lt.target then Lt.landed = frameNo end
+        if Lt and Lt.kind == "chord" and actualStyle == Lt.target then Lt.landed = true end
     end
-    if plainStyleTap >= 0 and plainLanded == nil and actualStyle == homeStyle then plainLanded = frameNo end
+    if plainStyleTap >= 0 and actualStyle == homeStyle then plainLanded = true end
     local chordLive = chordOn
     for i = 1, 4 do if latch[i] and latch[i].kind == "chord" then chordLive = true end end
     if chordLive then lastChordFrame = frameNo end
 end
 
--- Auto-return: shortly after the chord is released, switch back to the Home Style.
+-- Auto-return: as soon as the chord is released, switch back to the Home Style.
 local function wantsReturnTap()
     if homeStyle == nil or actualStyle == nil or actualStyle == homeStyle then return false end
-    if frameNo - lastChordFrame <= cfg.returnDelay then return false end
+    if lastChordFrame == frameNo then return false end
     if frameNo - returnTapFrame < 10 then return false end   -- give the switch time to land
     for i = 1, 4 do if latch[i] then return false end end
     return true
@@ -314,10 +303,10 @@ local function buildSynth(R, scrollTap)
         if Lt then
             local age = frameNo - Lt.start
             if Lt.kind == "chord" then
-                if Lt.landed == nil then
+                if not Lt.landed then
                     if age % 3 == 0 and age < 9 then S = S | slotButton(f.style) end   -- switch (re-tap if it didn't land)
                     if age >= 8 then S = S | styleB end                                 -- give up waiting
-                elseif frameNo - Lt.landed >= cfg.settleFrames or Lt.landed < Lt.start then
+                else
                     S = S | styleB                                                      -- the action, held with the face
                     if cfg.twosomeChord and f.flag == A.AttackL and currentGun == 0 and not (moves and moves.wants()) then
                         S = S | B(A.AttackL, GP.X)                                      -- E&I: Gun + Style = Twosome Time
@@ -332,8 +321,7 @@ local function buildSynth(R, scrollTap)
         S = S | slotButton(homeStyle)
     end
     if plainStyleTap >= 0 and frameNo - plainStyleTap < 8 and R & styleB ~= 0 then
-        local ready = plainLanded ~= nil and frameNo - plainLanded >= cfg.settleFrames
-        if not ready then S = S & ~styleB end                         -- Style once the Home Style has landed
+        if not plainLanded then S = S & ~styleB end                   -- Style once the Home Style has landed
     end
     -- Twosome Time Streamline for plain Style: Gun joins Style when mashing
     if not latch[4] and twosomeGun(R & styleB ~= 0 and S & styleB ~= 0) then
@@ -342,7 +330,6 @@ local function buildSynth(R, scrollTap)
     if wantsReturnTap() then
         returnTapFrame = frameNo
         S = S | slotButton(homeStyle)
-        C("autoReturn")
     end
     return S
 end
@@ -388,7 +375,6 @@ local frameId, lastFrame = 0, -1
 local dantePadAddr = nil
 local synth, prevSynth = 0, 0
 local active = false          -- the scheme is on and Dante's list in the save is the scheme's
-local dbg = { raw = 0, synth = 0, lastEv = -1 }
 
 local function refreshDantePad()
     dantePadAddr = nil
@@ -414,7 +400,7 @@ local function newFrame(pad)
         updateLatches(merged, merged & own("chord") ~= 0, merged & own("home") ~= 0)
         synth = buildSynth(merged, wheelTap())
     else
-        -- Power Chord controls off: leave input alone, except the Twosome Time Streamline
+        -- Power Chord Controls off: leave input alone, except the Twosome Time Streamline
         latch = {}; chordOn = false; chordToggled = false
         frameNo = frameNo + 1
         local styleB = B(A.Style, GP.B)
@@ -423,16 +409,6 @@ local function newFrame(pad)
         else
             synth = nil                                   -- nothing to change: don't touch the pad
         end
-    end
-    dbg.raw, dbg.synth = merged, synth or merged
-    local tracing = false
-    for i = 1, 4 do if latch[i] and frameNo - latch[i].start <= 6 then tracing = true end end
-    if cfg.debugLog and (merged ~= dbg.lastEv or tracing) then
-        dbg.lastEv = merged
-        local d = getDante()
-        local function k(x) return x and x.kind or "-" end
-        L(string.format("EV f=%d raw=0x%X synth=0x%X style=%s home=%s latch=%s,%s,%s,%s", frameNo, merged, synth or merged,
-            tostring(actualStyle), tostring(homeStyle), k(latch[1]), k(latch[2]), k(latch[3]), k(latch[4])))
     end
 end
 
@@ -447,7 +423,6 @@ local function onCheck(args, style)
             pad:set_field(PB, synth)
             pad:set_field(PBD, synth & ~prevSynth)
             pad:set_field(PBU, prevSynth & ~synth)
-            C("synthWrite")
         end
         -- the style changes' checks look for the scheme's bits: their buttons mean something else now
         if active and style then
@@ -456,7 +431,6 @@ local function onCheck(args, style)
         end
     end)
     if not ok then
-        C("check_error")
         synth = nil; latch = {}                -- on any error, the game gets its own input this frame
         if not checkWarned then checkWarned = true; L("input error (reported once): " .. tostring(e)) end
     end
@@ -546,61 +520,20 @@ do
         end)
     end
 end
-L("v1.1.4 loaded")
+L("v1.2.0 loaded")
 
 
 ---------------------------------------------------------------------------------------------------
-local restoreHudOnce   -- defined below
 re.on_frame(function()
     frameId = frameId + 1
     refreshDantePad()
-    if not hudRestored then pcall(restoreHudOnce) end
-    if cfg.debugLog and frameId % 600 == 0 and next(CNT) then
-        local parts = {}
-        for k, v in pairs(CNT) do parts[#parts + 1] = k .. "=" .. v end
-        table.sort(parts)
-        L("counts " .. table.concat(parts, " "))
-        CNT = {}
-    end
 end)
 
 ---------------------------------------------------------------------------------------------------
--- One-time cleanup: earlier test builds moved the HUD style letters, and the HUD keeps moved positions
--- until the game restarts. Put them back to vanilla once, then stop.
-local hudRestored = false
-local VANILLA = { T = { 73, 32 }, S = { 102, 60 }, G = { 52, 62 }, R = { 71, 109 } }
-restoreHudOnce = function()
-    if hudRestored or frameId % 60 ~= 0 then return end
-    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"),
-        sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
-    local found = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui1015GUI"))
-    if not found or found:get_size() == 0 then return end
-    local gui = found:get_element(0):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
-    local function child(po, name)
-        local c = po and po:call("get_Child")
-        while c do
-            if tostring(c:call("get_Name")) == name then return c end
-            c = c:call("get_Next")
-        end
-    end
-    local po = gui and gui:call("get_View")
-    for _, n in ipairs({ "c_all", "c_direction", "c_StyleChange" }) do po = child(po, n) end
-    if not po then return end
-    for letter, v in pairs(VANILLA) do
-        local pnl = child(po, "c_" .. letter)
-        if pnl then
-            local p = pnl:call("get_Position")
-            pnl:call("set_Position", Vector3f.new(v[1], v[2], p.z))
-        end
-    end
-    hudRestored = true
-end
-
----------------------------------------------------------------------------------------------------
--- Chord indicator: while the chord is on, the style letters turn yellow.
+-- Chord indicator: while the chord is on, the style letters and their glass change colour.
 -- The letter colour is the ColorScale of the letter control SC_X (the letter texture is white; the
 -- game's red is that ColorScale). It has to be set after the game has updated the HUD for the frame
--- (LateUpdateBehavior), or the game puts its own colour back. Optionally the glass panels too: their
+-- (LateUpdateBehavior), or the game puts its own colour back. The glass panels too: their
 -- material colour (mesh_T_Glass, material "phong1", GlassColor_Surface).
 -- Technique learned from SheriffSnake82's "Dante Style HUD Colors".
 local IND = { letters = nil, glass = nil, t = -100, orig = {}, glassOrig = {}, painted = false }
@@ -647,7 +580,7 @@ local function indPaint(on)
     end
     for x, mesh in pairs(IND.glass or {}) do
         pcall(function()
-            if on and cfg.indGlass then
+            if on then
                 if not IND.glassOrig[x] then
                     local v = mesh:call("getMaterialValueF4", "phong1", "GlassColor_Surface")
                     IND.glassOrig[x] = { v.x, v.y, v.z, v.w }
@@ -684,7 +617,6 @@ local BUTTON_OPTS = {
 }
 local CHORD_ROWS = { { "sword", "Swordmaster", "Melee" }, { "gun", "Gunslinger", "Gun" }, { "trick", "Trickster", "Jump" }, { "guard", "Royal Guard", "Style" } }
 
-local VERSION = "1.1.4"
 local function chordCombo(row)
     local names, idx = { "same as " .. row[3] }, 1
     for i, o in ipairs(BUTTON_OPTS) do names[i + 1] = o[1]; if o[2] == cfg.chordButtons[row[1]] then idx = i + 1 end end
@@ -694,18 +626,12 @@ local function chordCombo(row)
 end
 
 re.on_draw_ui(function()
-    if not imgui.tree_node("DMC5 Power Chord v" .. VERSION) then return end
+    if not imgui.tree_node("DMC5 Power Chord") then return end
     local ch, c = false, false
-    c, cfg.enabled = imgui.checkbox("Power Chord controls", cfg.enabled); ch = ch or c
+    c, cfg.enabled = imgui.checkbox("Power Chord Controls", cfg.enabled); ch = ch or c
     if c then controls.sync() end
-    imgui.text("  Off: your own vanilla buttons are back. Turn it off before uninstalling the mod.")
-    c, cfg.twosomeChord = imgui.checkbox("Twosome Time Streamline", cfg.twosomeChord); ch = ch or c
-    if cfg.twosomeChord then
-        imgui.text("  Ebony & Ivory in Gunslinger: tap Style = Power Shot, mash Style = Twosome Time")
-        local cm, mv = imgui.slider_int("  Mash window (frames)", cfg.mashWindow, 5, 40)
-        if cm then cfg.mashWindow = mv; ch = true end
-    end
-
+    imgui.text("  Off: your control scheme goes back to vanilla. Turn Power Chord Controls OFF before uninstalling the mod!")
+    imgui.begin_disabled(not cfg.enabled)
     if imgui.tree_node("Buttons") then
         imgui.text("All buttons and keys: the game's own Controls screen, on Dante's page.")
         imgui.text("While Power Chord is held (a button not used here keeps its normal job):")
@@ -713,44 +639,25 @@ re.on_draw_ui(function()
         c, cfg.kbm.scrollTarget = imgui.checkbox("Scroll wheel = Change Target", cfg.kbm.scrollTarget); ch = ch or c
         imgui.tree_pop()
     end
+    imgui.end_disabled()
 
     if imgui.tree_node("Options") then
-        c, cfg.chordToggle = imgui.checkbox("Toggle chord (tap Power Chord to turn the style layer on/off)", cfg.chordToggle); ch = ch or c
-        c, cfg.chordLocksOn = imgui.checkbox("Chord also locks on (moving the stick gives directional moves)", cfg.chordLocksOn); ch = ch or c
-        c, cfg.indicator = imgui.checkbox("Chord indicator: style letters change colour while the chord is on", cfg.indicator); ch = ch or c
+        c, cfg.twosomeChord = imgui.checkbox("Twosome Time Streamline: Tap for Power Shot, mash for Twosome Time.", cfg.twosomeChord); ch = ch or c
+        c, cfg.chordToggle = imgui.checkbox("Toggle Chord: Tap Power Chord to switch between normal and style layers.", cfg.chordToggle); ch = ch or c
+        c, cfg.chordLocksOn = imgui.checkbox("Lock-on Chord: Power Chord also locks on.", cfg.chordLocksOn); ch = ch or c
+        c, cfg.indicator = imgui.checkbox("Chord Indicator: Style Letters and glass change color.", cfg.indicator); ch = ch or c
         if cfg.indicator then
-            local cc, nc = imgui.color_edit3("  Letter colour", Vector3f.new(cfg.indColor[1], cfg.indColor[2], cfg.indColor[3]))
+            imgui.indent(24)
+            local cc, nc = imgui.color_edit3("Color", Vector3f.new(cfg.indColor[1], cfg.indColor[2], cfg.indColor[3]))
             if cc then cfg.indColor = { nc.x, nc.y, nc.z }; ch = true end
-            local cb, nb = imgui.slider_float("  Brightness (above 1 glows)", cfg.indBright, 0.5, 4.0, "%.2f")
+            local cb, nb = imgui.slider_float("Brightness (above 1 glows)", cfg.indBright, 0.5, 4.0, "%.2f")
             if cb then cfg.indBright = nb; ch = true end
-            c, cfg.indGlass = imgui.checkbox("  Also colour the glass", cfg.indGlass); ch = ch or c
+            imgui.unindent(24)
         end
-        local cl, lv = imgui.slider_int("Settle frames after a style switch", cfg.settleFrames, 0, 3)
-        if cl then cfg.settleFrames = lv; ch = true end
-        local cr, rv = imgui.slider_int("Return to Home Style delay (frames)", cfg.returnDelay, 0, 60)
-        if cr then cfg.returnDelay = rv; ch = true end
         imgui.tree_pop()
     end
 
     if moves then moves.menu() end
-
-    if imgui.tree_node("Debug") then
-        c, cfg.debug    = imgui.checkbox("Live readout", cfg.debug); ch = ch or c
-        c, cfg.debugLog = imgui.checkbox("Debug log (re2_framework_log.txt)", cfg.debugLog); ch = ch or c
-        if cfg.debug then
-            local d = getDante()
-            if d then
-                local cur = d:get_field("<currentStyle>k__BackingField")
-                imgui.text("Home style: " .. (STYLE_NAME[homeStyle] or "?") ..
-                           "   Dante's style: " .. (STYLE_NAME[cur] or tostring(cur)) ..
-                           "   Chord: " .. (chordOn and "on" or "off"))
-                imgui.text(string.format("Raw 0x%X  ->  scheme 0x%X", dbg.raw, dbg.synth))
-            else
-                imgui.text("Manual player is not Dante.")
-            end
-        end
-        imgui.tree_pop()
-    end
 
     if ch then json.dump_file(CFG_FILE, cfg) end
     imgui.tree_pop()

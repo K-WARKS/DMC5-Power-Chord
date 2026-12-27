@@ -7,13 +7,13 @@ DIST = os.path.join(ROOT, 'dist', 'private') if PRIVATE else os.path.join(ROOT, 
 text = lambda *p: open(os.path.join(ROOT, *p), encoding='utf8').read()
 def put(into, mark, what): assert into.count(mark) == 1, mark; return into.replace(mark, what)
 script = put(text('src', 'dante_power_chord.lua'), '--@@CONTROLS@@', '(function()\n' + text('src', 'controls.lua') + 'end)()')
-NAME = 'Power Chord' if PRIVATE else 'DMC5 Power Chord'; ZIP = os.path.join(DIST, NAME.replace(' ', '-') + '-%s-%s.zip')
+NAME, OWN = 'Power Chord' if PRIVATE else 'DMC5 Power Chord', '2.0'; ZIP = os.path.join(DIST, NAME.replace(' ', '-') + '-%s-%s.zip')
 version = re.search(r'^-- v(\d+\.\d+\.\d+)', script, re.M)[1]
-assert script.count(version) >= 3, 'version line, log line and menu differ'
+assert script.count(version) == 2, 'version line and log line differ'
 natives = []
 if PRIVATE:
     moves = put(put(put(text('src', 'moves.lua'), '--@@TWOSOME_TIME@@', text('src', 'twosome_time.lua')), '--@@FREE_RIDE@@', text('src', 'free_ride.lua')), '--@@SKILL_LIST@@', text('src', 'skill_list.lua'))
-    assert script.count('DMC5 Power Chord') == 2, 'its name: first line and menu'; script = put(script.replace('DMC5 Power Chord', NAME), '--@@MOVES@@', 'moves = (function()\n' + moves + 'end)()')
+    assert script.count('DMC5 Power Chord') == 2, 'its name: first line and menu'; script = put(script.replace('DMC5 Power Chord', NAME).replace(version, OWN), '--@@MOVES@@', 'moves = (function()\n' + moves + 'end)()'); version = OWN
     natives = [os.path.relpath(os.path.join(r, f), PRIVATE).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(PRIVATE, 'natives')) for f in fs]; assert len(natives) == 14, natives      # motions and their bank, the fire on the foot, two clip pages, three clips of two files, their pictures
 else: script = put(script, '--@@MOVES@@\n\n', '')
 out = os.path.join(DIST, 'dante_power_chord.lua'); open(out, 'w', encoding='utf8', newline='\n').write(script)

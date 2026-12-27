@@ -1,15 +1,15 @@
--- WILD STOMP, TWOSOME STOMP AND FREE RIDE IN THE PAUSE MENU'S LIST OF SKILLS (app.ui3110GUI), the stomps on Gunslinger's page, Free Ride among the abilities. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build. The way is that of Unlimited Blake Works' src/menu.lua.
+-- WILD STOMP, TWOSOME STOMP AND FREE RIDE IN THE GAME'S OWN MENUS: the pause menu's list of skills (app.ui3110GUI) and Nico's reports in the gallery (app.ui5010GUI), the stomps on Gunslinger's page, Free Ride among the abilities; Free Ride in Customize (app.ui2027GUI), too, where the stomps are part of the style. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build. The way is that of Unlimited Blake Works' src/menu.lua.
 -- An entry is a copy of one of Dante's own, so the game itself says whether he has it: Wild Stomp of Ebony Shot, which he has with the style, Twosome Stomp of Honeycomb Fire, which comes with level 4, Free Ride of Jump. The game makes the list anew each time out of copies.
 -- The ids of texts are those of names that no menu shows (the same names a second time, SkillName_D_tagW_*); what the game writes for them is replaced. The two pages with the clips and pictures are ours (tools/build_menu.py), and so are those (tools/build_clip.py).
 local T = ...
 local guarded = T.guarded
-local LIST, PAGES = "app.ui3110GUI", { "SkillMovieHolder_D_Gunslinger.pfb", "SkillMovieHolder_D_Abilities.pfb" }
-local OURS = "Prefab/Menu/Thumbnail/Dante/PC_"
+local LIST, GALLERY, SHOP, PAGES = "app.ui3110GUI", "app.ui5010GUI", "app.ui2027GUI", { "SkillMovieHolder_D_Gunslinger.pfb", "SkillMovieHolder_D_Abilities.pfb" }
+local OURS, DANTE = "Prefab/Menu/Thumbnail/Dante/PC_", 1      -- app.PlayerID
 local SHOT, JUMP = "b1d06fe8-d79c-49a5-8612-3075408d19dc", "01e45e78-e3f1-401f-8594-d1b2d58380d3"      -- what he always has on Gunslinger's page and among the abilities
 local SHOTS = { "5520f619-ab93-48ef-9391-5bc9930cfdac", "5aac9ad7-95fa-4eff-a47d-27278a928f34", "8d2da26d-1ce5-457e-af3e-a658737f4161", "2442d35f-e2ce-4ac7-89a4-da4b518b0a89", SHOT }
--- on: the switch in our menu; home: the page is the one with this entry; like: the entry copied, else that one; after: behind which it goes, the first of these that is there. Ids and texts: name, what it is, input
+-- on: the switch in our menu; owned: listed also when it is off, as the game does with a skill taken off in Customize; home: the page is the one with this entry; like: the entry copied, else that one; after: behind which it goes, the first of these that is there. Ids and texts: name, what it is, input
 local MOVES = {
-    { on = "ride", home = JUMP, after = { "6124fdeb-8038-40a9-8a0d-660e1e1b8b23", "8b63a7a1-fca5-4a85-8f1f-5dad7068d294", JUMP },      -- among the abilities, it isn't an action of the style (K): behind Enemy Step, else Kick Jump
+    { on = "ride", owned = true, home = JUMP, after = { "6124fdeb-8038-40a9-8a0d-660e1e1b8b23", "8b63a7a1-fca5-4a85-8f1f-5dad7068d294", JUMP },      -- among the abilities, it isn't an action of the style (K): behind Enemy Step, else Kick Jump
       ids = { "b5d97f75-aae5-4d44-9e1e-dac2742132ac", "bace89c4-07ce-4eca-a827-b8caa8e54b52", "e5202ec6-b44d-40c6-817d-3f44006b64af" },
       "FREE RIDE", "Land on a downed enemy and ride it into\r\nthe others. Tilt <ICON ACT_LS> to steer, press\r\n<ICON ACT_BtnL> to spin and fire the equipped gun.", "In mid-air, hold <ICON ACT_BtnD> while landing on\r\na downed enemy" },
     { on = "stomp", home = SHOT, after = SHOTS,
@@ -27,36 +27,84 @@ local function put(o, at, id)                            -- the id of a text, wr
 end
 local function guid(x) return x:call("ToString()") end
 local function find(list, id) for i = 0, list:call("get_Count") - 1 do local x = list:call("get_Item", i); if guid(x:get_field("NameID")) == id then return x, i end end end
+-- ours into the list of a page; told(is it there now) for each that belongs on it
+local function add(list, told)
+    for _, m in ipairs(MOVES) do if (m.owned or T.on(m.on)) and find(list, m.home) then
+        local from, at = find(list, m.like or m.home), nil
+        for _, id in ipairs(m.after) do if not at then local _, k = find(list, id); at = k end end
+        if from and at then
+            local x = sdk.create_instance("app.SkillInfo"):add_ref(); for o = 0x10, 0x4C, 4 do x:write_dword(o, from:read_dword(o)) end      -- SkillID, OpenType, Mission; then the three ids
+            for k, id in ipairs(m.ids) do put(x, 0x10 + 0x10 * k, id) end
+            list:call("Insert", at + 1, x)
+        end
+        if told then told(from and at) end
+    end end
+end
 local function fill(ui)
-    if ui:get_field("playerID") ~= 1 then return end      -- app.PlayerID: Dante
+    if ui:get_field("playerID") ~= DANTE then return end
     local pages = ui:get_field("categoryData"); if not pages then return end
     for i = 0, pages:call("get_Count") - 1 do
         local page = pages:call("get_Item", i); local list = page:get_field("DataList")
-        if list then
-            for _, m in ipairs(MOVES) do if T.on(m.on) and find(list, m.home) then
-                local from, at = find(list, m.like or m.home), nil; page:set_field("TotalNum", page:get_field("TotalNum") + 1)
-                for _, id in ipairs(m.after) do if not at then local _, k = find(list, id); at = k end end
-                if from and at then
-                    local x = sdk.create_instance("app.SkillInfo"):add_ref(); for o = 0x10, 0x4C, 4 do x:write_dword(o, from:read_dword(o)) end      -- SkillID, OpenType, Mission; then the three ids
-                    for k, id in ipairs(m.ids) do put(x, 0x10 + 0x10 * k, id) end
-                    list:call("Insert", at + 1, x); page:set_field("PossessNum", page:get_field("PossessNum") + 1)
-                end
-            end end
-        end
+        if list then add(list, function(has) page:set_field("TotalNum", page:get_field("TotalNum") + 1); if has then page:set_field("PossessNum", page:get_field("PossessNum") + 1) end end) end
     end
 end
 local function walk(c, f)                                -- everything under a panel
     while c do local t = c:get_type_definition(); f(c, t); if t:is_a("via.gui.TransformObject") then walk(c:call("get_Child"), f) end; c = c:call("get_Next") end
 end
 local function write(c) walk(c, function(x, t) if t:is_a("via.gui.Text") then local w = words[guid(x:call("get_MessageId"))]; if w then x:call("set_Message", sdk.create_managed_string(w)) end end end) end
-local function after(name, f)                            -- f(menu, first argument) when one of its methods is done
-    sdk.hook(sdk.find_type_definition(LIST):get_method(name), function(args) local st = thread.get_hook_storage(); st.ui, st.x = args[2], args[3] end, function(r)
+local function after(menu, name, f)                      -- f(menu, first argument) when one of its methods is done
+    sdk.hook(sdk.find_type_definition(menu):get_method(name), function(args) local st = thread.get_hook_storage(); st.ui, st.x = args[2], args[3] end, function(r)
         local st = thread.get_hook_storage(); guarded("list of skills, " .. name, function() f(sdk.to_managed_object(st.ui), st.x) end); return r
     end)
 end
-after("setupSkillData", fill)
-after("setupSkillInfo", function(_, item) local i = sdk.to_managed_object(item); if i then write(i:call("get_Child")) end end)
-after("updateMemo", function(ui) local p = ui:get_field("descPanel"); if p then write(p:call("get_Child")) end end)
+local function under(c) if c then write(c:call("get_Child")) end end
+after(LIST, "setupSkillData", fill)
+after(LIST, "setupSkillInfo", function(_, item) under(sdk.to_managed_object(item)) end)
+after(LIST, "updateMemo", function(ui) under(ui:get_field("descPanel")) end)
+
+-- The gallery makes its pages out of a list of all skills (registerCategoryData, one page at a time) and asks for each whether he has it. Ours are in that list only while it does so
+sdk.hook(sdk.find_type_definition(GALLERY):get_method("registerCategoryData"), function(args)
+    local st = thread.get_hook_storage(); st.list = nil
+    guarded("gallery", function() local list = sdk.to_managed_object(args[4]):get_field("DataList"); if list then st.list = list; add(list) end end)
+end, function(r)
+    local list = thread.get_hook_storage().list
+    if list then guarded("gallery, after it", function() for _, m in ipairs(MOVES) do local _, i = find(list, m.ids[1]); if i then list:call("RemoveAt", i) end end end) end
+    return r
+end)
+after(GALLERY, "updateMenuLabel", function(ui) under(ui:get_field("SkillItem_List")) end)
+after(GALLERY, "updateExplanationText", function(ui) local l = ui:get_field("c_PreviewPanel_List"); if l then under(l:call("get_Item", 7)) end end)      -- 7: the one that method writes into
+
+-- Customize lists what is or was for sale. Free Ride is his from the start, so nothing is to be bought, only to be taken off and put on again: that is our menu's switch. Its id is one that the game doesn't have (Blake Works has 900 to 916); whoever asks for it (app.UserCapabilityManager) gets the answer from here, and a save never holds anything of it
+local RIDE, ENEMY_STEP, EQUIP = 950, 202, 3               -- app.menu.SkillMemory.Access.Equip
+local manager = sdk.find_type_definition("app.UserCapabilityManager")
+local function mine(args) return sdk.to_int64(args[3]) & 0xFFFFFFFF == RIDE end
+local function change(to) return function(args)
+    if not mine(args) then return end
+    if sdk.to_int64(args[2]) & 0xFFFFFFFF == EQUIP then guarded("Customize, switch", T.set, "ride", to) end return sdk.PreHookResult.SKIP_ORIGINAL
+end end
+sdk.hook(manager:get_method("checkSkillMemory"), change(true), function(r) return r end)
+sdk.hook(manager:get_method("resetSkillMemory"), change(false), function(r) return r end)
+sdk.hook(manager:get_method("isCheckSkillMemory"), function(args)
+    local st = thread.get_hook_storage(); st.has = nil; if not mine(args) then return end
+    st.has = (sdk.to_int64(args[2]) & 0xFFFFFFFF ~= EQUIP or T.on("ride")) and 1 or 0; return sdk.PreHookResult.SKIP_ORIGINAL
+end, function(r) local has = thread.get_hook_storage().has; return has and sdk.to_ptr(has) or r end)
+local function offer(ui)
+    if ui:get_field("playerID") ~= DANTE then return end
+    local all = ui:get_field("SellSkillData"); local pages = all and all:call("get_Count") > DANTE and all:call("get_Item", DANTE):get_field("CategoryList"); if not pages then return end
+    for i = 0, pages:call("get_Count") - 1 do
+        local page = pages:call("get_Item", i); local goods = page:get_field("Category") == 0 and page:get_field("PriceList")      -- 0: the abilities
+        if goods and not find(goods, MOVES[1].ids[1]) then
+            local from, at; for k = 0, goods:call("get_Count") - 1 do local x = goods:call("get_Item", k); if x:get_field("SkillID") == ENEMY_STEP then from, at = x, k end end; if not from then error("Enemy Step isn't for sale") end
+            local x = sdk.create_instance("app.SkillPriceParameter"):add_ref(); for o = 0x10, 0x5C, 4 do x:write_dword(o, from:read_dword(o)) end
+            x:set_field("SkillID", RIDE); x:set_field("IsCanTry", false); for k, id in ipairs(MOVES[1].ids) do put(x, 0x20 + 0x10 * k, id) end
+            goods:call("Insert", at + 1, x)
+        end
+    end
+end
+sdk.hook(sdk.find_type_definition(SHOP):get_method("updateSkillCategoryList"), function(args) guarded("Customize", function() offer(sdk.to_managed_object(args[2])) end) end, function(r) return r end)
+after(SHOP, "setupSkillInfo", function(ui, item) if ui:get_field("playerID") == DANTE then under(sdk.to_managed_object(item)) end end)
+for _, name in ipairs({ "updateMemo", "updateSkillCommandMemo" }) do after(SHOP, name, function(ui) if ui:get_field("playerID") == DANTE then under(ui:get_field("descPanel")); under(ui:get_field("memoPanel")) end end) end
+
 sdk.hook(sdk.find_type_definition("app.SkillMovieManager"):get_method("requestReadyPrefab"), function(args)
     guarded("list of skills, clips", function()
         local l = sdk.to_managed_object(args[2]):get_field("MovieResoucePrefabList"); if not l then return end
@@ -71,7 +119,7 @@ end, function(r) return r end)
 local WAIT, MORE, WIDE, HIGH = 0.5, 3, 320, 170          -- seconds; frames; as in ui2015.gui
 local film, asking = nil, false                          -- { row, since, frames, theirs, asked, shown, screen }
 local function rowOf(ui) return ui:get_field("categoryIndex") .. ":" .. ui:get_field("listIndex") end
-after("doUpdate", function(ui)
+after(LIST, "doUpdate", function(ui)
     local movies = sdk.get_managed_singleton("app.SkillMovieManager"); local l, i = ui:get_field("listData"), ui:get_field("listIndex"); if not movies or not l then return end
     local row = rowOf(ui)
     if not film or film.row ~= row then

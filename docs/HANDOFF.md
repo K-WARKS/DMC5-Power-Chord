@@ -1,6 +1,6 @@
 # Handoff: DMC5 Power Chord
 
-_State of 2026-12-27, night. Everything built is accepted by K: Wild Stomp, Twosome Stomp, Twosome Time, and **Free Ride on all seven kinds of demon** (Hell Caina, Antenora, Judecca, Empusa, Red Empusa, Scudo and Proto Angelo, Baphomet) with the spin, the shots of every gun and the ramming. **"Power Chord" 1.1.4, the finished private version, is packed and on K's PC (steps 9 and 10); only his look at it is missing: the list at the end of step 10.**
+_State of 2026-12-27, late night. Everything built is accepted by K: Wild Stomp, Twosome Stomp, Twosome Time, and **Free Ride on all seven kinds of demon** (Hell Caina, Antenora, Judecca, Empusa, Red Empusa, Scudo and Proto Angelo, Baphomet) with the spin, the shots of every gun and the ramming. **"Power Chord" 2.0, the finished private version, is packed and on K's PC; only his look at it is missing: step 11.**
 Not looked at by K yet, new in private.44: the kick and the leap hit only the demon under him (`alone`), before they caught whoever stood close by, too. In private.43: a demon in Devil Trigger that has been hit before goes down when a kicked body hits it ("seems like it would").
 The public v1.1.4 is complete (K): it is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`; open is only one look at it (pad icons stay pad icons in the Controls screen after the keyboard was touched). K publishes himself._
 
@@ -129,13 +129,18 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
    - Built with a part of his picture, so that Dante is as near as in Capcom's own (`tools/build_clip.py ... cut= picture=`): Wild Stomp `cut=1422:800:260:130 picture=1.65`, Twosome Stomp `cut=1477:831:210:140 picture=2.3`, Free Ride `cut=1600:900:160:130 picture=2.93`. **K hasn't chosen:** `clips_compare.png` beside the videos shows both; without `cut=` it is the whole picture as he recorded it.
    - The pictures are BC1, not BC7 as it stood here (`tools/build_picture.py`; `NATIVE_NOTES.md`). `tools/build_menu.py` puts both into the two pages. Capcom's clips and pictures to compare with: kit `outcl.tar`.
    - The HUD script and F9 are gone; `tools/hide_hud.lua` is in commit 53fa78f, should there be more to record (V's moves).
-10. **Built, all of it (v1.1.4 "Power Chord"), not looked at by K yet:**
+10. **Built (as v1.1.4 "Power Chord"):**
    - *Out:* the tests with F9, all routine log lines, and what was only counted for them. Only errors are logged. Why a move ended stands in the calls (`finish("...")`, `leap("...")`), and the tests listen in on it (`probe` in `tools/test_moves.py`). The indicator's line is out of the public script's source, too: K's public 1.1.4 zips are older than that and stay as they are.
    - *Clips in the pause menu without UBW:* end of `src/skill_list.lua`, for everybody, as UBW does it. With UBW there it waits three frames longer than that and leaves the row alone once somebody else has asked (hook on `requestMoviePlay`; the pause menu itself never asks). Tried here with UBW's own code in both orders: every clip is asked for once.
    - *Name:* `build.py --private` says "Power Chord" in the menu, Fluffy and the zips; the settings files keep their names. 14 game files.
    - Zips in `DMC5/Power Chord Moves/Private build`, the scripts of private.53 and private.62 in `old`. In the game's folder is what the manual zip holds, file for file.
-   **K's test, after a full restart:** the three clips and their pictures in the pause menu's list; the same with UBW off (its script out of `autorun`); the two cheats (Infinite Wild Stomp, Infinite Free Ride: built in private.61, never tried); a stomp and a ride as ever.
-   K may still want another version number.
+11. **Version 2.0, K's round on it (2026-12-27), built, not looked at by him yet:**
+   - *Gallery (Nico's reports):* the three moves are in its lists with name, text, input, clip and picture, by the same rules as in the pause menu. *Customize:* Free Ride among the abilities, behind Enemy Step, his from the start; taking it off there is the switch in our menu (`ride`). The stomps aren't there, they are part of the style (K agrees). `src/skill_list.lua`; how both menus work: `NATIVE_NOTES.md`.
+   - Free Ride stays in all lists when it is off, as the game does with a skill that is taken off; the stomps go.
+   - *The mod's menu, K's words:* no version in it; "Power Chord Controls" with Buttons below it, grey while they are off; "Options"; "New Moves" (was "DMC3 moves") with Free Stomp and Wild Ride as the cheats' names. Out: the mash window (14 frames now, `MASH`), the settle frames and the return delay (0, as they were), the switch for the glass (always with the letters), the debug section with its log lines, and a leftover of old test builds that put the HUD's style letters back to their vanilla place at every start.
+   - *Numbers:* the private version's is `OWN` in `build.py`, "2.0". The public script shares the menu, so its source says 1.2.0 now, **not released**; on Nexus is 1.1.4, and `docs/NEXUS.bbcode` still describes that one.
+   - K said nothing to the closer cut of the clips (step 9).
+   **K's test, Reset Scripts is enough:** the gallery's Dante pages Abilities and Gunslinger; Customize, Abilities: Free Ride, off and on again, and then a ride; the mod's menu; the two cheats; the clips with UBW off.
 
 ## Later
 - V's Controls screen onto `src/controls.lua`: in Blake-Warks' handoff, 0a2.

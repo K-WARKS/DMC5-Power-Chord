@@ -45,7 +45,9 @@ re = { on_frame=function(f) FRAME=f end, on_draw_ui=function(f) MENU=f end, on_p
 log = { info=function(x) LOG[#LOG+1]=x end }; Vector3f, Vector4f = { new=function() end }, { new=function() end }
 local function copy(x) if type(x)~="table" then return x end local r={}; for k,v in pairs(x) do assert(type(k)=="string" or #x>0, "a json table with number keys"); r[k]=copy(v) end return r end
 json = { load_file=function(n) return copy(FILES[n]) end, dump_file=function(n,t) FILES[n]=copy(t) end }
-imgui = { tree_node=function() return true end, tree_pop=function() end, text=function() end, button=function(l) return CLICK==l end, checkbox=function(l,v) if CLICK==l then return true, not v end return false, v end,
+OPEN = { tree=0, disabled=0, indent=0 }; GREY = {}      -- the menu: what is open, and what can't be clicked
+imgui = { begin_disabled=function(x) OPEN.disabled = OPEN.disabled + 1; OPEN.grey = x end, end_disabled=function() OPEN.disabled = OPEN.disabled - 1; OPEN.grey = false end, indent=function(n) OPEN.indent = OPEN.indent + n end, unindent=function(n) OPEN.indent = OPEN.indent - n end,
+  tree_node=function(l) OPEN.tree = OPEN.tree + 1; GREY[l] = OPEN.grey == true; return true end, tree_pop=function() OPEN.tree = OPEN.tree - 1 end, text=function() end, button=function(l) return CLICK==l end, checkbox=function(l,v) if CLICK==l then return true, not v end return false, v end,
   combo=function(l,i) if CLICK==l then return true, PICK end return false, i end, slider_int=function(_,v) return false, v end, slider_float=function(_,v) return false, v end, color_edit3=function() return false end }
 os.clock = function() return CLOCK end
 local function change(which, wp) hooked("app.PlayerDante:changeWeapon"..which, { 0, DANTE, wp, -1 }, function(a)

@@ -28,7 +28,7 @@ local KINDS = {
     ["app.Em0000"] = { { lies = 171.5, rises = 12.0, ahead = 0.25, set = 20 }, { lies = 4.0, rises = 18.0, ahead = 0.25, set = 20 } },      -- Hell Caina: his right boot is over its stomach, the left one over its thighs
     ["app.Em0001"] = { { lies = 171.6, rises = 12.0, ahead = 0.12, set = 30 }, { lies = 4.0, rises = 40.0, ahead = -0.05, set = 40, head = true, high = 0.47 } },      -- Hell Antenora: on her front the right boot is on her hump, the left one on her hips (K's pick)
     ["app.Em0600"] = { nil, { lies = 7.6, rises = 51.0, ahead = -0.10, feet = 0.27, set = 50, high = 0.15 } },      -- Scudo and Proto Angelo never lie on their backs, they roll over as they land; both boots are over his waist, or over his shoulder blades with his feet ahead
-    ["app.Em0002"] = { nil, { lies = 1.3, rises = 18.0, ahead = -0.15, set = 100, head = true, high = 0.18 } },      -- Hell Judecca, she never lies on her back either: over her shoulders (K's picks, here and below)
+    ["app.Em0002"] = { nil, { lies = 1.3, rises = 18.0, ahead = -0.15, set = 100, head = true, high = 0.18, bounces = true } },      -- Hell Judecca, she never lies on her back either: over her shoulders (K's picks, here and below)
     ["app.Em0100"] = { { lies = 163.2, rises = 39.0, ahead = -0.50, set = 60, head = true }, { lies = 0.8, rises = 60.0, ahead = -0.40, set = 70, head = true, high = 0.09 } },      -- Empusa: over her chest, before the sac; so always her head first
     ["app.Em0102"] = { { lies = 163.2, rises = 39.0, ahead = -0.35, set = 80, head = true, high = 0.06 }, { lies = 0.8, rises = 60.0, ahead = -0.40, set = 90, head = true, high = 0.12 } },      -- Red Empusa: the same skeleton and motions, another body
 }
@@ -99,14 +99,17 @@ local SPARKS, BACKWARDS, LIFTED = { ["app.Em0000"] = { 2, 10, 5 }, ["app.Em0001"
 local PUSH, RING, DIVE = { 1, 1, 1.0, 0.2, -0.35, 180.0, 911 }, { 0, 11, 2.0, 0.0, 0.2, 0.0, 912 }, { 4, 56, 1.0, 0.0, 0.2, 0.0, 913 }
 local JUMP = { 0, 2 }                                    -- the dust of every jump of his
 local function effect(c, k, n) return c:call("get_cachedEffect"):call("requestEffectFromFsm(System.UInt32, System.UInt32, System.Int32)", k, n, -1) end
+local files = {}
+local function file(path)
+    if not files[path] then local f = sdk.create_resource("via.effect.EffectResource", path); if not f then error("file not found: " .. path) end; files[path] = f:add_ref():create_holder("via.effect.EffectResourceHolder"):add_ref() end return files[path]
+end
 local function own(d, x, turned)                         -- false: he has no such effects, Balrog isn't with him
     local data, id = d:call("get_cachedEffect"):call("getStandardData", x[1], -1), x[7]; if not data then return false end; local el = data:call("getElementFromID", id)
     if not el then
         local like = data:call("getElementFromID", x[2]) or error("no effect " .. x[1] .. "-" .. x[2])
         el = sdk.create_instance("via.effect.script.EPVStandardData.Element"):add_ref(); el:call(".ctor"); like:call("CopyTo", el)
         if x.file then
-            local f = sdk.create_resource("via.effect.EffectResource", x.file); if not f then error("file not found: " .. x.file) end
-            el:call("setResourcesCount", 1); el:call("setResources", 0, f:add_ref():create_holder("via.effect.EffectResourceHolder"):add_ref()); for k, v in pairs({ IsLanding = true, IsUseTerrainNormal = true, SearchTerrainDistance = 1.0, EndType = 1, ActionOnProviderDestroy = 1, RelationType = 0, JointName = "" }) do el:set_field(k, v) end      -- as in the entry the file is from, but for the joint
+            el:call("setResourcesCount", 1); el:call("setResources", 0, file(x.file)); for k, v in pairs({ IsLanding = true, IsUseTerrainNormal = true, SearchTerrainDistance = 1.0, EndType = 1, ActionOnProviderDestroy = 1, RelationType = 0, JointName = "" }) do el:set_field(k, v) end      -- as in the entry the file is from, but for the joint
         else local n = like:call("getResourcesCount"); el:call("setResourcesCount", n); for i = 0, n - 1 do el:call("setResources", i, like:call("getResources", i)) end end      -- CopyTo leaves the files out
         if not el:call("get_Valid") then error("the copy of " .. x[1] .. "-" .. x[2] .. " has no file") end
         el:set_field("ID", id); data:get_field("Elements"):call("Add", el)
@@ -122,35 +125,24 @@ local CONTAINER, FACE = "via.wwise.WwiseContainer", "app.WwiseFacialController"
 local THUD, WHOOSH, STEP = { "SND_MOT_HELL_DOWN_BIG", ["app.Em0600"] = "SND_MOT_EM0600_EM0601_MT_DOWN_COM", ["app.Em0601"] = "SND_MOT_EM0600_EM0601_MT_DOWN_COM", ["app.Em0002"] = "SND_MOT_EM0002_MT_DOWN", ["app.Em0100"] = "SND_MOT_EM0100_MT_DOWN_COM", ["app.Em0102"] = "SND_MOT_EM0100_MT_DOWN_COM" }, "SND_MOT_PL_CMN_STINGER_JUMP", "SND_AUTO_PL_CMN_ENEMYSTEP"      -- the jump itself is in the motion of the flip, at 7
 local FLOOR, AGAIN = "SND_COL_PL_MT_SLIDE_L", 18         -- his soles skidding, by the floor's material, 0.8 to 1 s long and some 10 dB below the scythe: too quiet alone (K), so two at once every so many frames
 local SCRAPE = { ["app.Em0000"] = { "SND_MOT_EM0000_FX_BIGSCRAPE" }, ["app.Em0001"] = { "SND_MOT_EM0001_FX_COUNTER_SCRAPE1", "SND_MOT_EM0001_FX_COUNTER_SCRAPE3" } }      -- its scythe along the floor, 1.7 s: as long as the ride; Antenora's as in that dash of hers, the second is the same recording
-for _, k in ipairs({ "app.Em0002", "app.Em0600", "app.Em0601" }) do SCRAPE[k] = SCRAPE["app.Em0001"] end
--- Judecca and the Angelos have no sound of a blade along the floor, nor has Dante. The Hells' list of sounds has it (its bank comes with it): in a container of our own, for one that is there already takes no list any more (K's log, private.46)
-local LENT, HELLS = { ["app.Em0002"] = true, ["app.Em0600"] = true, ["app.Em0601"] = true }, "Sound/Resource/snd_eventlist/el_enemy/snd_em0000_sfx.wel"
+-- Judecca and the Angelos have no sound of a blade along the floor, nor has Dante, and the Hells' can't be lent to them (NATIVE_NOTES.md)
 local SHOUT, JOY = "SND_AUTO_PL0100_V_ATK_M", "SND_AUTO_PL0100_V_ATK_JOY"      -- at the push "Ha!", "Yeah!"; at the leap "Alright!", "Haha, yeah!", "Woo-hoo!" (K's picks)
 local function container(c, kind) return c:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof(kind or CONTAINER)) or error("no " .. (kind or CONTAINER)) end
-local box, list                                          -- that container's object
-local function lend()                                    -- at the landing, half a second before it is needed: it takes the list as it starts
-    if not LENT[r.kind] then return end; if box then local ok, x = pcall(box.call, box, "get_Valid"); if ok and x == true then return end end
-    if not list then list = sdk.create_resource("via.wwise.EventListResource", HELLS) or error("file not found: " .. HELLS); list = list:add_ref():create_holder("via.wwise.EventListResourceHolder"):add_ref() end
-    box = sdk.find_type_definition("via.GameObject"):get_method("create(System.String)"):call(nil, sdk.create_managed_string("PowerChord_Scrape")) or error("no object"); box:add_ref()
-    local c = box:call("createComponent(System.Type)", sdk.typeof(CONTAINER)) or error("no container"); c:call("setContainableAssetCount", 1); c:call("setContainableAsset", 0, list)
-end
-local function scraper(x) return LENT[x.kind] and (box or error("no box")):call("getComponent(System.Type)", sdk.typeof(CONTAINER)) or container(x.e) end
 local function sound(c, name, kind) guarded("ride: " .. name, function() container(c, kind):call("trigger(System.UInt32)", hash(name)) end) end
 local function sparks(x)
     if not x.blades then effect(r.e, x[1], x[2]); return end
-    local p, yaw, tr = r.e:call("get_position"), yawOf(r.e), r.e:call("get_GameObject"):call("get_Transform"); r.checks = (r.checks or 0) + 1
+    local p, yaw, tr = r.e:call("get_position"), yawOf(r.e), r.e:call("get_GameObject"):call("get_Transform")
     for _, k in ipairs(x.blades) do
         local j = tr:call("getJointByName", k[1]) or error("no joint " .. k[1]); local q, ax, az = j:call("get_Position"), j:call("get_AxisX"), j:call("get_AxisZ"); local tx, ty, tz = q.x + ax.x * k[2] + az.x * k[3], q.y + ax.y * k[2] + az.y * k[3], q.z + ax.z * k[2] + az.z * k[3]
-        if r.checks % 8 == 2 then guarded("ride: check", function() local hx, hz = round(-r.yaw, q.x - r.x, q.z - r.z); local ex, ez = round(-r.yaw, tx - r.x, tz - r.z); say("CHECK %s (left, ahead, up): hand %.2f %.2f %.2f, tip %.2f %.2f %.2f", k[1], hx, hz, q.y - r.y, ex, ez, ty - r.y) end) end
         if ty - r.y < LIFTED then local lx, lz = round(-yaw, tx - p.x, tz - p.z); own(r.e, { x[1], x[2], 1.0, lx, lz, wrap(r.yaw + BACKWARDS - yaw), k[4], file = SCRATCH }) end
     end
 end
 local function trail(before)                             -- along the floor, as time goes by
     if r.time < PUSHES then return end
     if before < PUSHES then
-        dust(START); if LENT[r.kind] then guarded("ride: check", function() say("CHECK the lent sounds: %s", tostring(scraper(r):call("exists(System.UInt32)", hash(SCRAPE[r.kind][1])))) end) end
+        dust(START)
         sound(r.d, WHOOSH); sound(r.d, SHOUT, FACE); guarded("ride: on top", own, r.d, PUSH)
-        if SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; guarded("ride: scrape", function() for _, n in ipairs(r.scrapes) do scraper(r):call("trigger(System.UInt32, via.GameObject)", hash(n), r.e:call("get_GameObject")) end end) end
+        if SCRAPE[r.kind] then r.scrapes = SCRAPE[r.kind]; for _, n in ipairs(r.scrapes) do sound(r.e, n) end end
     end
     if r.air then return end
     local function every(n) return math.floor((r.time - PUSHES) / n) > math.floor((before - PUSHES) / n) end
@@ -171,7 +163,7 @@ end
 
 local function finish(why)
     local x = r; r = nil; if not x then return end
-    if x.scrapes then guarded("ride: silence", function() for _, n in ipairs(x.scrapes) do scraper(x):call("stopTriggered(System.UInt32, System.Single)", hash(n), 0.15) end end) end
+    if x.scrapes then guarded("ride: silence", function() for _, n in ipairs(x.scrapes) do container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(n), 0.15) end end) end
     x.rammed = (x.rammed or 0) + T.unram()
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
     say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, rammed %d; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.rammed, table.concat(x.nodes, " > "))
@@ -196,11 +188,11 @@ end
 local function begin(d, e, far, fall)
     e:add_ref(); d:add_ref(); T.land(); local up = faces(e) and KINDS[T.kindOf(e)][1] ~= nil; local kind, lay = shape(e, up), T.lies(e) and "lies" or T.lands(e) and "lands" or "gets up"; local p, q = d:call("get_position"), e:call("get_position")
     r = { d = d, e = e, kind = T.kindOf(e), at = e:get_address(), hc = e:call("get_cachedHitController"):get_address(), phase = "ask", t = 0, f = 0.0, time = 0.0, spent = 0.0, v = 0.0, way = 0.0, most = 0.0, deep = 0.0, fall = 0.0, stuck = 0, held = 0, nodes = {},
-          x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = kind.lies, ahead = kind.ahead, set = kind.set, high = kind.high or 0.0, was = { q.x, q.z, yawOf(e) } }
+          x = p.x, y = q.y, z = p.z, from = p.y, yaw = yawOf(d), lies = kind.lies, ahead = kind.ahead, set = kind.set, high = kind.high or 0.0, bounces = kind.bounces, was = { q.x, q.z, yawOf(e) } }
     r.face = r.yaw; r.bare = d:get_field(b("currentWeaponL")) ~= 0 and BARE or 0
     r.flip = not kind.head and math.abs(wrap(r.yaw - r.was[3] - r.lies)) > 90.0 and 180.0 or 0.0      -- its feet ahead, if they are nearer to his way than its head
     if r.flip ~= 0.0 then r.ahead = kind.feet or r.ahead end
-    r.before = T.truce(d, e); guarded("ride: ram", T.ram, d, e); guarded("ride: sounds lent", lend)
+    r.before = T.truce(d, e); guarded("ride: ram", T.ram, d, e); if SPARKS[r.kind] and SPARKS[r.kind].blades then guarded("ride: file", file, SCRATCH) end      -- half a second before it is needed: it takes a while to load
     e:call(T.FULL, sdk.create_managed_string(node(e):match("^(.*%.)") .. "DamageDownFace" .. (up and "Up" or "Down")), 0, 0.0, 3.0, 2, 0, true, true, false, 0)      -- its own answer to a shot (K's pick)
     d:call(T.FULL, sdk.create_managed_string(T.STATE), 0, 0.0, 3.0, 2, 0, true, true, false, 0)
     say("on %s, %.2f m beside it, %.2f m over its floor, falling %.2f a frame, it %s on its %s, %s ahead, out of %s", T.kindOf(e), far, p.y - q.y, fall, lay, up and "back" or "front", r.flip == 0.0 and "head" or "feet", node(d))

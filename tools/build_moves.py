@@ -1,6 +1,6 @@
 """DMC3's moves for Dante as a motion list and motion bank of our own (private build only; the result is game data and stays out of the repo).
 usage: python3 tools/build_moves.py <out folder>       needs what tools/dante.py needs, and scipy
-Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), 20 and 21 Free Ride: he lands on the body (0-10), pushes off and rides (0-11), 25 the spin of the ride (8-55), 22 and 23 the same as 20, 21 without Ebony & Ivory in his hands, 26 the spin with Coyote-A, 27 to 29 landing, ride and spin with Kalina Ann on his shoulder (gun_pose.py), 24 the leap off (0-9), 30 to 35 and 40 to 45 the same as 20 to 25 (without 24) for other bodies (ride_fit.py), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
+Bank 390, motions: 1 foot on (8-33), 2 one shot (8-34), 3 the kick (8-39), 10 to 17 Twosome Stomp: the shot with the right gun at another demon, from ahead on every 45 degrees to the left (twosome_pose.py), 20 and 21 Free Ride: he lands on the body (0-10), pushes off and rides (0-11), 25 the spin of the ride (8-55), 22 and 23 the same as 20, 21 without Ebony & Ivory in his hands, 26 the spin with Coyote-A, 27 to 29 landing, ride and spin with Kalina Ann on his shoulder (gun_pose.py), 227 to 229 the same with both, 24 the leap off (0-9), 30 to 35 and 40 to 45 the same as 20 to 25 (without 24) for other bodies (ride_fit.py), the boot higher by what a lying Hell Caina is thicker than DMC3's demons (as in the film; K, 2026-12-23).
 The base is the game's own motion of Honeycomb Fire (300/5210): its joints and its sequence tracks, with our times in them. Key places are lent within the motion, the tables keep their size."""
 import os, sys, struct
 from dante import *
@@ -100,8 +100,8 @@ def build(out):
         P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); plain.append({n: tuple(np.array(x) for x in v) for n, v in P.items()})
         for j, name in ((i, 'PC_Ride_%d'), (i + 2, 'PC_Ride_Bare_%d')): hit = dict(id=j, base=BASE, name=name % (i - 19)); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in P.items()}))
     def kalina(first, name, lands, rides, spins):
-        for j, S, T in ((7, lands, gp.shoulders), (8, rides, gp.holds), (9, spins, gp.multiple)):
-            P, miss = gp.carry(S, T(len(S['root'][0]))); assert miss < .02, (name, j, miss); more[first + j] = P, 'PC_Ride_%s_%d' % (name, j)
+        for j, S, T in ((7, lands, gp.shoulders), (8, rides, gp.holds), (9, spins, gp.multiple), (207, lands, gp.twins_up), (208, rides, gp.twins_hold), (209, spins, gp.twins)):
+            P, miss = gp.carry(S, T(len(S['root'][0])), both=j > 200); assert miss < .02, (name, j, miss); more[first + j] = P, 'PC_Ride_%s_%d' % (name, j)
     for first, shape in SHAPES.items():
         arrays = lambda P: {n: tuple(np.array(x) for x in v) for n, v in P.items()}
         for i, part in RIDE.items():

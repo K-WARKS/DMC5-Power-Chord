@@ -1,9 +1,9 @@
 -- FREE RIDE, DMC3's: he lands on a lying demon with Jump held, pushes off with his left foot and rides it about; at the end he leaps off backwards and the leap sends the body off. build.py puts this file into moves.lua as one function (T: what it takes from there); only in the private build.
--- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 26 (the spin with Coyote-A), 27 to 29 (landing, ride and spin with Kalina Ann on his shoulder), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
+-- Rules, frames and speeds: docs/DMC3_NOTES.md, "Free Ride"; what K decided: docs/HANDOFF.md, step 7. Motions, one set for each shape of body (tools/ride_fit.py): 20 (lands), 21 (pushes off, rides) and 25 (the spin with shots), 26 (the spin with Coyote-A), 27 to 29 (landing, ride and spin with Kalina Ann on his shoulder), 227 to 229 (with both), 22 and 23 as 20 and 21 without Ebony & Ivory in his hands (tools/build_moves.py); 24 the flip off, for all.
 -- He is in the same borrowed state as for the stomp and is moved from here, the body with him. For the hits it is like the one under the boot (moves.lua, held): nothing takes it from there, nothing kills it; the leap is the kick.
 local T = ...
 local guarded, b, num, node, wrap, yawOf, turn, joint, each = T.guarded, T.b, T.num, T.node, T.wrap, T.yawOf, T.turn, T.joint, T.each
-local SPINS, LAST = 5, 129                                -- the spin, from the first motion of the set on; LAST: the newest motion of all, to see whether the game has them
+local SPINS, LAST = 5, 329                                -- the spin, from the first motion of the set on; LAST: the newest motion of all, to see whether the game has them
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
@@ -177,6 +177,7 @@ end
 local function finish(why)
     local x = r; r = nil; if not x then return end
     if x.scrapes then guarded("ride: silence", function() for _, n in ipairs(x.scrapes) do container(x.e):call("stopTriggered(System.UInt32, System.Single)", hash(n), 0.15) end end) end
+    for _, m in ipairs(x.missiles or {}) do guarded("ride: missile", m[1].call, m[1], "removeIgnoreHitObject(via.GameObject)", m[2]) end      -- those still on their way may hit it now (they flew right through it, K)
     x.rammed = (x.rammed or 0) + T.unram()
     T.putBack(); if x.before then guarded("ride: war", T.war, x.d, x.e, x.before) end
     say("over in '%s' (%s): %.0f frames of ride, %.1f m, fastest %.3f a frame, fell %.1f m, held up %d frames, rammed %d; its states: %s", x.phase, why, x.time, x.way, x.most, x.deep, x.stuck, x.rammed, table.concat(x.nodes, " > "))
@@ -266,7 +267,7 @@ local function blasts(d, s, g)                             -- the other guns: by
     local l = layer(d); if l:call("get_MotionID") ~= r.which then return end
     local f = l:call("get_Frame"); while s.shots < #g.shots and f >= g.shots[s.shots + 1][1] do
         local n = s.shots; s.shots = n + 1; guarded("ride: blast", function()
-            local x = g.shots[n + 1]; if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end; if g.homes then g.fires(d, r.e) return end
+            local x = g.shots[n + 1]; if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end; if g.homes then g.fires(d, r.e, n) return end
             local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way); if best then s.aimed = s.aimed + 1 end
             g.fires(d, bx, by, bz, best, r.e)
         end)
@@ -280,19 +281,25 @@ local function shots()
     end
 end
 -- Kalina Ann's missiles go for the targets in a list of his, one after the other (setupMultipleLockOn makes it of those the camera sees): here everyone round him, the nearest first (K), never the one under him. Nobody there: straight on
-local MULTIPLE, KALINA = 74, "app.WeaponKalinaAnn"       -- app.ShellID.KA_Multiple
+local MULTIPLE, TWINS, KALINA = 74, 77, "app.WeaponKalinaAnn"      -- app.ShellID.KA_Multiple, DK_Multiple
+local function kalinas(d, f) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)); w = w and w:get_field("Obj"); if w and w:get_type_definition():get_full_name() == KALINA then f(w) end end end
 local function targets(d, s)
     local p, l = joint(d, "Chest"), {}
     each(function(e) if e:get_address() == r.at or e:call("get_hp") <= 0 then return end; local q = T.chestOf(e); local far = math.sqrt((q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2); if far < SEES and not T.hidden(e) then l[#l + 1] = { far, e } end end)
-    table.sort(l, function(x, y) return x[1] < y[1] end); local w = T.gunOf(d, KALINA); w:set_field(b("isMultipleDispersion"), true); w:set_field(b("multipleCount"), 0)
+    table.sort(l, function(x, y) return x[1] < y[1] end); local w = T.gunOf(d, KALINA); kalinas(d, function(w) w:set_field(b("isMultipleDispersion"), true) end)
     local list = d:call("get_multipleLockOnList"); if not list then d:call("setupMultipleLockOn", w); list = d:call("get_multipleLockOnList") end
     list:call("Clear"); for _, x in ipairs(l) do local k = T.workOf(x[2]); if k then list:call("Add", k); s.aimed = s.aimed + 1 end end
-    local far = {}; for i, x in ipairs(l) do far[i] = string.format("%.0f", x[1]) end; say("test: %d targets, metres: %s", s.aimed, table.concat(far, " "))      -- TEST
 end
+-- the n-th (from 0): each gun counts its own, so both get the number, else the two would send theirs at the same ones
+local function missile(d, through, n, id, sub) kalinas(d, function(w) w:set_field(b("multipleCount"), n) end); local x, z = round(r.face, 0.0, 1.0); T.fire(d, id, x, 0.0, z, nil, through, 0.0, sub) end
 GUNS[2] = { name = "Multiple", spin = 9, holds = { 7, 8, up = 14.0, gun = KALINA, sounds = { { 2.0, "SND_MOT_WP01_008_FORLY_WSH3" }, { 5.0, "SND_MOT_WP01_008_FORLY_HYS2" }, { 19.0, "SND_MOT_WP01_008_FORLY_FIRE_READY" } } }, homes = true, rumble = 5,
     shots = { { 5.0 }, { 13.0 }, { 21.0 }, { 29.0 }, { 37.0 }, { 45.0 } }, marks = { { 2.0, "SND_AUTO_PL0100_V_SP_ATK_MULTIPLE", true } }, starts = targets,
-    fires = function(d, through) local x, z = round(r.face, 0.0, 1.0); T.fire(d, MULTIPLE, x, 0.0, z, nil, through, 0.0) end }
+    fires = function(d, through, n) missile(d, through, n, MULTIPLE, 0) end }
 GUNS[3] = GUNS[2]                                        -- the second Kalina Ann alone
+-- Both: nine missiles, Capcom's times, the left and the right one in turn (SubID 1, 0)
+GUNS[4] = { name = "Multiple Twins", spin = 209, holds = { 207, 208, up = 14.0, gun = KALINA, sounds = { { 1.0, "SND_MOT_WP01_008_FORLY_WSH4_01" }, { 5.0, "SND_MOT_WP01_008_FORLY_CATCH2" }, { 16.0, "SND_MOT_WP01_008_FORLY_READY_KAMAE2" } } }, homes = true, rumble = 5,
+    shots = { { 4.0 }, { 10.0 }, { 16.0 }, { 22.0 }, { 28.0 }, { 34.0 }, { 40.0 }, { 46.0 }, { 52.0 } }, marks = { { 2.0, "SND_AUTO_PL0100_V_SP_ATK_MULTIPLE", true } }, starts = targets,
+    fires = function(d, through, n) missile(d, through, n, TWINS, 1 - n % 2) end }
 local function spins(d, l, dt)
     local s, g = r.spin, r.spin.gun; local was = s.t; s.t = s.t + dt
     if not s.pushes and s.t >= SHOOTS then s.pushes = true; if not g then rides(l, 5.0) end end      -- blended over 5 frames, as in DMC3
@@ -386,6 +393,8 @@ local function look()
 end
 
 return {
+    -- a missile that spares the one he rides, for as long as he rides it
+    missile = function(hc, go) if r and r.spin and r.spin.gun and r.spin.gun.homes then r.missiles = r.missiles or {}; r.missiles[#r.missiles + 1] = { hc:add_ref(), go:add_ref() } end end,
     on = function() return r ~= nil end, holds = function() return r end,
     -- before the motions, once a frame; true: the ride is on
     update = function(may)

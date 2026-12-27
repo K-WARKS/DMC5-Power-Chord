@@ -54,9 +54,9 @@ FIRES = 4                                                # the spin's frame in w
 def yaw(a): a = np.radians(a); c, s = np.cos(a), np.sin(a); return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])      # to his left
 def ang(R): return np.degrees(np.arctan2(R[0, 2], R[2, 2]))
 
-def carry(S, T, hips=.45, short=12., bend=.5):
+def carry(S, T, hips=.45, short=12., bend=.5, both=False):
     """a gun on the shoulder over the ride's legs. In the ride he stands sideways, his hips up to 86 degrees to the left, while the chest under the gun looks 27 to the right: the hips turn less far (hips: that part of it; the boots stay where they are),
-    the chest stops short of the gun's pose by so many degrees at most (short); the right arm holds the gun as the game has it, the left hand goes to its place on the gun"""
+    the chest stops short of the gun's pose by so many degrees at most (short); the right arm holds the gun as the game has it, the left hand goes to its place on the gun; both: a gun on each shoulder, the left arm as the right one"""
     WS, WT = world(BONES, S), world(BONES, T); n = len(S['root'][0]); P = {k: (v[0].copy(), v[1].copy()) for k, v in S.items()}; ar = arms(); left = [x for x in ar if x[0] == 'L']
     lean = lambda W, k: W['Neck'][0][k] - W['Hip'][0][k]; miss = []
     for k in range(n):
@@ -68,6 +68,8 @@ def carry(S, T, hips=.45, short=12., bend=.5):
             if x[2:] != 'Shoulder' and x in WT: want[x] = part(B, np.eye(3), .7) @ rm(WT[x][1][k])      # the gun stays nearly level however he leans
         a0, a1 = want['Hip'] @ rm(WS['Hip'][1][k]).T, want['Chest'] @ rm(WS['Chest'][1][k]).T; rel = a0.T @ a1
         for x, a in (('Waist', .33), ('Stomach', .67)): want[x] = a0 @ part(np.eye(3), rel, a) @ rm(WS[x][1][k])
+        if both:
+            for x in ('L_WeaponHand', 'R_WeaponHand'): P[x][0][k] = T[x][0][k]      # they leave his hands for a moment
         def run():
             G, Y = {}, {}
             for j, nm in enumerate(NAMES):
@@ -76,14 +78,16 @@ def carry(S, T, hips=.45, short=12., bend=.5):
         G, Y = run()
         for s in ('L_', 'R_'):                           # the boots where they were
             a, b = ik(Y[s + 'Thigh'], Y[s + 'Shin'], Y[s + 'Foot'], WS[s + 'Foot'][0][k]); want[s + 'Thigh'], want[s + 'Shin'] = a @ G[s + 'Thigh'], b @ G[s + 'Shin']; want[s + 'Foot'], want[s + 'Toe'] = rm(WS[s + 'Foot'][1][k]), rm(WS[s + 'Toe'][1][k])
-        G, Y = run(); R = rm(WT['R_WeaponHand'][1][k]); at = R.T @ (WT['L_Hand'][0][k] - WT['R_WeaponHand'][0][k]); goal = Y['R_WeaponHand'] + G['R_WeaponHand'] @ at; X = G['R_WeaponHand'] @ R.T
-        a, b = ik(Y['L_UpperArm'], Y['L_Forearm'], Y['L_Hand'], goal); want['L_UpperArm'], want['L_Forearm'] = a @ G['L_UpperArm'], b @ G['L_Forearm']
-        for x in left:
-            if x[2:] not in ('Shoulder', 'UpperArm', 'Forearm') and x in WT: want[x] = X @ rm(WT[x][1][k]) if any(y in x for y in FINGERS) else (a @ G[x] if 'UpperArm' in x or 'Triceps' in x else b @ G[x])
-        G, Y = run(); miss.append(np.linalg.norm(Y['L_Hand'] - goal))
+        G, Y = run()
+        if not both:
+            R = rm(WT['R_WeaponHand'][1][k]); at = R.T @ (WT['L_Hand'][0][k] - WT['R_WeaponHand'][0][k]); goal = Y['R_WeaponHand'] + G['R_WeaponHand'] @ at; X = G['R_WeaponHand'] @ R.T
+            a, b = ik(Y['L_UpperArm'], Y['L_Forearm'], Y['L_Hand'], goal); want['L_UpperArm'], want['L_Forearm'] = a @ G['L_UpperArm'], b @ G['L_Forearm']
+            for x in left:
+                if x[2:] not in ('Shoulder', 'UpperArm', 'Forearm') and x in WT: want[x] = X @ rm(WT[x][1][k]) if any(y in x for y in FINGERS) else (a @ G[x] if 'UpperArm' in x or 'Triceps' in x else b @ G[x])
+            G, Y = run(); miss.append(np.linalg.norm(Y['L_Hand'] - goal))
         for j, nm in enumerate(NAMES):
             if nm in want: P[nm][1][k] = quat((G[NAMES[PAR[j]]] if PAR[j] >= 0 else np.eye(3)).T @ G[nm])
-    return P, max(miss)
+    return P, max(miss + [0])
 FINGERS = ('Hand', 'Palm', 'F1', 'F2', 'F3', 'Thumb')
 def frames(file, i, F):
     A = local(motlist(GUNS_OF[file])[2][i], np.asarray(F, float)); rest = local(ids[0], np.zeros(1)); return {x: tuple(np.array(v) for v in A.get(x, tuple(np.repeat(v, len(F), 0) for v in rest[x]))) for x in NAMES}
@@ -91,6 +95,11 @@ GUNS_OF = {'kalina': KIT + '/sh/outdu/natives/x64/animation/player/pl0100/motlis
 def shoulders(n): return frames('kalina', 7000, UP[0] + (UP[1] - UP[0]) * np.clip(np.arange(n) / UPS, 0, 1))      # the landing
 def holds(n): return frames('kalina', 7200, np.full(n, 61.))
 def multiple(n): return frames('kalina', 7200, np.clip(np.arange(n) - FIRES, 0, 61))
+# Double Kalina Ann, Multiple Twins (321/4000): both swung up from below, over his head, down onto his shoulders; there he stands still for a while, that is left out. Nine missiles, Capcom's at 88 to 136, every 6: in the spin from 4 on
+WAY, TWINS = ((0, 12, 16, 27), (26, 44, 57, 75)), 84
+def twins_up(n): return frames('double', 4000, np.interp(np.arange(n), *WAY))
+def twins_hold(n): return frames('double', 4000, np.full(n, 84.))
+def twins(n): return frames('double', 4000, np.minimum(np.arange(n) + TWINS, 137))
 
 if __name__ == '__main__':
     from ride_fit import SHAPES, fitted, body, KIND, path; from PIL import ImageDraw

@@ -1,4 +1,4 @@
--- moves 56
+-- moves 57
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -356,10 +356,10 @@ local IVORY = 59                                         -- app.ShellID.EI_Twoso
 local track
 local function gunOf(d, id) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)):get_field("Obj"); if w and w:get_type_definition():get_full_name() == (id == EBONY and "app.WeaponEbony" or "app.WeaponIvory") then return w end end end
 -- bang: another sound than the bullet's own, by the name of the game's event
--- before: so many metres further on it begins
-local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns, before)
+-- before: so many metres further on it begins; half: which of the two Kalina Anns
+local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns, before, half)
     if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize") end
-    local w = bang and guarded("gun", gunOf, d, id); track:set_field("CallSE", w == nil or w == false); track:set_field("ShellID", id); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
+    local w = bang and guarded("gun", gunOf, d, id); track:set_field("CallSE", w == nil or w == false); track:set_field("ShellID", id); track:set_field("SubID", half or 0); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
     local lx, ly, lz = (x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n; local far = before or 0.0
     track:set_field("Direction", Vector3f.new(lx, ly, lz)); track:set_field("StartOffsetPosition", Vector3f.new(lx * far, ly * far, lz * far)); gun, whom, leave, worth = id, at, through, (damage or stuns) and { damage, stuns }; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
     if w then w:call("soundTrigger(System.String)", sdk.create_managed_string(bang)) end
@@ -684,7 +684,7 @@ local free = (function(...)
 --@@FREE_RIDE@@
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
-    fire = function(d, id, x, y, z, at, through, before) bullet(d, id, "Chest", x, y, z, at, through, nil, nil, 1.0, before) end,      -- 1.0: nothing changed, but its hits are counted
+    fire = function(d, id, x, y, z, at, through, before, half) bullet(d, id, "Chest", x, y, z, at, through, nil, nil, 1.0, before, half) end,      -- 1.0: nothing changed, but its hits are counted
     workOf = workOf, gunOf = function(d, type) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)); w = w and w:get_field("Obj"); if w and w:get_type_definition():get_full_name() == type then return w end end error("no " .. type) end,
     kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
     ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
@@ -735,14 +735,14 @@ end)
 do local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, via.Quaternion, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")
 if not made then say("error: no createShell to hook") else sdk.hook(made, function(args) end, function(r)
     if gun and (leave or worth) and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
-        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); if leave then hc:call("addIgnoreHitObject", leave:call("get_GameObject"), 2) end
+        local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); if leave then local go = leave:call("get_GameObject"); hc:call("addIgnoreHitObject", go, 2); free.missile(hc, go) end
         if worth then worths[#worths + 1] = { hc:get_address(), worth[1], os.clock(), worth[2] } end
     end) end return r
 end) end end
 -- A missile of Kalina Ann's does nothing itself, its explosion does, a shell of its own: that spares the one he rides, too
 ;(function() local bursts = false; local def = sdk.find_type_definition("app.KalinaShell"):get_method("createShell()"); local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")
 if not def or not made then say("error: no explosions to hook") else
-    local n = 0; sdk.hook(def, function(args) bursts = true; n = n + 1; say("test: explosion %d, %s, %d hits by those before", n, free.holds() and "on the ride" or "after it", struck) end, function(x) bursts = false; return x end)      -- TEST: the count, to be removed
+    sdk.hook(def, function(args) bursts = true end, function(x) bursts = false; return x end)
     sdk.hook(made, function(args) end, function(x)
         if bursts and sdk.to_int64(x) ~= 0 then guarded("burst", function()
             local hc = sdk.to_managed_object(x):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); worths[#worths + 1] = { hc:get_address(), nil, os.clock() }      -- its hits are counted

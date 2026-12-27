@@ -1,22 +1,23 @@
 -- HIDE THE HUD, for recording clips. A small script of its own, for every character: reframework/autorun/hide_hud.lua. Not part of the mod.
--- F8 switches everything the game draws over the picture off and on again (health, orbs, style rank, lock-on, health bars, texts). In the pause menu it is always there. After every start of the game, or Reset Scripts, it is on.
--- The glass, the style letters and the health bar's frame are models in the HUD's windows, drawn another way: so the windows themselves (via.gui.View) are hidden, too. Those hidden by the game are left alone.
-local KEY, hidden, down, paused, n, ours = 0x77, false, false, false, 0, {}
+-- F8 switches the HUD off and on again; in the pause menu everything is there. After every start of the game, or Reset Scripts, it is on.
+-- 1) What the game draws flat over the picture (texts, lock-on, health bars) is left out. 2) The style's glass and letters and the health bar's frame are models, drawn another way. Every part of the HUD (app.HudBase) asks once a frame whether it may be seen (checkDrawParameter); the game says no while it is paused and in cutscenes, here it says no, too, and the part closes by its own animation
+local KEY, hidden, down, paused = 0x77, false, false, false
+local seen, since = {}, nil                              -- TEST: which parts there are and what became of them, 1.5 s after F8
 local function off() return hidden and not paused end
-local function look()                                    -- windows that have come since
-    local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"), sdk.find_type_definition("via.SceneManager"), "get_CurrentScene"); local all = scene and scene:call("findComponents(System.Type)", sdk.typeof("via.gui.GUI")); if not all then return end
-    for i = 0, all:get_size() - 1 do pcall(function()
-        local v = all:get_element(i):call("get_View"); if v and not ours[v:get_address()] and v:call("get_Visible") then ours[v:get_address()] = v:add_ref() end
-    end) end
-end
-local function show(on) for _, v in pairs(ours) do pcall(v.call, v, "set_Visible", on) end end
+sdk.hook(sdk.find_type_definition("app.HudBase"):get_method("checkDrawParameter"), function(args) thread.get_hook_storage().me = args[2] end, function(r)
+    local ok, e = pcall(function()
+        local me = sdk.to_managed_object(thread.get_hook_storage().me); if off() then me:call("set_IsDrawOK", false); me:set_field("dispTimer", 0.0) end
+        if since then seen[me:get_type_definition():get_full_name()] = me end
+    end)
+    if not ok and not seen.error then seen.error = true; log.info("[hide_hud] error: " .. tostring(e)) end return r
+end)
 re.on_frame(function()
-    local now = reframework:is_key_down(KEY); if now and not down then hidden = not hidden end; down = now
+    local now = reframework:is_key_down(KEY); if now and not down then hidden = not hidden; since = os.clock() end; down = now
     if hidden then local ok, p = pcall(function() return sdk.get_managed_singleton("app.GameManager"):call("get_isPause") end); paused = ok and p == true end
+    if since and os.clock() - since > 1.5 then
+        for n, o in pairs(seen) do if n ~= "error" then local _, x = pcall(function() return string.format("may be seen %s, open %s, closed %s", tostring(o:call("get_IsDrawOK")), tostring(o:call("get_IsOpen")), tostring(o:call("get_IsClosed"))) end); log.info("[hide_hud] " .. (hidden and "off: " or "on: ") .. n .. ": " .. tostring(x)) end end
+        seen, since = {}, nil
+    end
 end)
-re.on_pre_application_entry("LateUpdateBehavior", function()      -- the game has set up its HUD for this frame
-    if off() then if n % 30 == 0 then pcall(look) end; n = n + 1; show(false) elseif next(ours) then show(true); ours, n = {}, 0 end
-end)
-re.on_script_reset(function() show(true) end)
 re.on_pre_gui_draw_element(function() return not off() end)
-re.on_draw_ui(function() local c, v = imgui.checkbox("Hide the HUD (F8)", hidden); if c then hidden = v end end)
+re.on_draw_ui(function() local c, v = imgui.checkbox("Hide the HUD (F8)", hidden); if c then hidden, since = v, os.clock() end end)

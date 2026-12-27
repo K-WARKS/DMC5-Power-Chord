@@ -11,7 +11,7 @@ local SHOTS = { "5520f619-ab93-48ef-9391-5bc9930cfdac", "5aac9ad7-95fa-4eff-a47d
 local MOVES = {
     { on = "ride", home = JUMP, after = { "6124fdeb-8038-40a9-8a0d-660e1e1b8b23", "8b63a7a1-fca5-4a85-8f1f-5dad7068d294", JUMP },      -- among the abilities, it isn't an action of the style (K): behind Enemy Step, else Kick Jump
       ids = { "b5d97f75-aae5-4d44-9e1e-dac2742132ac", "bace89c4-07ce-4eca-a827-b8caa8e54b52", "e5202ec6-b44d-40c6-817d-3f44006b64af" },
-      "FREE RIDE", "Land on a downed enemy and ride it into\r\nthe others. Tilt <ICON ACT_LS> to steer, press\r\n<ICON ACT_BtnL> to spin and fire Ebony & Ivory.", "In mid-air, hold <ICON ACT_BtnD> while landing on\r\na downed enemy" },
+      "FREE RIDE", "Land on a downed enemy and ride it into\r\nthe others. Tilt <ICON ACT_LS> to steer, press\r\n<ICON ACT_BtnL> to spin and fire the equipped gun.", "In mid-air, hold <ICON ACT_BtnD> while landing on\r\na downed enemy" },
     { on = "stomp", home = SHOT, after = SHOTS,
       ids = { "377e78b6-498e-4e4d-b4d6-76d82392b0fb", "f7630253-2db3-4118-8040-3392db4df925", "241bd844-b6ae-4f9f-b897-b9c126776906" },
       "WILD STOMP", "Pin a downed enemy under your boot and\r\nunload into it, then kick it away into\r\nthe others.", "With Ebony & Ivory equipped:\r\nNext to a downed enemy, tap <ICON ACT_BtnR>\r\nrepeatedly" },

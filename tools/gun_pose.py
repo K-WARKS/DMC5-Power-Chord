@@ -126,12 +126,13 @@ if __name__ == '__main__':
 # he goes up from the left boot, the one behind, and comes down on the right one, the one ahead. Capcom's 45 frames of the hat's way, then the end of their catch (5020, 54 to 76; the play with the hat in his hand before that is left out): the hand sets it on his head and holds it there
 TAKES, THROWS, OFF = 2, 35, -61.                         # the spin begins in this frame of 6000; the hat leaves the hand; how the motion stands to the demon
 BACK = 78                                                # the spin's frame in which the hat is on his head again: 5020's frame 68
+HAT = [(0, 0), (6 - TAKES, 2), (THROWS - TAKES + 1, -1)]      # ConstLongWeapon: on his head, in the hand (Capcom's); while it is out the game draws none, then it is on his head
 def between(x, a, b): x = np.clip((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
-def hatter(S, leap=True):
-    """S: the ride's spin with this shape's boots. leap: he leaves the demon as in 6000; else only chest, arms and head do it and the boots stay"""
+def hatter(S):
+    """S: the ride's spin with this shape's boots"""
     n = len(S['root'][0]); s = np.arange(n); a = np.minimum(s + TAKES, 66.); T, R = frames('hat', 6000, a), frames('hat', 5020, np.clip(s - BACK + 68., 52, 76)); WS, WT, WR = (world(BONES, X) for X in (S, T, R)); P = {k: (v[0].copy(), v[1].copy()) for k, v in S.items()}; ar = arms(); legs = ('Thigh', 'Shin', 'Foot', 'Toe')
     body = between(a, 2, 7) * (1 - between(a, 43, 57))   # how much of 6000 the hips and the chest take
-    hold = {'L_': 1 - between(a, 24, 28) + between(a, 46, 56), 'R_': 1 - between(a, 13, 22) + between(a, 37, 41)} if leap else {'L_': np.ones(n), 'R_': np.ones(n)}      # how firmly a boot stands
+    hold = {'L_': 1 - between(a, 24, 28) + between(a, 47, 56), 'R_': 1 - between(a, 13, 22) + between(a, 37, 41)}; draws = between(a, 40, 52)      # how firmly a boot stands; after the kick he draws the left one in before he sets it down (an Empusa's sac lies behind him)
     arm = 1 - between(s, 54, 64); lift = between(s, 62, 72); h0 = WS['Hip'][0]
     # where the hips are: over the boot behind when he goes up, over the one ahead when he comes down
     foot = lambda W, x: W[x + 'Foot'][0]
@@ -143,20 +144,16 @@ def hatter(S, leap=True):
     near = between(a, 12, 25) * (1 - between(a, 41, 55)); fit = []
     for k in range(n):
         Q = turn[k]; w = body[k]; want = {}
-        if leap: want['Hip'] = part(rm(WS['Hip'][1][k]), Q @ rm(WT['Hip'][1][k]), w)
-        else: want['Hip'] = rm(WS['Hip'][1][k])
-        lean = 1. if leap else .6
-        B = np.eye(3) if leap else part(np.eye(3), arc(Q @ (WT['Neck'][0][k] - WT['Hip'][0][k]), WS['Neck'][0][k] - WS['Hip'][0][k]), 1 - lean)
-        for x in UPPER: want[x] = part(rm(WS[x][1][k]), B @ Q @ rm(WT[x][1][k]), w)
+        want['Hip'] = part(rm(WS['Hip'][1][k]), Q @ rm(WT['Hip'][1][k]), w)
+        for x in UPPER: want[x] = part(rm(WS[x][1][k]), Q @ rm(WT[x][1][k]), w)
         rc = (want['Hip'] @ rm(WS['Hip'][1][k]).T).T @ want['Chest'] @ rm(WS['Chest'][1][k]).T
-        for x, f in (('Waist', .33), ('Stomach', .67)): want[x] = part(want['Hip'] @ rm(WS['Hip'][1][k]).T @ part(np.eye(3), rc, f) @ rm(WS[x][1][k]), B @ Q @ rm(WT[x][1][k]), w if leap else 0)
+        for x, f in (('Waist', .33), ('Stomach', .67)): want[x] = part(want['Hip'] @ rm(WS['Hip'][1][k]).T @ part(np.eye(3), rc, f) @ rm(WS[x][1][k]), Q @ rm(WT[x][1][k]), w)
         C = want['Chest']; CT, CS, CR = (rm(W['Chest'][1][k]).T for W in (WT, WS, WR))
         for x in ar:                                     # the arms go with the chest
             if x in WT and x in WS: want[x] = part(C @ CS @ rm(WS[x][1][k]), C @ CT @ rm(WT[x][1][k]), min(1, arm[k]) * between(a[k], 1, 5) if k < 6 else arm[k]); want[x] = part(want[x], C @ CR @ rm(WR[x][1][k]), lift[k]) if x[:2] == 'R_' else want[x]
-        pos = h0[k] * (1 - near[k]) + way[k] * near[k] if leap else h0[k]
-        if leap:
-            for x in ('L_', 'R_'):
-                for y in legs[:2]: want[x + y] = part(want['Hip'] @ rm(WS['Hip'][1][k]).T @ rm(WS[x + y][1][k]), Q @ rm(WT[x + y][1][k]), 1 - min(1, hold[x][k]))
+        pos = h0[k] * (1 - near[k]) + way[k] * near[k]
+        for x in ('L_', 'R_'):
+            for y in legs[:2]: want[x + y] = part(want['Hip'] @ rm(WS['Hip'][1][k]).T @ rm(WS[x + y][1][k]), Q @ rm(WT[x + y][1][k]), 1 - min(1, max(hold[x][k], draws[k] if x == 'L_' else 0)))
         def run():
             G, Y = {}, {}
             for j, nm in enumerate(NAMES):

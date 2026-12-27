@@ -41,7 +41,9 @@ def edit(buf, m, hit, frames):
     place = {}                                           # the free key places by type
     want = {}
     def ask(track, name, ks): want[track, name] = ks
-    if kind >= 30: kind = 20 + kind % 10                 # the same ride on another body
+    hat = kind > 200 and kind % 10 == 6
+    if kind >= 30: kind = 23 if hat else 20 + kind % 10      # the same ride on another body
+    if hat: ask('app.PlayerDanteTrack', 'ConstLongWeapon', gp.HAT)
     if kind < 22 or kind in (25, 27, 28, 29): ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(0, 0), (end, 0)])
     if kind == 26: ask('app.PlayerDanteTrack', 'ConstLongWeapon', [(gp.SHOWN, 0)] + [(f - gp.START, v) for f, v in gp.HANDS] + [(gp.HIDDEN, -1)])      # the rumble of the blasts is the script's: the base has no more keys to lend
     for r, v in zip('1234', (5, 6, 11, 12)): ask('app.SequenceTracks.ColliderReqTracks', 'reqId' + r, [(0, v), (end, v)]); ask('app.player.dante.Em6100ColliderReqTrack', 'reqId' + r, [(0, v), (end, v)])
@@ -99,6 +101,7 @@ def build(out):
         F = frames3([part], 0); F += [F[-1]] * HOLD
         P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); plain.append({n: tuple(np.array(x) for x in v) for n, v in P.items()})
         for j, name in ((i, 'PC_Ride_%d'), (i + 2, 'PC_Ride_Bare_%d')): hit = dict(id=j, base=BASE, name=name % (i - 19)); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in P.items()}))
+    def hatter(spins, name): P, miss = gp.hatter(spins); assert miss < .02, (name, miss); return P, 'PC_Ride_%s_206' % name
     def kalina(first, name, lands, rides, spins):
         for j, S, T in ((7, lands, gp.shoulders), (8, rides, gp.holds), (9, spins, gp.multiple), (207, lands, gp.twins_up), (208, rides, gp.twins_hold), (209, spins, gp.twins)):
             P, miss = gp.carry(S, T(len(S['root'][0])), both=j > 200, push=None if j % 10 == 7 else (1.35, .5, 3.)); assert miss < .02, (name, j, miss); more[first + j] = P, 'PC_Ride_%s_%d' % (name, j)
@@ -108,8 +111,8 @@ def build(out):
             F = frames3([part], 0); P = arrays(fitted(F + [F[-1]] * HOLD, shape)[0])
             for j in (0, 2): more[first + i - 20 + j] = (P, 'PC_Ride_%s_%d' % (shape['name'], i - 20 + j))
         more[first + 5] = arrays(fitted(turning(), shape)[0]), 'PC_Ride_%s_5' % shape['name']
-        whole = arrays(fitted(gp.legs3(HOLD), shape)[0]); more[first + 6] = arrays(gp.fireworks(whole)), 'PC_Ride_%s_6' % shape['name']; kalina(first, shape['name'], more[first][0], more[first + 1][0], whole)
-    F = gp.legs3(HOLD); P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); whole = {n: tuple(np.array(x) for x in v) for n, v in P.items()}; more[26] = gp.fireworks(whole), 'PC_Ride_Fireworks'; kalina(20, 'Caina', *plain, whole)
+        whole = arrays(fitted(gp.legs3(HOLD), shape)[0]); more[first + 6] = arrays(gp.fireworks(whole)), 'PC_Ride_%s_6' % shape['name']; more[first + 206] = hatter(whole, shape['name']); kalina(first, shape['name'], more[first][0], more[first + 1][0], whole)
+    F = gp.legs3(HOLD); P, _ = retarget(F, lambda k, s, g: g + [0, LEFT * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0]); whole = {n: tuple(np.array(x) for x in v) for n, v in P.items()}; more[26] = gp.fireworks(whole), 'PC_Ride_Fireworks'; more[226] = hatter(whole, 'Caina'); kalina(20, 'Caina', *plain, whole)
     hit = dict(id=25, base=BASE, name='PC_Ride_Spin'); hits.append(hit); motions.append(bm.motion(hit, ids, {n: tuple(np.array(x) for x in v) for n, v in spin().items()}))
     keep = bm.edit_clips; bm.edit_clips = lambda *a: None; hit = dict(id=24, base=1200, name='PC_Ride_Flip'); hits.append(hit); motions.append(bm.motion(hit, BASIC, flip())); bm.edit_clips = keep
     for j, (P, name) in sorted(more.items()): hit = dict(id=j, base=BASE, name=name); hits.append(hit); motions.append(bm.motion(hit, ids, P))

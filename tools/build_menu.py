@@ -1,9 +1,8 @@
-"""Two clip pages of the list of skills: Gunslinger's with Wild Stomp and Twosome Stomp on it, the abilities' with Free Ride (src/skill_list.lua): with clips of their own (tools/build_clip.py) and the picture of the EX taunt ("?") until there are some of their own.
+"""Two clip pages of the list of skills: Gunslinger's with Wild Stomp and Twosome Stomp on it, the abilities' with Free Ride (src/skill_list.lua): with clips and pictures of their own (tools/build_clip.py).
 usage: python3 tools/build_menu.py <folder with skillmovieholder_d_abilities.pfb.16 and _d_gunslinger.pfb.16> <private folder with natives/>   (the two: kit/outpg.tar, .zst). The class Page is Blake-Warks' build/build_menu.py."""
 import os, struct, sys, uuid
-TAUNT = '5f4aeb9c-dde7-4e73-8955-1ea505b51d0c'            # EX Provocation (SkillName_D_tagE_0140)
 OURS = ('377e78b6-498e-4e4d-b4d6-76d82392b0fb', '3595a726-0ea9-4814-a6ab-f49eef5c64f7', 'b5d97f75-aae5-4d44-9e1e-dac2742132ac')      # the ids of our names, as in src/skill_list.lua
-CLIPS = ('PC_WildStomp', 'PC_TwosomeStomp', 'PC_FreeRide'); CLIP = '@UI/GUI/ui2000/movie/Shop_Dante/PC/%s.mov'
+CLIPS = ('PC_WildStomp', 'PC_TwosomeStomp', 'PC_FreeRide'); CLIP, PICTURE = '@UI/GUI/ui2000/movie/Shop_Dante/PC/%s.mov', 'UI/GUI/ui2000/tex/Shop_Dante/PC/%s.tex'
 al = lambda p, a: (p + a - 1) // a * a
 def text(d, p): p = al(p, 4); n, = struct.unpack_from('<I', d, p); return d[p + 4:p + 4 + 2 * n].decode('utf-16le').rstrip('\0'), p + 4 + 2 * n
 def put(d, s): d += b'\0' * (al(len(d), 4) - len(d)); d += struct.pack('<I', len(s) + 1) + (s + '\0').encode('utf-16le')
@@ -28,11 +27,10 @@ class Page:
         io = len(r); r += b''.join(s.infos[:3] + [s.infos[3]] * n + [s.infos[-1]]); r += b'\0' * (al(b + len(r), 16) - b - len(r)); do = len(r); struct.pack_into('<3Q', r, 24, io, do, do); out += r; out += s.head
         for m, t, g, name in entries: put(out, m); put(out, t); out += b'\0' * (al(len(out), 8) - len(out)); out += g; put(out, name)
         out.append(s.v0); out += b'\0' * (al(len(out), 4) - len(out)); out += struct.pack('<I%di' % n, n, *range(3, n + 3)); return bytes(out) + s.tail
-skill = lambda e: str(uuid.UUID(bytes_le=e[2]))            # the id of its name
 if __name__ == '__main__':
     src, out = sys.argv[1:3]; page = lambda n: Page(open(os.path.join(src, 'skillmovieholder_d_%s.pfb.16' % n), 'rb').read()); abilities, guns = page('abilities'), page('gunslinger')
     for p in (abilities, guns): assert p.build(p.entries) == p.d, 'not as the game writes it'
-    movie, picture = next(e[:2] for e in abilities.entries if skill(e) == TAUNT); folder = os.path.join(out, 'natives/x64/prefab/menu/thumbnail/dante'); os.makedirs(folder, exist_ok=True)
+    folder = os.path.join(out, 'natives/x64/prefab/menu/thumbnail/dante'); os.makedirs(folder, exist_ok=True)
     for name, p, ids, clips in (('gunslinger', guns, OURS[:2], CLIPS[:2]), ('abilities', abilities, OURS[2:], CLIPS[2:])):
-        d = p.build(p.entries + [(CLIP % c, picture, uuid.UUID(i).bytes_le, i) for i, c in zip(ids, clips)]); open(os.path.join(folder, 'pc_skillmovieholder_d_%s.pfb.16' % name), 'wb').write(d); back = Page(d)
+        d = p.build(p.entries + [(CLIP % c, PICTURE % c, uuid.UUID(i).bytes_le, i) for i, c in zip(ids, clips)]); open(os.path.join(folder, 'pc_skillmovieholder_d_%s.pfb.16' % name), 'wb').write(d); back = Page(d)
         assert len(back.entries) == len(p.entries) + len(ids) and back.build(back.entries) == d; print(name, len(back.entries), 'entries', len(d), 'bytes')

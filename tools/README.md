@@ -21,7 +21,8 @@ DMC5_FUNCS=<path to funcs.tsv>
 | `test_moves.py dist/private/dante_power_chord.lua` | The moves against the stand-in game; `build.py --private` runs it. |
 | `twosome_pose.py <pl0100_pc_moves.motlist> <out.png>` | Twosome Stomp: Twosome Time's upper body on the stomp's legs with the stomp's left arm, in eight directions; as pictures, or `compose()` for the motions. |
 | `twosome_time_poses.py <pl0100_pc_moves.motlist> <out.png>` | The same for Dante's own Twosome Time: how far each arm can lean out of its poses, and a picture of twelve directions (`LEAN` in `src/twosome_time.lua`). |
-| `build_menu.py <folder with the two clip pages> <private folder>` | Gunslinger's page of the list of skills with our two moves on it (`src/skill_list.lua`). |
+| `build_menu.py <folder with the two clip pages> <private folder>` | The pages of the list of skills with our three moves on them (`src/skill_list.lua`). |
+| `build_clip.py <video> <name> <private folder> [cut=w:h:x:y] [picture=s]` | A clip for that list out of any video, in the game's format, and with `build_picture.py` its still picture. |
 | `arm_limits.py <pl0100_pc_moves.motlist>` | How far the script may turn the right arm of the Twosome Stomp before it touches his head: `UPS` in `src/moves.lua`. |
 | `boot_distance.py` | How far from the middle of a thick lying demon the boot meets its body, by the direction Dante comes from: `OUT` in `src/moves.lua`. |
 | `build_fire.py <effect> <out>` | Balrog's fire for his burning straight kicks, moved to the right foot (private build). |

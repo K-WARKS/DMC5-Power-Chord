@@ -319,7 +319,7 @@ L = onto(n=60); L.execute('RAW = 0; rides(3); RAW = 0x20; rides(1); RAW = 0; rid
 L = onto(n=60, before='loadout({2}, {1,0})'); expect('another gun in hand: the motion without Ebony & Ivory', L.eval('MOVES.i'), 23)
 L = onto(yaw=180); expect('from the other side: head first', (lies(L)[2], errors(L)), (0, []))
 L = onto(n=60, foe='MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame, MOVES.foe.chest = "Damages.DamageBlownFaceUpLand", 205, 52, { w=0, x=0, y=.7, z=.7 }'); expect('one that has only just landed, on its back', (L.eval('MOVES.foe.node'), L.eval('MOVES.i'), errors(L)), ('Damages.DamageDownFaceUp', 21, []))
-for what, k in (('Jump not held', dict(held='false')), ('too far beside it', dict(x=1.5)), ('it stands', dict(foe='MOVES.foe.node = "Locomotions.Walk"')), ('Sin Devil Trigger', dict(before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2')), ('switched off', dict(before='CLICK = "Free Ride: land on a Hell Caina that lies with Jump held (Shoot: the spin; Jump again: off)"; MENU(); CLICK = nil'))):
+for what, k in (('Jump not held', dict(held='false')), ('too far beside it', dict(x=1.5)), ('it stands', dict(foe='MOVES.foe.node = "Locomotions.Walk"')), ('Sin Devil Trigger', dict(before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 2')), ('switched off', dict(before='CLICK = "Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo (Shoot: the spin; Jump again: off)"; MENU(); CLICK = nil'))):
     L = onto(**k); expect('no ride: ' + what, (L.eval('MOVES.node'), errors(L)), ('BaseMove.Wait', []))
 G = 'MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame, MOVES.foe.chest = "Damages.GetUpFace%s", %d, %d, { w=0, x=0, y=.7, z=%s }'
 for what, a, want in (('on its back, 5 frames into getting up', ('Up', 602, 5, '.7'), 'Damages.DamageDownFaceUp'), ('on its front', ('Down', 502, 12, '-.7'), 'Damages.DamageDownFaceDown'), ('too late', ('Up', 602, 30, '.7'), None)):
@@ -364,30 +364,15 @@ for kind, front, first, hip, line, limp in (('0002', 'true', 100, -.15, 1.3, 'R_
         expect('  her fall; sparks only from blades', ([x for x in names if 'SCRAPE' in x or 'DOWN' in x], L.eval('MOVES.sparks ~= nil')), (['EM0002_MT_DOWN'] if jud else ['EM0100_MT_DOWN_COM'], jud))
         if jud: expect('  at the tips', [cut(L, n) for n in (1, 2)], [(1.41, 3.68, 180), (-1.14, 4.18, 180)])
         L.execute('for _=1,199 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end'); expect('  and off', (L.eval('MOVES.node'), errors(L)), ('BaseMove.Jump.JumpBack.Normal', []))
-print('-- the leap off a Judecca, three ways to pick from')
-PICKS = 'Free Ride, for K to pick: the leap off a Hell Judecca'
-def off(what, way=1, dt=False, kind='app.Em0002', then='', held=0):      # held: Jump stays down after the leap
-    L = onto(n=60, foe=f'hell("{kind}", true)', before=('DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1; ' if dt else '') + f'CLICK, PICK = "{PICKS}", {way}; MENU(); CLICK = nil')
-    L.execute('MOVES.onleap = function() ' + what + ' end; RAW = 0; rides(70); RAW = 0x20; rides(1); RAW = ' + ('0x20' if held else '0') + '; Z = MOVES.foe.z; ' + then); return L
-HIT = 'reaction(MOVES.foe, "kick", 2)'
-for way, kind, act in ((1, 14, 5), (2, 6, 6), (3, 4, 11)):
-    a, b_ = off('GAVE = ' + HIT, way), off('ACT, FLAG = struck(MOVES.foe, "kick", -1, -1)', way); expect(f'{way}: type and answer, her table says no', (a.eval('GAVE'), b_.eval('ACT'), b_.eval('FLAG'), errors(a), errors(b_)), (kind, act, False, [], []))
-expect('  only 3 is thrown a size further', [off(HIT + '; SIZE = MOVES.set.BlownTransType', w).eval('SIZE') for w in (1, 2, 3)], [0, 0, 1]); expect('  an Empusa is thrown as ever, whatever is picked', [off('GAVE = ' + HIT, w, kind='app.Em0100').eval('GAVE') for w in (1, 2, 3)], [4, 4, 4])
-ARC = 'local at = MOVES.foe; at.node, at.motion = "Damages.DamageDownFaceDown", 503; TOP, WAY = 0, {}; for i = 1, 60 do rides(1); TOP = math.max(TOP, at.y); WAY[i] = { at.y, at.z }; if i == 10 then LIMP = at.limp(); FLEW = MOVES.fly & 2 end end'
-for dt, way, top in ((False, 5.7, .75), (True, 9.6, 1.1)):
-    L = off(HIT, 1, dt, then=ARC); down = [i for i in range(1, 61) if L.eval(f'WAY[{i}][1]') > 0]
-    expect('1: an arc%s: height, way, frames off the floor' % (' in Devil Trigger' if dt else ''), (abs(L.eval('TOP') - top) < .03, abs(L.eval('MOVES.foe.z - Z') - way) < .5, 20 <= len(down) <= 23, down == list(range(down[0], down[-1] + 1)), errors(L)), (True, True, True, True, []))
-expect('  held as in the ride, and flying for the game', (L.eval('LIMP'), L.eval('FLEW')), ('R_Shin L_Shin Neck Head R_UpperArm R_WeaponHand L_UpperArm L_WeaponHand', 2)); expect('  then let go', L.eval('MOVES.fly') & 2, 0)
-L = off(HIT, 1, then='MOVES.walls = function(x, z) return z > Z + 3 end; ' + ARC); expect('  a wall: she comes down before it', (1 < L.eval('MOVES.foe.z - Z') < 2.2, abs(L.eval('MOVES.foe.y')) < .01, errors(L)), (True, True, []))
-L = off(HIT, 1, then='MOVES.solid = function(x, z) return z > Z + 2 and -2 or 0 end; ' + ARC); expect('  a drop: down there', (round(L.eval('MOVES.foe.y'), 1), errors(L)), (-2, []))
-L = off(HIT, 1, then='rides(3); MOVES.foe.node = "Damages.DamageWall"; rides(2); A = MOVES.foe.z; rides(5)'); expect('  another state: it lets go of her', (L.eval('MOVES.foe.z == A'), errors(L)), (True, []))
-BOUNCE = 'local at = MOVES.foe; rides(1); at.node, at.motion = "Damages.DamageSlam", 301; rides(5); A = at.z; rides(5); B = at.z; at.motion = 303; rides(20); C = at.z; rides(5); D = at.z; at.node, at.motion = "Damages.DownLoopFaceDown", 501; rides(20); E = at.z; rides(5); F = at.z'
-for dt, way in ((False, 4.9), (True, 8.4)):
-    L = off(HIT, 2, dt, then=BOUNCE); expect('2: on along the way, braked, %.1f m in all%s' % (way, ' in Devil Trigger' if dt else ''), (abs(L.eval('F - Z') - way) < .35, L.eval('B - A') > L.eval('D - C') * 2, L.eval('F == E'), errors(L)), (True, True, True, []))
-L = off(HIT, 3, then='rides(3); MOVES.foe.node = "Damages.DamageBlown"; A = MOVES.foe.z; rides(20)'); expect('3: the flight is the game\'s', (L.eval('MOVES.foe.z == A'), L.eval('scaled(MOVES.foe, 1.0)'), errors(L)), (True, 1, []))
-for way in (1, 2, 3):
-    L = off(HIT, way, then='MOVES.dt = 0; A = MOVES.foe.z; rides(5)'); expect(f'{way}: the hit stop: she stands still', (abs(L.eval('MOVES.foe.z - A')) < .01, errors(L)), (True, []))
-    L = off(HIT, way, held=1, then='rides(90)'); expect('  Jump still held: no new ride', (len([x for x in L.eval('LOG').values() if 'ride: on app' in x]), L.eval('MOVES.node') == P, errors(L)), (1, False, []))
+print('-- the leap off a Judecca')
+def off(what, dt=False, kind='app.Em0002', then='', held=0):      # held: Jump stays down after the leap
+    L = onto(n=60, foe=f'angelo("{kind}")' if kind == 'app.Em0601' else f'hell("{kind}", true)', before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1' if dt else '')
+    L.execute('MOVES.onleap = function() ' + what + ' end; RAW = 0; rides(70); RAW = 0x20; rides(1); RAW = ' + ('0x20' if held else '0') + '; ' + then); return L
+HIT = 'GAVE = reaction(MOVES.foe, "kick", -1); SIZE = MOVES.set.BlownTransType'
+for dt, kind, size, part in ((False, 'app.Em0002', 1, .83), (True, 'app.Em0002', 1, 1), (False, 'app.Em0100', 0, 1), (True, 'app.Em0100', 2, 1), (False, 'app.Em0601', 0, .79), (True, 'app.Em0601', 0, 1)):
+    L = off(HIT, dt, kind, 'rides(2); MOVES.foe.node = "Damages.DamageBlown"; rides(3)'); expect('%s%s: thrown, the size of the flight, the part of it' % (kind, ' in Devil Trigger' if dt else ''), (L.eval('GAVE'), L.eval('SIZE'), round(L.eval('scaled(MOVES.foe, 1.0)'), 2), errors(L)), (4, size, part, []))
+L = off(HIT, then='rides(2); local at = MOVES.foe; at.node, at.motion = "Damages.DamageBlown", 200; rides(20); at.node, at.motion = "Damages.DamageBlownFaceDownLand", 202; rides(1); Z = at.z; for _ = 1, 49 do at.z = at.z + .1; rides(1) end'); expect('  her landing slides 4.9 m, 2.5 are left', (abs(L.eval('MOVES.foe.z - Z') - 2.5) < .12, errors(L)), (True, []))
+L = onto(n=60, foe='hell("app.Em0002", true)'); L.execute('MOVES.onleap = function() ' + HIT + ' end; RAW = 0; rides(70); RAW = 0x20; rides(90)'); expect('Jump held through the leap, she still lies there: no new ride', (len([x for x in L.eval('LOG').values() if 'ride: on app' in x]), L.eval('MOVES.node') == P, errors(L)), (1, False, []))
 L = onto(n=60, foe='antenora(true); MOVES.foe.blade = { 0, 1, 0 }'); L.execute('rides(60)'); expect('a blade that points up makes no sparks', (L.eval('MOVES.sparks'), errors(L)), (None, []))
 L = onto(foe='MOVES.foe.e.get_type_definition = function() return { get_full_name=function() return "app.Em0200" end } end'); expect('no ride: a Riot', L.eval('MOVES.node'), 'BaseMove.Wait')
 L = onto(n=60); L.execute('RESET()'); expect('scripts reset: the lists as before', L.eval('MOVES.ignore.dante.demon'), None)

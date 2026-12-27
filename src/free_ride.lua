@@ -21,7 +21,8 @@ local WORTH, CONE, STEEP, SEES = 50.0, 45.0, 60.0, 30.0    -- damage of each; it
 local FIREWORKS, ROOM = 64, 1.0                          -- app.ShellID.CA_Fireworks; it leaves so far before his chest, as with Capcom
 local GUNS = { [1] = { name = "Fireworks", spin = 6, shots = { { 6.0, 2.0 }, { 19.0, -54.0 }, { 33.0, 27.0 }, { 44.0, -170.0 }, { 58.0, 4.0 } }, rumble = 6,
     marks = { { 12.0, "SND_AUTO_PL0100_V_SP_ATK_FIREWORKS", true }, { 41.0, "SND_MOT_PL0100_MVMT_GUN_PUTAWAY03" }, { 51.0, "SND_MOT_PL0100_MVMT_WP01_003_TURN_COYOTE1" }, { 61.0, "SND_MOT_PL0100_MVMT_WP01_003_TURN_COYOTE2" }, { 76.0, "SND_MOT_PL0100_MVMT_WP01_003_PUTAWAY_COYOTE" } },
-    starts = function(d) T.gunOf(d, "app.WeaponCoyoteA"):call(T.FULL:gsub("setActionFullName", "setAction"), sdk.create_managed_string("FireWorks"), 0, 3.0, 0.0, 2, 0, true, true, false, 0) end,      -- the twirl is the gun's own motion
+    starts = function(d) T.gunOf(d, "app.WeaponCoyoteA"):call(T.FULL:gsub("setActionFullName", "setAction"), sdk.create_managed_string("FireWorks"), 0, 0.0, 0.0, 2, 0, true, true, false, 0) end,      -- the twirl is the gun's own motion
+    follows = function(d, f) local l = T.gunOf(d, "app.WeaponCoyoteA"):call("get_cachedMotion"):call("getLayer", 0); if l:call("get_MotionID") == 5000 and l:call("get_Frame") < f + 2.5 then l:call("set_Frame", f + 3.0) end end,      -- it begins at 0 whatever setAction is told (log: 3 behind his arms, the barrel of the last blast pointed back)
     fires = function(d, x, y, z, at, through) T.fire(d, FIREWORKS, x, y, z, at, through, ROOM) end } }
 local FEELS, HIGH, DEEP = 1.2, 0.9, 5.0                   -- a wall so far ahead ends it, looked for at that height; a fall so deep, too
 local FALLS = 0.0054                                     -- metres a frame, more in every frame (DMC3)
@@ -259,10 +260,6 @@ local function blasts(d, s, g)                             -- the other guns: by
     local f = l:call("get_Frame"); while s.shots < #g.shots and f >= g.shots[s.shots + 1][1] do
         local n = s.shots; s.shots = n + 1; guarded("ride: blast", function()
             local x = g.shots[n + 1]; local way = r.yaw - 360.0 / ROUND * x[1] + x[2]; local best, bx, by, bz = nearest(joint(d, "Chest"), way); if best then s.aimed = s.aimed + 1 end
-            guarded("ride: test", function()      -- TEST, to be removed: does the gun twirl in step with his arms, and does the barrel point where the table says?
-                local w = T.gunOf(d, "app.WeaponCoyoteA"); local tr, gl = w:call("get_GameObject"):call("get_Transform"), w:call("get_cachedMotion"):call("getLayer", 0); local a, z = tr:call("getJointByName", "_002"):call("get_Position"), tr:call("getJointByName", "vfx_muzzle"):call("get_Position")
-                s.told = (s.told or "") .. string.format(" | %.1f: gun %d/%.1f, barrel %.0f up %.0f (table %.0f), aim %.0f", f, gl:call("get_MotionID"), gl:call("get_Frame"), wrap(math.deg(math.atan(z.x - a.x, z.z - a.z)) - yawOf(d)), math.deg(math.atan(z.y - a.y, math.sqrt((z.x - a.x) ^ 2 + (z.z - a.z) ^ 2))), x[2], wrap(math.deg(math.atan(bx, bz)) - way))
-            end)
             g.fires(d, bx, by, bz, best, r.e); if g.rumble then d:call("requestPadShake(System.UInt32)", g.rumble) end
         end)
     end
@@ -279,10 +276,11 @@ local function spins(d, l, dt)
     if not s.pushes and s.t >= SHOOTS then s.pushes = true; if not g then play(l, RIDES, 5.0) end end      -- blended over 5 frames, as in DMC3
     r.face = wrap(r.yaw - 360.0 / ROUND * s.t)
     if s.pushes and not s.pushed and s.t >= SHOOTS + PUSHES then s.pushed = true; sound(d, WHOOSH); if not r.air then guarded("ride: dust", dust, START) end end
+    if g and l:call("get_MotionID") == r.which then guarded("ride: twirl", g.follows, d, l:call("get_Frame")) end
     if g then for _, m in ipairs(g.marks) do if was < m[1] and s.t >= m[1] then sound(d, m[2], m[3] and FACE or nil) end end end
     if s.t >= WHOLE then
         if g then play(l, RIDES, 8.0, WHOLE - SHOOTS) end      -- on where the push has got to, his hands empty
-        say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); if s.told then say("test%s", s.told) end; r.spin, r.face = nil, r.yaw
+        say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw
     end
 end
 

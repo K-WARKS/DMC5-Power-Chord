@@ -37,6 +37,7 @@ local function shape(e, up) local x = KINDS[T.kindOf(e)]; return up and x[1] or 
 local NOFALL, FLY = 0x1000000000, 0x2                     -- PlayerStatusTmp.NoAutoFall: the game doesn't start his fall; TempStatus.Fly: nor the body's
 
 local r = nil                                            -- the ride: { d, e, at, hc, phase = ask, land, ride, kick; ... }
+local tossed, watch = nil, nil                           -- the ride of a body that is on its way from the leap, thrown by us (toss); CHECK, for tests: what becomes of it
 local flip = nil                                         -- { d, t }: the leap has begun, its motion has not
 local last, before = nil, nil                            -- his height a frame ago, his place
 local function say(fmt, ...) T.log(string.format("ride: " .. fmt, ...)) end
@@ -73,15 +74,15 @@ local LIMP = {}; for _, n in ipairs({ "Neck", "Head", "L_UpperArm", "L_Forearm",
 local hashes = {}
 local function hash(n) hashes[n] = hashes[n] or sdk.find_type_definition("via.murmur_hash"):get_method("calc32(System.String)"):call(nil, n) & 0xFFFFFFFF; return hashes[n] end
 sdk.hook(sdk.find_type_definition("app.EnemyRagdoll"):get_method("updateRagdollSequence"), function(args)
-    local store = thread.get_hook_storage(); store.rag = nil; if not r or r.sent then return end
+    local store = thread.get_hook_storage(); store.rag = nil; local h = r and (not r.sent or r.leaps == 1) and r or tossed; if not h then return end
     guarded("ride: ragdoll", function()
-        local g = sdk.to_managed_object(args[2]); local e = g:call("get_cachedEnemy"); if not e or e:get_address() ~= r.at then return end
+        local g = sdk.to_managed_object(args[2]); local e = g:call("get_cachedEnemy"); if not e or e:get_address() ~= h.at then return end
         g:call("get_track"):set_field("BlendWeight", 1.0); g:set_field("setStates", hash("DynamicStates")); store.rag = g      -- for this one frame, the game takes it back
     end)
 end, function(x)
-    local g = thread.get_hook_storage().rag; if not g or not r then return x end
+    local g, h = thread.get_hook_storage().rag, r or tossed; if not g or not h then return x end
     guarded("ride: limbs", function()
-        local weight = math.max(0.0, 1.0 - r.f / SNAP); g = g:call("get_cachedRagdoll")      -- in the trunk the physics fades out while it snaps into his line
+        local weight = math.max(0.0, 1.0 - h.f / SNAP); g = g:call("get_cachedRagdoll")      -- in the trunk the physics fades out while it snaps into his line
         for i = 0, g:call("get_NumRigidBodies") - 1 do local n = g:call("getJointName", i); if i > 0 or n == "Hip" then local free = LIMP[n] == true; g:call("setStates", i, free and FALLS_FREE or FOLLOWS); g:call("setBlendWeights", i, free and 1.0 or weight) end end      -- 0 is the box round the standing demon, but Hell Antenora has none: there it is her hip
     end)
     return x
@@ -178,7 +179,7 @@ end
 local function under(d)
     local p = d:call("get_position"); local best, near, why = nil, SIDE, nil
     each(function(e)
-        if not KINDS[T.kindOf(e)] or T.down(e) ~= true and not rises(e) then return end
+        if not KINDS[T.kindOf(e)] or T.down(e) ~= true and not rises(e) or tossed and tossed.at == e:get_address() then return end
         local up = p.y - e:call("get_position").y; if up < -0.2 or up > 1.7 then return end
         local far = T.place(e, p); if far <= near then best, near = e, far elseif far < 2.0 then why = far end
     end)
@@ -209,7 +210,7 @@ end
 
 -- the leap: the stomp's kick with less damage, asked for from here, and the game's jump backwards
 local function leap(why)
-    r.phase, r.why, r.tries = "kick", why, 0; r.rammed = T.unram(); if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; T.arm(r.d, r.e, BLOW)
+    r.phase, r.why, r.tries = "kick", why, 0; r.rammed = T.unram(); if r.spun then r.spin, r.face = nil, r.yaw; turn(r.d, r.yaw); r.d:call("set_position", Vector3f.new(r.x, r.y, r.z)); drag(1.0) end; r.leaps = r.bounces and T.leaps() or nil; T.arm(r.d, r.e, BLOW, r.leaps == 3)
     for _, k in ipairs({ "inertiaVector", "inertiaVectorNew", "inertiaVectorReserved", "inertiaTmp" }) do guarded("ride: " .. k, function() r.d:call("set_" .. k, Vector3f.new(0.0, 0.0, 0.0)) end) end      -- else he takes the ride's way with him
     guarded("ride: jumps", function() r.d:call("clearJumpStatus", true) end)
     r.d:call(T.FULL, sdk.create_managed_string(BACK), 0, 0.0, 3.0, 2, 0, true, true, false, 0); flip = { d = r.d, t = 0 }; guarded("ride: off", off)
@@ -276,12 +277,36 @@ local function ride(d, l, dt)
     if r.time - r.spent >= LASTS and not r.spin then leap("the time is up") end
 end
 
+-- Off a Judecca the leap can't throw as off the others: Capcom's motions for that begin standing, she is 2.6 m tall and her flight is over before she is flat (K: she stands up and staggers forward). Three ways, K picks one (menu; moves.lua, HEAVIES.LEAPS):
+-- 1 thrown from here, flat as she lies and held as in the ride: on with its speed in an arc, down after AIR frames, braked in GLIDE more; 2 the game's bounce off the floor (DamageSlam), carried on from moves.lua; 3 thrown like the others, but one size further
+local AIR, GLIDE, ARC = 22.0, 16.0, { [false] = { 0.19, 0.75 }, [true] = { 0.32, 1.1 } }      -- frames; by Devil Trigger: metres a frame along the way, metres high. 4.2 m to the ground and 1.5 on it, in Devil Trigger 7.0 and 2.6
+local function toss(x)
+    local a = ARC[T.devil(x.d) == true]; x.n, x.v, x.h, x.up, x.pull, x.slid, x.flies = 0.0, a[1], x.y, 4.0 * a[2] / AIR, 8.0 * a[2] / (AIR * AIR), nil, true; x.lowest = x.y - DEEP; tossed = x
+end
+local function tosses()
+    local x = tossed; local dt = math.max(0.0, math.min(4.0, (x.e:call("get_deltaSec") or 0.0) * 60.0)); x.n = x.n + dt
+    if not T.lies(x.e) or x.h < x.lowest or x.slid and x.slid >= GLIDE or x.n > 240.0 then tossed, x.flies = nil, false; return end
+    local sx, sz = round(x.yaw, 0.0, 1.0); local way = x.v * (x.slid and 1.0 - x.slid / GLIDE or 1.0) * dt
+    if hits(x.x, x.h + HIGH, x.z, x.x + sx * (way + FEELS), x.h + HIGH, x.z + sz * (way + FEELS)) then x.v, way = 0.0, 0.0 end      -- a wall
+    x.x, x.z = x.x + sx * way, x.z + sz * way; local was = x.h; x.h, x.up = x.h + x.up * dt - x.pull * dt * dt / 2.0, x.up - x.pull * dt
+    local y = floor(x.x, x.z, was + HIGH, math.min(x.h, was) - (x.slid and 0.35 or 0.0))
+    if y and (x.slid or x.h <= y) then if not x.slid then x.slid, x.flies = 0.0, false; sound(x.e, THUD[x.kind] or THUD[1]) end; x.h, x.up = y, 0.0; x.slid = x.slid + dt end      -- once down it follows the floor; where that ends it falls
+    local mine = r; r = x; x.y = x.h; local ok, e = pcall(drag, 1.0); r = mine; if not ok then error(e) end
+    flag(x.e, "tempStatus", FLY)
+end
+local function watches()                                 -- CHECK
+    local x = watch; x.t = x.t + 1; local l, p = layer(x.e), x.e:call("get_position"); local s = string.format("%s %d", node(x.e):match("[^%.]*$"), l:call("get_MotionID"))
+    local hip = x.e:call("get_GameObject"):call("get_Transform"):call("getJointByName", "Hip"):call("get_Position"); x.from = x.from or { p.x, p.y, p.z }; x.top = math.max(x.top or 0.0, hip.y - x.from[2])
+    if s ~= x.last then x.last = s; x.log[#x.log + 1] = string.format("%s@%d (%.1f m, hip %.1f)", s, x.t, math.sqrt((p.x - x.from[1]) ^ 2 + (p.z - x.from[3]) ^ 2), hip.y - x.from[2]) end
+    if x.t >= 90 then watch = nil; say("CHECK leap %d: %.1f m, hip up to %.2f m: %s", x.way, math.sqrt((p.x - x.from[1]) ^ 2 + (p.z - x.from[3]) ^ 2), x.top, table.concat(x.log, " > ")) end
+end
+
 local function step()
     local d = T.dante(); if not d or d:get_address() ~= r.d:get_address() then finish("no Dante"); return end
     local n = node(r.e); if n ~= r.last then r.last = n; if #r.nodes < 30 then r.nodes[#r.nodes + 1] = string.format("%s@%d", n:match("[^%.]*$"), r.t) end end
     r.t = r.t + 1
     if r.phase == "kick" then
-        if r.sent then finish(r.why .. ", the leap sent it off") return end
+        if r.sent then local x = r; finish(x.why .. ", the leap sent it off"); if x.leaps then watch = { e = x.e, t = 0, way = x.leaps, log = {} } end; if x.leaps == 1 then toss(x); tosses() end return end
         r.tries = r.tries + 1; if r.tries > TRIES then finish(r.why .. ", the leap missed it") return end
         d:call("get_cachedHitController"):call("requestCollider", T.SET, nil); drag(1.0); return
     end
@@ -330,11 +355,13 @@ return {
     update = function(may)
         if not r and may then guarded("ride: look", look) end
         if flip and not guarded("ride: flip", function() flips(); return true end) then flip = nil end
-        if r then local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end end
+        if tossed and not guarded("ride: toss", function() tosses(); return true end) then tossed = nil end
+        if watch and not guarded("ride: check", function() watches(); return true end) then watch = nil end
+        if r then last, before = nil, nil; local ok, e = pcall(step); if not ok then say("error: %s", tostring(e)); finish("error") end end
         return r ~= nil
     end,
     -- after the motions
     late = function() if r and r.spin and r.phase == "ride" then guarded("ride: shots", shots) end end,
     -- the game's own steps ask for the flags, too
-    status = function() if r and r.phase ~= "kick" then status() end end,
+    status = function() if r and r.phase ~= "kick" then status() end; if tossed then guarded("ride: fly", flag, tossed.e, "tempStatus", FLY) end end,
     finish = finish }

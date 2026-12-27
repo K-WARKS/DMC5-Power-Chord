@@ -1,4 +1,4 @@
--- moves 48
+-- moves 49
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -50,7 +50,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, ride = true }
+local tune = { stomp = true, straight = false, time = true, ride = true, judecca = 1 }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -257,14 +257,14 @@ end
 -- Our 300 points would still throw every small one at once. So for those the hit has what Capcom gives the kick its numbers come from (555, 120 damage, and 470): 100. The one under the boot or under both is thrown all the same, whoever can be stomped can be kicked away (K)
 local NATIVE = { DmgReactionValue = 100.0 }
 local function raging(e) return e:get_field(b("systemStatus")):read_qword(0x10) & 0x400 ~= 0 end      -- SystemStatus.DevilTrigger
-local function heavy(d, e, damage)                       -- damage: the leap off the ride, which is no strike of Balrog's
+local function heavy(d, e, damage, further)              -- damage: the leap off the ride, which is no strike of Balrog's; further: thrown one size further than such a demon is
     putBack(); local u = d:call("get_cachedRequestSetCollider"):call("getRequestSetUserData(System.UInt32)", SET); if not u then error("no hit " .. SET) end; u:add_ref(); kickId = num(u:get_field("AttackID"))
     local function put(k, x) local old = num(u:get_field(k)); if old == nil then error("no field " .. k) end; if old == 0xFFFFFFFF then old = -1 end; changed[#changed + 1] = { u, k, old }; u:set_field(k, x) end
     local g = not damage and balrog(d) or nil; local burning = g ~= nil and g:call("get_isBurningMode") == true
     for k, x in pairs(HEAVY) do put(k, x * (g and k == "DamageValue" and GLOVES or 1) * (burning and BURNS[k] or 1)) end
     if burning then put("AttrElement", 0) end
     if damage then put("DamageValue", damage) else s.burning = burning end
-    if devil(d) and not HEAVIES[kindOf(e)] then put("BlownTransType", DT_THROW) end
+    if further then put("BlownTransType", devil(d) and DT_THROW or 1) elseif devil(d) and not HEAVIES[kindOf(e)] then put("BlownTransType", DT_THROW) end
     guarded("the kick is for one", alone, d, e)
 end
 
@@ -497,14 +497,15 @@ local function copyOf(u, damage)
 end
 local function newHit(from) local h = sdk.create_instance("app.HitInfo"):add_ref(); h:call(".ctor"); h:call("copy(app.HitInfo)", from); return h end
 local slide                                              -- { e, last, short, t }: a heavy one on the floor, below. Or { e, v, x, z, n }: one that bounces, on its way (HEAVIES.COAST)
--- A lying Judecca can't be thrown: Capcom's motions for that begin standing (hers: head 2.6 m up, the first 16 frames over 2 m), and hers is a short flight, over after 21. K saw her stand up and stagger forward. So the leap does to her what Capcom has for a hard blow on one that lies, DownBound: it bounces off the floor and falls flat again (DamageSlam, 301 and 303).
--- That goes straight up; the way comes from here: on with the speed of the ride, braked evenly, 4.9 m in all like the other heavy ones (HEAVIES), in Devil Trigger 8.4 (S)
-HEAVIES.COAST = { type = 14, act = 5, frames = 39.0, [false] = 0.25, [true] = 0.43 }      -- DamageTypeEnum and DamageActTypeEnum.DownBound; metres a frame at the start
+-- What the leap off a Judecca does to her, three ways for K to pick (free_ride.lua, toss): the type of the hit and its answer (DamageTypeEnum, DamageActTypeEnum): 1 DownBound, which on one that lies is only a flinch (DamageDownFaceDown); 2 Slam, the bounce (DamageSlam); 3 Blown.
+-- The bounce goes straight up; its way comes from here (COAST): on with the speed of the ride, braked evenly, 4.9 m in all like the other heavy ones (HEAVIES), in Devil Trigger 8.4 (S)
+HEAVIES.LEAPS = { { 14, 5 }, { 6, 6 }, { 4, 11 } }
+HEAVIES.COAST = { frames = 39.0, [false] = 0.25, [true] = 0.43 }      -- metres a frame at the start
 -- the kick has hit it, or the leap off the ride (h: which of the two)
 local function away(h, info)
     land(); h.sent = true; slide = nil
-    fly = { e = h.e, d = h.d, hc = h.hc, t = 0, at = h.at, met = {}, passed = {}, from = h.e:call("get_position"), short = not h.bounces and not devil(h.d) and HEAVIES[kindOf(h.e)] or nil, air = not h.bounces and air(kindOf(h.e), devil(h.d)) or nil, bounces = h.bounces }
-    if h.bounces then local a = math.rad(h.yaw); slide = { e = h.e, v = HEAVIES.COAST[devil(h.d) == true], x = math.sin(a), z = math.cos(a), n = 0.0 } end
+    fly = { e = h.e, d = h.d, hc = h.hc, t = 0, at = h.at, met = {}, passed = {}, from = h.e:call("get_position"), short = not h.leaps and not devil(h.d) and HEAVIES[kindOf(h.e)] or nil, air = not h.leaps and air(kindOf(h.e), devil(h.d)) or nil, h = h }
+    if h.leaps == 2 then local a = math.rad(h.yaw); slide = { e = h.e, v = HEAVIES.COAST[devil(h.d) == true], x = math.sin(a), z = math.cos(a), n = 0.0 } end
     guarded("copy of the kick", function() blow = copyOf(info:call("get_AttackUserData")); fly.hit = newHit(info) end)
     if h == s then guarded("strike", strike) end
 end
@@ -513,8 +514,6 @@ local function slides()
     local x = slide
     if x.v then
         local dt = math.max(0.0, math.min(4.0, (x.e:call("get_deltaSec") or 0.0) * 60.0)); x.n = x.n + dt
-        guarded("check", function() local n, p = node(x.e):match("[^%.]*$"), x.e:call("get_position"); local hip = x.e:call("get_GameObject"):call("get_Transform"):call("getJointByName", "Hip"):call("get_Position").y; x.from = x.from or p; x.log = x.log or ""; x.top = math.max(x.top or 0.0, hip - x.from.y); if n ~= x.node then x.node = n; x.log = x.log .. string.format(" %s@%.0f", n, x.n) end
-            if x.n >= HEAVIES.COAST.frames or n:find("GetUp") then say("CHECK the bounce: %.1f m, hip up to %.2f m,%s", math.sqrt((p.x - x.from.x) ^ 2 + (p.z - x.from.z) ^ 2), x.top, x.log) end end)
         if x.n >= HEAVIES.COAST.frames or x.n > 6.0 and not (lies(x.e) or node(x.e):find("DamageSlam", 1, true)) then slide = nil; return end
         local q, way = x.e:call("get_position"), x.v * (1.0 - x.n / HEAVIES.COAST.frames) * dt; x.e:call("set_position", Vector3f.new(q.x + x.x * way, q.y, q.z + x.z * way)); return
     end
@@ -582,7 +581,7 @@ local function swell(f)
     if armed(f.e) then local x = num(f.e:get_field("TimerExplode")); f.e:set_field("TimerExplode", math.min(FUSE, x < FUSE and x + 1.0 / 60.0 or x)) end
 end
 local function follow()
-    local f = fly; f.t = f.t + 1; local n = node(f.e); local up = n:find("%.DamageBlown$") ~= nil or f.bounces and n:find("%.DamageSlam$") ~= nil and f.e:call("get_cachedMotion"):call("getLayer", 0):call("get_MotionID") ~= 303; local q = f.e:call("get_position"); local vx, vz = f.last and q.x - f.last.x or 0.0, f.last and q.z - f.last.z or 0.0; local moved = math.sqrt(vx * vx + vz * vz); f.last = q
+    local f = fly; f.t = f.t + 1; local n = node(f.e); local up = n:find("%.DamageBlown$") ~= nil or f.h.flies == true or f.h.leaps == 2 and n:find("%.DamageSlam$") ~= nil and f.e:call("get_cachedMotion"):call("getLayer", 0):call("get_MotionID") ~= 303; local q = f.e:call("get_position"); local vx, vz = f.last and q.x - f.last.x or 0.0, f.last and q.z - f.last.z or 0.0; local moved = math.sqrt(vx * vx + vz * vz); f.last = q
     if up then f.seen = true elseif f.seen then if not f.down and f.short and not f.stop and lands(f.e) then slide = { e = f.e, last = q, short = f.short, t = 0 } end; f.down = true end                             -- down: it has touched the ground and slides
     swell(f); if f.down and boom(f, node(f.e):find("DamageWall", 1, true) and "a wall" or "on the ground") then slide = nil; return end
     if not f.seen and f.t > 12 then say("%s was kicked and doesn't fly: %s", kindOf(f.e), node(f.e)); land(); return end
@@ -691,7 +690,7 @@ local free = (function(...)
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
      kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
-    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
+    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, leaps = function() return tune.judecca end, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
@@ -774,7 +773,7 @@ end, function(r)
         elseif kind > 0 and (by or h.phase ~= "kick" and (kind > 2 or devil(h.d))) then give = 0
         elseif not by and h.phase == "kick" and #changed > 0 and (kind == HEAVY.DamageTypeBlown or num(info:call("get_AttackUserData"):get_field("AttackID")) == kickId) then
             if kind ~= HEAVY.DamageTypeBlown then say("%s would answer the kick with %d", kindOf(h.e), kind) end
-            thrown = { info:get_address(), h.bounces and HEAVIES.COAST.act or 11 }; give = h.bounces and HEAVIES.COAST.type or HEAVY.DamageTypeBlown; away(h, info)
+            local how = HEAVIES.LEAPS[h.leaps or 3]; thrown = { info:get_address(), how[2] }; give = how[1]; away(h, info)
         end
         return give or false
     end)
@@ -870,6 +869,7 @@ return {
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.ride = imgui.checkbox("Free Ride: land on a Hell Caina that lies with Jump held (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
+        c, tune.judecca = imgui.combo("Free Ride, for K to pick: the leap off a Hell Judecca", tune.judecca, { "1 thrown flat, by the script", "2 the game's bounce off the floor", "3 thrown like the others, further" }); ch = ch or c
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         tests.menu()
         c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)

@@ -334,10 +334,11 @@ local function spins(d, l, dt)
     if g then for _, m in ipairs(g.marks) do if was < m[1] and s.t >= m[1] then if type(m[3]) == "string" then clank(m[3], m[2]) else sound(d, m[2], m[3] and FACE or nil) end end end end
     if s.t >= WHOLE then
         if g then rides(l, 8.0, WHOLE - SHOOTS) end      -- on where the push has got to
-        say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw
+        say("spin over%s: %d shots, %d of them at demons, %d hits", g and " with " .. g.name or "", s.shots, s.aimed, T.hits()); r.spin, r.face = nil, r.yaw; if T.forever() then r.spun, r.pressed = nil, false end
     end
 end
 
+local AGES, YOUNG = 130.0, 70.0                          -- the ride's pose hardly moves between these frames of its motion
 local function ride(d, l, dt)
     local pad = d:get_field(b("padInput"))
     if pad:get_field(b("buttonTriggerFlags")) & T.jump() ~= 0 then leap("Jump"); return end
@@ -365,7 +366,8 @@ local function ride(d, l, dt)
     else r.air = r.air or r.y; r.y = r.y - step; r.deep = math.max(r.deep, r.air - r.y); if r.air - r.y > DEEP then leap("too deep"); return end end
     guarded("ride: trail", trail, r.time - dt)
     if r.time >= PUSHES then local mx, mz = round(r.face, 0.0, REACHES); local stands = guarded("ride: rams", T.knocks, Vector3f.new(r.x + mx, r.y, r.z + mz), sx * way, sz * way); if stands then leap(stands .. " stands it"); return end end
-    if r.time - r.spent >= LASTS and not r.spin and not (r.pressed and not r.spun and r.hold.up) then leap("the time is up") end
+    if T.forever() then if not r.spin and l:call("get_MotionID") == r.which and l:call("get_Frame") >= AGES then rides(l, 12.0, YOUNG) end      -- before the motion is over, and his state with it
+    elseif r.time - r.spent >= LASTS and not r.spin and not (r.pressed and not r.spun and r.hold.up) then leap("the time is up") end
 end
 
 local function step()

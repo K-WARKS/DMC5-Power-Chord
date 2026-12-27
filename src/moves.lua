@@ -1,4 +1,4 @@
--- moves 60
+-- moves 61
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -51,7 +51,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, ride = true }
+local tune = { stomp = true, straight = false, time = true, ride = true, longStomp = false, longRide = false }      -- the last two: K's cheats, no end to the stomp and the ride
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -153,7 +153,6 @@ local function place(e, p)
     return far, mx, mz, false, h, c
 end
 
-local endless = false                                     -- for tests (menu): he stays and shoots by himself
 local settling = false                                    -- one within reach is about to lie: a mashed button isn't Twosome Time then
 -- Does it lie there for him? how far, how many degrees off; else nil, why not, how far
 local function near(d, e)
@@ -466,17 +465,16 @@ local function step()
     f = f - s.lead
     if s.phase ~= "kick" then
         if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & A.Style ~= 0 then s.pressed = true; s.presses = s.presses + 1 end
-        local gone = not down and "it lies no more: " .. n or not hold() and "thrown away" or s.phase == "shot" and not endless and s.e:call("get_hp") <= 1.5 and "the rest is the kick's"
+        local gone = not down and "it lies no more: " .. n or not hold() and "thrown away" or s.phase == "shot" and not tune.longStomp and s.e:call("get_hp") <= 1.5 and "the rest is the kick's"
         if gone and (s.phase == "shot" or f >= THERE) then say("kick at once, %s", gone); kick(d, l)
         elseif s.phase == "foot" then if f >= PLANTED then shoot(d, l) end
         else
             if not s.fired and f >= (s.lead > 0 and FIRST or FIRES) then s.fired = true; guarded("shot", fire) end
             if s.lead > 0 and BURST[s.burst + 1] and f >= BURST[s.burst + 1] then s.burst = s.burst + 1; guarded("right gun", fireRight) end
-            if endless then s.pressed = true end
             s.on = (s.on or 0) + 1
             if s.fired and s.pressed and f >= (s.lead > 0 and ROUND or SOONEST) then
                 local rank = guarded("rank", function() return num(sdk.get_managed_singleton("app.StylishManager"):call("get_stylishRank")) end) or 0
-                if s.on >= (TIME[rank] or TIME[0]) and not endless then kick(d, l) else s.pressed = false; shoot(d, l) end
+                if s.on >= (TIME[rank] or TIME[0]) and not tune.longStomp then kick(d, l) else s.pressed = false; shoot(d, l) end
             elseif f >= LAST then kick(d, l) end
         end
     else
@@ -632,7 +630,9 @@ local tests = (function()
         if not p:call("instantiate(via.vec3)", Vector3f.new(q.x + math.sin(a) * 5.0, q.y, q.z + math.cos(a) * 5.0)) then say("no %s: not made", ordered[1][1]) end
         table.remove(ordered, 1)
     end
+    local key = false                                    -- F9: the nearest one down, for recording
     return { update = function()
+        local now = reframework:is_key_down(0x78); if now and not key then felling = true end; key = now
         if felling then guarded("fell", fell) end
         if weakening then guarded("weaken", weaken) end
         if enraging then guarded("enrage", enrage) end
@@ -640,7 +640,7 @@ local tests = (function()
         if #ordered > 0 and not guarded("spawn", function() deliver(); return true end) then ordered, waited = {}, 0 end
     end, menu = function()
         local c; c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
-        imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
+        imgui.same_line(); if imgui.button("knock the nearest one down (F9)") then felling = true end
         imgui.same_line(); if imgui.button("onto its back") then felling = "back" end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
         imgui.same_line(); if imgui.button("Devil Trigger for it") then enraging = true end
@@ -649,7 +649,7 @@ end)()
 
 -- The ridden body rams whom it meets on its way (K: 50 damage, else as the kicked body does): the same made-up hit, but no kick has been there to copy it from, so Dante's half of it is made here, too
 local riding = (function()                                -- parts of their own again: 200 locals
-    local RAM = 50.0
+    local RAM, AGAIN = 50.0, 120
     local rams                                           -- { d, e, hit, met, passed, r, t, n }
     local function unram() local f = rams; rams = nil; if f then for _, x in ipairs(f.passed) do guarded("war", war, x[1], x[2], x[3]) end end return f and f.n or 0 end
     local function ram(d, e)
@@ -665,7 +665,7 @@ local riding = (function()                                -- parts of their own 
         f.t = f.t + 1; local mine, wall = spots(f.e, LIMBS), nil; mine[#mine + 1] = Vector3f.new(q.x, q.y + 0.5, q.z)
         each(function(o)
             local id = o:get_address(); if wall or id == f.e:get_address() then return end
-            local m = f.met[id]
+            local m = f.met[id]; if m and tune.longRide and f.t - m.t > AGAIN then f.met[id], m = nil, nil end      -- a ride without an end meets them more than once
             if not m then
                 local far, at = between(mine, spots(o, BODY), o:call("get_position").y); local near = math.max(MEETS, radius(o) + f.r + 0.4); if far > near + 1.8 then return end
                 if not f.passed[id] then f.passed[id] = true; o:add_ref(); f.passed[#f.passed + 1] = { f.e, o, truce(f.e, o) }; f.passed[#f.passed + 1] = { f.d, o, truce(f.d, o) } end
@@ -682,7 +682,7 @@ local worths, struck = {}, 0                              -- bullets with a dama
 -- Free Ride (src/free_ride.lua)
 local free = (function(...)
 --@@FREE_RIDE@@
-end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
+end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end, forever = function() return tune.longRide end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
     fire = function(d, id, x, y, z, at, through, before, half) bullet(d, id, "Chest", x, y, z, at, through, nil, nil, 1.0, before, half) end,      -- 1.0: nothing changed, but its hits are counted
     workOf = workOf, gunOf = function(d, type) for _, k in ipairs({ "weaponL_00", "weaponL_01" }) do local w = d:get_field(b(k)); w = w and w:get_field("Obj"); if w and w:get_type_definition():get_full_name() == type then return w end end error("no " .. type) end,
@@ -878,8 +878,10 @@ return {
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.ride = imgui.checkbox("Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo, or Baphomet (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
+        imgui.text("Cheats:")
+        c, tune.longStomp = imgui.checkbox("  Infinite Wild Stomp: no time limit as long as you keep tapping; stop, and he kicks", tune.longStomp); ch = ch or c
+        c, tune.longRide = imgui.checkbox("  Infinite Free Ride: no time limit, spin as often as you like; Jump, a wall or a long drop ends it", tune.longRide); ch = ch or c
         tests.menu()
-        c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)
         if ch then json.dump_file(FILE, tune) end
         imgui.tree_pop()
     end }

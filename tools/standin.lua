@@ -40,6 +40,7 @@ sdk = { find_type_definition=td, to_managed_object=function(x) return x end, to_
   get_managed_singleton=function(n) if n=="app.PlayerManager" then return obj(n, {}, { get_manualPlayer=function() return DANTE end }) end; if n=="app.SaveDataManager" then return SAVE end; if n=="app.GameManager" then return GM end end,
   call_native_func=function(s,t,m) if s == "via.SceneManager" then return nil end return { call=function(_,k) assert(k=="get_WheelDelta", k) return WHEEL end } end }
 ValueType = { new=function(t) return { type=t.get_full_name(), set_field=function(o,k,v) assert(k=="w" or k=="h"); o[k]=v end } end }
+reframework = { is_key_down=function(_, k) return KEYDOWN == k end }
 thread = { get_hook_storage=function() return S end }
 re = { on_frame=function(f) FRAME=f end, on_draw_ui=function(f) MENU=f end, on_pre_application_entry=function() end, on_application_entry=function(n,f) ENTRY[n]=f end }
 log = { info=function(x) LOG[#LOG+1]=x end }; Vector3f, Vector4f = { new=function() end }, { new=function() end }

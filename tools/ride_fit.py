@@ -11,7 +11,8 @@ SHAPES = {30: dict(name='Antenora_Back', demon='antenora', lies=601, ahead=.12, 
           60: dict(name='Empusa_Back', demon='empusa', lies=601, ahead=-.50, most=0), 70: dict(name='Empusa_Front', demon='empusa', lies=501, ahead=-.40, most=0),
           80: dict(name='RedEmpusa_Back', demon='red', lies=601, ahead=-.35, most=0), 90: dict(name='RedEmpusa_Front', demon='red', lies=501, ahead=-.40, most=0),
           100: dict(name='Judecca_Front', demon='judecca', lies=501, ahead=-.15, most=0),
-          110: dict(name='Baphomet_Back', demon='baphomet', lies=601, ahead=-.45, most=0), 120: dict(name='Baphomet_Front', demon='baphomet', lies=501, ahead=.20, most=20)}
+          110: dict(name='Baphomet_Back', demon='baphomet', lies=601, ahead=-.45, most=0), 120: dict(name='Baphomet_Front', demon='baphomet', lies=501, ahead=-.35, most=25),
+          130: dict(name='Baphomet_Front_A', demon='baphomet', lies=501, ahead=-.20, most=25), 140: dict(name='Baphomet_Front_C', demon='baphomet', lies=501, ahead=-.50, most=25)}      # CHECK: 130 and 140 are for K to pick from
 own = BODY['bi'][np.arange(len(BODY['bi'])), BODY['bw'].argmax(1)]; SOLE = {s: np.array([x in (s + 'Foot', s + 'Toe', s + 'Foot_twist') for x in BODY['names']])[own] for s in ('R_', 'L_')}
 JOINTS = {'R_': (17, 18), 'L_': (21, 22)}                 # DMC3's ankle and toe
 

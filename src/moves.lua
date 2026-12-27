@@ -1,4 +1,4 @@
--- moves 51
+-- moves 52
 -- DMC3's moves for Dante, only in the private build: build.py puts this file into dante_power_chord.lua as one function, which gives back { wants, menu }. It uses getDante, L and A from there.
 -- Needs pl0100_pc_moves.motlist / .motbank (tools/build_moves.py): bank 390.
 --
@@ -51,7 +51,7 @@ local TIME = { [0] = 120, 120, 120, 120, 180, 180, 240, 240 }      -- frames to 
 local WHOOSH, SHOUT = { 0x82FA4CFC, 10.0, "via.wwise.WwiseContainer" }, { 0x689EFD48, 9.0, "app.WwiseFacialController" }
 
 local FILE = "dante_power_chord_moves.json"
-local tune = { stomp = true, straight = false, time = true, ride = true }
+local tune = { stomp = true, straight = false, time = true, ride = true, baphomet = 2 }
 do local c = json.load_file(FILE); if c then for k, v in pairs(tune) do if type(c[k]) == type(v) then tune[k] = c[k] end end end end
 
 local failed = {}
@@ -602,9 +602,10 @@ local tests = (function()
     local weakening = false
     local felling, kept = false, nil                       -- kept: a Hellbat felled that way stays down for ten seconds, by itself it would get up at once
     local function fell()
-        felling = false; local d = getDante(); if not d then return end
+        local back = felling == "back"; felling = false; local d = getDante(); if not d then return end
         local p = d:call("get_position"); local best, far = nil, 10.0; each(function(e) local q = e:call("get_position"); local f = math.sqrt((q.x - p.x) ^ 2 + (q.z - p.z) ^ 2); if f < far then best, far = e, f end end)
-        if best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, 600 } end end
+        if best and back then if best:call("get_cachedMotion"):call("hasMotion(System.UInt32, System.UInt32)", 2, 600) then best:call(FULL, sdk.create_managed_string("Damages.CollapseFaceUp"), 0, 0.0, 3.0, 2, 0, true, true, false, 0) else say("%s never falls on its back", kindOf(best)) end
+        elseif best then best:call("setAction(app.Enemy.ActionEnum, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve, System.Boolean)", 3010, 0, 0.0, 10.0, 1, 0, false); if hellbat(best) then best:add_ref(); kept = { best, 600 } end end
     end
     local function keep() local e = kept[1]; kept[2] = kept[2] - 1; if kept[2] <= 0 or s and s.at == e:get_address() or fly then if not s and not fly then release(e) end; kept = nil else flag(e, true) end end
     -- and one that leaves the nearest one with next to no health
@@ -638,6 +639,7 @@ local tests = (function()
     end, menu = function()
         local c; c, pick = imgui.combo("##demon", pick, names); imgui.same_line(); if imgui.button("For tests: put it before me") then ordered[#ordered + 1] = ZOO[pick] end
         imgui.same_line(); if imgui.button("knock the nearest one down") then felling = true end
+        imgui.same_line(); if imgui.button("onto its back") then felling = "back" end
         imgui.same_line(); if imgui.button("20 health for it") then weakening = true end
         imgui.same_line(); if imgui.button("Devil Trigger for it") then enraging = true end
     end }
@@ -681,7 +683,7 @@ local free = (function(...)
 end)({ log = L, guarded = guarded, b = b, num = num, node = node, wrap = wrap, yawOf = yawOf, turn = turn, joint = joint, each = each, dante = getDante, jump = function() return A.Jump end, gun = function() return A.AttackL end, devil = devil, chestOf = chestOf, hidden = hidden, hits = function(from) if from then struck = 0 end return struck end,
     shoot = function(d, left, x, y, z, at, through, damage, bang) bullet(d, left and EBONY or IVORY, left and "L_WeaponHand" or "R_WeaponHand", x, y, z, at, through, damage, bang) end,
      kindOf = kindOf, down = down, lies = lies, lands = lands, onBack = onBack, place = place, ready = ready,
-    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
+    ram = riding.ram, knocks = riding.knocks, unram = riding.unram, truce = truce, war = war, putBack = putBack, arm = heavy, pick = function() return tune.baphomet end, land = function() land() end, FULL = FULL, STATE = STATE, POSE_BANK = POSE_BANK, POSE = POSE, BANK = BANK, SET = SET })
 -- the demon under his boot or under both
 local function held() return s or free.holds() end
 re.on_pre_application_entry("UpdateBehavior", function() free.status() end)
@@ -860,6 +862,7 @@ return {
         c, tune.stomp = imgui.checkbox("Wild Stomp: Gunslinger action with Ebony & Ivory next to a demon that lies (locked on: only that one)", tune.stomp); ch = ch or c
         c, tune.straight = imgui.checkbox("  Straight Shot: the kick goes exactly where he looks, without turning to a demon within 45 degrees", tune.straight); ch = ch or c
         c, tune.ride = imgui.checkbox("Free Ride: land with Jump held on a downed Hell Caina, Antenora or Judecca, Empusa, Red Empusa, Scudo or Proto Angelo, or Baphomet (Shoot: the spin; Jump again: off)", tune.ride); ch = ch or c
+        c, tune.baphomet = imgui.combo("Free Ride, for K to pick: where he stands on Baphomet's back", tune.baphomet, { "A lowest: left boot on the hips", "B left boot on the small of the back, right one on the hump", "C highest: right boot on top of the hump" }); ch = ch or c      -- CHECK
         c, tune.time = imgui.checkbox("Twosome Time: both guns lean towards the demons they hit, all round", tune.time); ch = ch or c
         tests.menu()
         c, endless = imgui.checkbox("For tests: the stomp doesn't end, he shoots by himself (jump, dash or guard out; off again: the kick)", endless)

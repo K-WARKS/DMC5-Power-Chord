@@ -260,7 +260,7 @@ L = time2('Left', (-60, 6, 1.4), stick=-60, fire='R'); L.execute("""STEP = 0; lo
 l = [tuple(map(int, x.split(':'))) for x in L.eval('LEANS').values()]; k = next(i for i in range(1, len(l)) if l[i][0] != l[i - 1][0])
 expect('the pose changes: first back out of the lean, then into the new one', (abs(l[k - 2][1]) > 20, [abs(x[1]) for x in l[k:k + 5]] == sorted((abs(x[1]) for x in l[k:k + 5]), reverse=True), l[k + 4][1]), (True, True, 0)); print('   ', l[k - 2:k + 12])
 print("-- the pause menu's list of skills")
-def skills(four=True, tune='ride = false', player=1):
+def skills(four=True, tune='ride = false', player=1, step=True):
     L = game(tune=tune); L.execute("""
       local function g(id) return { call=function() return id end } end; local G = {}
       local function info(n, id) local o = { name=n }; G[n] = o; o.get_field=function(_, k) return g(id) end; o.read_dword=function(_, a) return n * 1000 + a end; return o end
@@ -268,26 +268,28 @@ def skills(four=True, tune='ride = false', player=1):
         if k ~= "app.SkillInfo" then return make(k) end; local o = { mem={} }; o.add_ref=function() return o end; o.write_dword=function(_, a, x) assert(x >= 0 and a % 4 == 0 and a < 0x50); o.mem[a] = x end; o.get_field=function() return g("new") end; return o end
       local t = { info(1, "b1d06fe8-d79c-49a5-8612-3075408d19dc"), info(2, "2442d35f-e2ce-4ac7-89a4-da4b518b0a89"), info(3, "1c7778a1-ce90-4f7a-9a22-0b130b85d849") }; if FOUR then t[4] = info(4, "a9cd7862-35da-42b3-be39-50fc5cd6489d") end; t[#t + 1] = info(5, "a999c845-24e6-4a22-bc74-a81d2b37f933"); ROWS = t
       local function lst(t) return { call=function(_, m, i, x) if m == "get_Count" then return #t elseif m == "get_Item" then assert(i >= 0 and i < #t); return t[i + 1] elseif m == "Insert" then table.insert(t, i + 1, x) elseif m == "set_Item" then t[i + 1] = x end end } end
-      N = { TotalNum=10, PossessNum=#t, DataList=lst(t) }; local other = { get_field=function(_, k) return k == "DataList" and lst({ info(9, "x") }) end }; local page = { get_field=function(_, k) return N[k] end, set_field=function(_, k, x) N[k] = x end }
+      N = { TotalNum=10, PossessNum=#t, DataList=lst(t) }; ABLE = { info(6, "01e45e78-e3f1-401f-8594-d1b2d58380d3"), info(7, "8b63a7a1-fca5-4a85-8f1f-5dad7068d294"), info(8, STEP and "6124fdeb-8038-40a9-8a0d-660e1e1b8b23" or "x"), info(9, "x") }; A = { TotalNum=17, PossessNum=4, DataList=lst(ABLE) }; local other = { get_field=function(_, k) return A[k] end, set_field=function(_, k, x) A[k] = x end }; local page = { get_field=function(_, k) return N[k] end, set_field=function(_, k, x) N[k] = x end }
       TEXTS = {}; local function text(id, nxt) local o; o = { get_type_definition=function() return { is_a=function(_, k) return k == "via.gui.Text" end } end, call=function(_, m, x) if m == "get_MessageId" then return g(id) elseif m == "get_Next" then return nxt elseif m == "set_Message" then TEXTS[#TEXTS + 1] = x end end }; return o end
       local panel = { call=function(_, m) return m == "get_Child" and text("377e78b6-498e-4e4d-b4d6-76d82392b0fb", text("other", text("56831b68-28ab-4807-870f-a7c7882ee244"))) or nil end }
       local ui = { get_field=function(_, k) return ({ playerID=PLAYER, categoryData=lst({ other, page }), descPanel=panel })[k] end }
       local function run(n, ...) S = {}; local h = HOOK[n][1]; h[1]({ 0, ... }); h[2](0) end; run("app.ui3110GUI:setupSkillData", ui); run("app.ui3110GUI:setupSkillInfo", ui, panel); run("app.ui3110GUI:updateMemo", ui)
-      local function pre(p) return { call=function(_, m) return p end } end; PRE = { pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Trickster.pfb"), pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Gunslinger.pfb") }; local m = { get_field=function() return lst(PRE) end }; run("app.SkillMovieManager:requestReadyPrefab", m); run("app.SkillMovieManager:requestReadyPrefab", m)
-    """.replace('FOUR', str(four).lower()).replace('PLAYER', str(player))); return L
+      local function pre(p) return { call=function(_, m) return p end } end; PRE = { pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Abilities.pfb"), pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Trickster.pfb"), pre("Prefab/Menu/Thumbnail/Dante/SkillMovieHolder_D_Gunslinger.pfb") }; local m = { get_field=function() return lst(PRE) end }; run("app.SkillMovieManager:requestReadyPrefab", m); run("app.SkillMovieManager:requestReadyPrefab", m)
+    """.replace('FOUR', str(four).lower()).replace('STEP', str(step).lower()).replace('PLAYER', str(player))); return L
 order = lambda L: [x.name or (x.mem[0x10] - 0x10) // 1000 + .5 for x in L.eval('ROWS').values()]
 L = skills(); expect('Wild Stomp behind the plain shots, Twosome Stomp behind Honeycomb Fire', (order(L), L.eval('N.PossessNum'), L.eval('N.TotalNum'), errors(L)), ([1, 2, 1.5, 3, 4, 4.5, 5], 7, 12, []))
 expect('  the ids as they lie in memory', (hex(L.eval('ROWS[3].mem[0x20]')), hex(L.eval('ROWS[3].mem[0x24]')), hex(L.eval('ROWS[3].mem[0x28]'))), ('0x377e78b6', '0x4e4d498e', '0xd876d6b4'))
-expect('  names and texts', [x.split('\r\n')[0] for x in L.eval('TEXTS').values()], ['WILD STOMP', 'With Ebony & Ivory equipped:'] * 2); expect('  the page with the clips', [L.eval(f'PRE[{i}]:call("get_Path")').split('/')[-1] for i in (1, 2)], ['SkillMovieHolder_D_Trickster.pfb', 'PC_SkillMovieHolder_D_Gunslinger.pfb'])
+expect('  names and texts', [x.split('\r\n')[0] for x in L.eval('TEXTS').values()], ['WILD STOMP', 'With Ebony & Ivory equipped:'] * 2); expect('  the page with the clips', [L.eval(f'PRE[{i}]:call("get_Path")').split('/')[-1] for i in (1, 2, 3)], ['PC_SkillMovieHolder_D_Abilities.pfb', 'SkillMovieHolder_D_Trickster.pfb', 'PC_SkillMovieHolder_D_Gunslinger.pfb'])
 L = skills(four=False); expect('below level 4: Wild Stomp alone', (order(L), L.eval('N.PossessNum'), L.eval('N.TotalNum')), ([1, 2, 1.5, 3, 5], 5, 12))
 expect('switched off, or not Dante: nothing', (order(skills(tune='stomp = false; ride = false')), order(skills(tune='', player=0))), ([1, 2, 3, 4, 5],) * 2)
 L = skills(tune=''); expect('Free Ride right behind Wild Stomp', ([hex(x.mem[0x20]) if x.mem and x.mem[0x20] else x.name for x in L.eval('ROWS').values()], L.eval('N.PossessNum'), L.eval('N.TotalNum'), errors(L)), ([1, 2, '0x377e78b6', '0xb5d97f75', 3, 4, '0x3595a726', 5], 8, 13, []))
 L = skills(tune='stomp = false'); expect('  and without the stomp', ([hex(x.mem[0x20]) if x.mem and x.mem[0x20] else x.name for x in L.eval('ROWS').values()], L.eval('N.TotalNum')), ([1, 2, '0xb5d97f75', 3, 4, 5], 11))
+ABLE = "(function() local t = {}; for i, x in ipairs(ABLE) do t[i] = x.name or string.format('%x', x.mem[0x20]) end return table.concat(t, ' ')..', '..A.PossessNum..' of '..A.TotalNum end)()"
+expect('  among the abilities behind Enemy Step', L.eval(ABLE), '6 7 8 b5d97f75 9, 5 of 18'); expect('  without Enemy Step behind Kick Jump', skills(tune='', step=False).eval(ABLE), '6 7 b5d97f75 8 9, 5 of 18'); expect('  switched off: not there', skills().eval(ABLE), '6 7 8 9, 4 of 17')
 print('-- Free Ride')
 P = 'StyleGunSlinger.Pose'
-def onto(x=0.1, z=0.3, yaw=0, foe='', y=2.0, held='true', n=40, before=''):
+def onto(x=0.1, z=0.3, yaw=0, foe='', y=2.0, held='true', n=40, before='', tune=''):
     """he comes down at 0, 0; the demon's root is at x, z. The stand-in's Hell Caina lies with its hip over its root and its head towards -z"""
-    L = game(); L.execute(f'demon({x}, {z}); {foe}; {before}; MOVES.d.yaw = math.rad({yaw}); falls({y}, {n}, {held})'); return L
+    L = game(tune=tune); L.execute(f'demon({x}, {z}); {foe}; {before}; MOVES.d.yaw = math.rad({yaw}); falls({y}, {n}, {held})'); return L
 def ends(L): return [x for x in L.eval('LOG').values() if 'ride: over' in x]
 L = onto(n=18); expect('it begins in the air, right over it', (L.eval('MOVES.node'), 0 < L.eval('MOVES.d.y') < .5), (P, True)); expect('  it answers like to a shot, neither pushes the other', (L.eval('MOVES.foe.node'), L.eval('MOVES.ignore.dante.demon'), L.eval('MOVES.ignore.demon.dante')), ('Damages.DamageDownFaceUp', 4, 4))
 L.execute('rides(6)'); y = math.degrees(L.eval('MOVES.foe.yaw')); expect('down on it, the landing plays', (round(L.eval('MOVES.d.y'), 3), L.eval('MOVES.b'), L.eval('MOVES.i')), (0, 390, 20))
@@ -359,7 +361,7 @@ for kind, at, far in (('0600', 0, 1.82), ('0600', 180, 1.82), ('0601', 0, 2.79))
     L.execute('for _=1,199 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end'); expect('  and off', (L.eval('MOVES.node'), errors(L)), ('BaseMove.Jump.JumpBack.Normal', []))
 HELL = "(function() local t = {}; for i, x in ipairs(MOVES.sounds) do t[i] = named(x.id) end return table.concat(t, ' ') end)()"
 TAIL = 'Neck2 Head L_UpperArm L_Forearm R_UpperArm R_Forearm L_Shin L_Foot R_Shin R_Foot Tail_00 Tail_02 Tail_04 Tail_06'
-for kind, front, first, hip, line, limp in (('0002', 'true', 100, -.15, 1.3, 'R_Shin L_Shin Neck Head R_UpperArm R_WeaponHand L_UpperArm L_WeaponHand'), ('0100', 'false', 60, -.5, 163.2, None), ('0100', 'true', 70, -.4, .8, None), ('0102', 'false', 80, -.35, 163.2, None), ('0102', 'true', 90, -.4, .8, None), ('0300', 'false', 110, -.45, 190.8, TAIL), ('0300', 'true', 120, .2, 5.2, TAIL)):
+for kind, front, first, hip, line, limp in (('0002', 'true', 100, -.15, 1.3, 'R_Shin L_Shin Neck Head R_UpperArm R_WeaponHand L_UpperArm L_WeaponHand'), ('0100', 'false', 60, -.5, 163.2, None), ('0100', 'true', 70, -.4, .8, None), ('0102', 'false', 80, -.35, 163.2, None), ('0102', 'true', 90, -.4, .8, None), ('0300', 'false', 110, -.45, 190.8, TAIL), ('0300', 'true', 120, -.35, 5.2, TAIL)):
     for at in (0, 180):
         print('--', {'0002': 'Hell Judecca', '0100': 'Empusa', '0102': 'Red Empusa', '0300': 'Baphomet'}[kind], 'on the', 'front' if front == 'true' else 'back', 'turned by', at); L = onto(n=40, foe=f'hell("app.Em{kind}", {front}); MOVES.foe.yaw = math.rad({at})'); expect('he lands with the motion for her', (L.eval('MOVES.node'), L.eval('MOVES.i')), (P, first))
         L.execute('RAW = 0; rides(8)'); expect('  her hip, her line: always head first', her(L, line), (0, hip, 0)); L.execute(f'for _=1,99 do if MOVES.i ~= {first} then break end rides() end; rides(40)'); expect('  he rides', L.eval('MOVES.i'), first + 1)
@@ -369,6 +371,9 @@ for kind, front, first, hip, line, limp in (('0002', 'true', 100, -.15, 1.3, 'R_
         L.execute('for _=1,199 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end'); expect('  and off', (L.eval('MOVES.node'), errors(L)), ('BaseMove.Jump.JumpBack.Normal', []))
 for what, node, id, w, want in (('thrown on his back he rolls over: his front', 'DamageBlownFaceUpLand', 205, '{ w=1, x=0, y=0, z=0 }', 121), ('felled backwards: his back', 'CollapseFaceUp', 600, '{ w=0, x=1, y=0, z=0 }', 111)):      # which side is up shows in his chest's Y
     L = onto(n=60, foe=f'hell("app.Em0300", true); MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame, MOVES.foe.chest = "Damages.{node}", {id}, 130, {w}'); expect('Baphomet, ' + what, (L.eval('MOVES.i'), errors(L)), (want, []))
+for pick, first, hip in ((1, 130, -.2), (3, 140, -.5)):
+    L = onto(n=40, foe='hell("app.Em0300", true)', tune=f'baphomet = {pick}'); L.execute('RAW = 0; rides(8)'); expect(f'Baphomet, the place K picks: {pick}', (L.eval('MOVES.i'), her(L, 5.2), errors(L)), (first + 1, (0, hip, 0), []))
+L = game(); L.execute('demon(0.1, 1.4); hell("app.Em0300", true); MOVES.foe.node = "Locomotions.Walk"; CLICK = "onto its back"; MENU(); CLICK = nil; both(2)'); expect('the test button lays him on his back', (L.eval('MOVES.foe.node'), errors(L)), ('Damages.CollapseFaceUp', []))
 print('-- the leap off a Judecca')
 def off(what, dt=False, kind='app.Em0002', then='', held=0):      # held: Jump stays down after the leap
     L = onto(n=60, foe=f'angelo("{kind}")' if kind == 'app.Em0601' else f'hell("{kind}", true)', before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1' if dt else '')

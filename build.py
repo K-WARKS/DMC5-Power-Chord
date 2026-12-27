@@ -13,7 +13,7 @@ natives = []
 if PRIVATE:
     moves = put(put(put(text('src', 'moves.lua'), '--@@TWOSOME_TIME@@', text('src', 'twosome_time.lua')), '--@@FREE_RIDE@@', text('src', 'free_ride.lua')), '--@@SKILL_LIST@@', text('src', 'skill_list.lua')); own = version + '-private.' + re.match(r'-- moves (\d+)\n', moves)[1]
     script = put(script.replace(version, own), '--@@MOVES@@', 'moves = (function()\n' + moves + 'end)()'); version = own
-    natives = [os.path.relpath(os.path.join(r, f), PRIVATE).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(PRIVATE, 'natives')) for f in fs]; assert len(natives) == 4, natives
+    natives = [os.path.relpath(os.path.join(r, f), PRIVATE).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(PRIVATE, 'natives')) for f in fs]; assert len(natives) == 5, natives
 else: script = put(script, '--@@MOVES@@\n\n', '')
 out = os.path.join(DIST, 'dante_power_chord.lua'); open(out, 'w', encoding='utf8', newline='\n').write(script)
 for test in ('lint/check_script.py', 'test_weapons.py', 'test_controls.py') + (('test_moves.py',) if PRIVATE else ()):

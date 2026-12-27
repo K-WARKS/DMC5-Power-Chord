@@ -121,3 +121,60 @@ if __name__ == '__main__':
     F = legs3(0); shape = SHAPES[int(sys.argv[2])] if len(sys.argv) > 2 else None
     P = fitted(F, shape)[0] if shape else retarget(F, lambda k, s, g: g + [0, -.08 * np.clip((F[k][22][1][1] - 5) / 20, 0, 1) if s == 'L_' else 0, 0])[0]
     P = {n: tuple(np.array(x) for x in v) for n, v in P.items()}; P = fireworks(P); np.save('/tmp/fire_pose.npy', P, allow_pickle=True)
+
+# --- Dr Faust, Mad Hatter (330/6000): a leap with a kick, the right hand takes the hat off (6) and throws it (35) while he is in the air. The ride's spin turns the demon under him as fast as he turns there, so against the demon he hardly turns:
+# he goes up from the left boot, the one behind, and comes down on the right one, the one ahead. Capcom's 45 frames of the hat's way, then the end of their catch (5020, 54 to 76; the play with the hat in his hand before that is left out): the hand sets it on his head and holds it there
+TAKES, THROWS, OFF = 2, 35, -61.                         # the spin begins in this frame of 6000; the hat leaves the hand; how the motion stands to the demon
+BACK = 78                                                # the spin's frame in which the hat is on his head again: 5020's frame 68
+def between(x, a, b): x = np.clip((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
+def hatter(S, leap=True):
+    """S: the ride's spin with this shape's boots. leap: he leaves the demon as in 6000; else only chest, arms and head do it and the boots stay"""
+    n = len(S['root'][0]); s = np.arange(n); a = np.minimum(s + TAKES, 66.); T, R = frames('hat', 6000, a), frames('hat', 5020, np.clip(s - BACK + 68., 52, 76)); WS, WT, WR = (world(BONES, X) for X in (S, T, R)); P = {k: (v[0].copy(), v[1].copy()) for k, v in S.items()}; ar = arms(); legs = ('Thigh', 'Shin', 'Foot', 'Toe')
+    body = between(a, 2, 7) * (1 - between(a, 43, 57))   # how much of 6000 the hips and the chest take
+    hold = {'L_': 1 - between(a, 24, 28) + between(a, 46, 56), 'R_': 1 - between(a, 13, 22) + between(a, 37, 41)} if leap else {'L_': np.ones(n), 'R_': np.ones(n)}      # how firmly a boot stands
+    arm = 1 - between(s, 54, 64); lift = between(s, 62, 72); h0 = WS['Hip'][0]
+    # where the hips are: over the boot behind when he goes up, over the one ahead when he comes down
+    foot = lambda W, x: W[x + 'Foot'][0]
+    turn = [yaw(360 / 28. * k + OFF) for k in s]; rel = lambda x, k: turn[k] @ (foot(WT, x)[k] - WT['Hip'][0][k])
+    up, down = [int(np.argmin(abs(a - f))) for f in (25, 41)]; A0 = foot(WS, 'L_')[up] - rel('L_', up); A1 = foot(WS, 'R_')[down] - rel('R_', down)
+    way = np.zeros((n, 3))
+    for k in range(n):
+        u = np.clip((k - up) / (down - up), 0, 1); base = A0 * (1 - u) + A1 * u; y = WT['Hip'][0][k][1] + (A0[1] - WT['Hip'][0][up][1]) * (1 - u) + (A1[1] - WT['Hip'][0][down][1]) * u; way[k] = [base[0], y, base[2]]
+    near = between(a, 12, 25) * (1 - between(a, 41, 55)); fit = []
+    for k in range(n):
+        Q = turn[k]; w = body[k]; want = {}
+        if leap: want['Hip'] = part(rm(WS['Hip'][1][k]), Q @ rm(WT['Hip'][1][k]), w)
+        else: want['Hip'] = rm(WS['Hip'][1][k])
+        lean = 1. if leap else .6
+        B = np.eye(3) if leap else part(np.eye(3), arc(Q @ (WT['Neck'][0][k] - WT['Hip'][0][k]), WS['Neck'][0][k] - WS['Hip'][0][k]), 1 - lean)
+        for x in UPPER: want[x] = part(rm(WS[x][1][k]), B @ Q @ rm(WT[x][1][k]), w)
+        rc = (want['Hip'] @ rm(WS['Hip'][1][k]).T).T @ want['Chest'] @ rm(WS['Chest'][1][k]).T
+        for x, f in (('Waist', .33), ('Stomach', .67)): want[x] = part(want['Hip'] @ rm(WS['Hip'][1][k]).T @ part(np.eye(3), rc, f) @ rm(WS[x][1][k]), B @ Q @ rm(WT[x][1][k]), w if leap else 0)
+        C = want['Chest']; CT, CS, CR = (rm(W['Chest'][1][k]).T for W in (WT, WS, WR))
+        for x in ar:                                     # the arms go with the chest
+            if x in WT and x in WS: want[x] = part(C @ CS @ rm(WS[x][1][k]), C @ CT @ rm(WT[x][1][k]), min(1, arm[k]) * between(a[k], 1, 5) if k < 6 else arm[k]); want[x] = part(want[x], C @ CR @ rm(WR[x][1][k]), lift[k]) if x[:2] == 'R_' else want[x]
+        pos = h0[k] * (1 - near[k]) + way[k] * near[k] if leap else h0[k]
+        if leap:
+            for x in ('L_', 'R_'):
+                for y in legs[:2]: want[x + y] = part(want['Hip'] @ rm(WS['Hip'][1][k]).T @ rm(WS[x + y][1][k]), Q @ rm(WT[x + y][1][k]), 1 - min(1, hold[x][k]))
+        def run():
+            G, Y = {}, {}
+            for j, nm in enumerate(NAMES):
+                q = NAMES[PAR[j]] if PAR[j] >= 0 else None; pr = G[q] if q else np.eye(3); G[nm] = want[nm] if nm in want else pr @ rm(P[nm][1][k]); Y[nm] = pos if nm == 'Hip' else (Y[q] if q else 0) + pr @ P[nm][0][k]
+            return G, Y
+        G, Y = run()
+        for x in ('L_', 'R_'):
+            w = min(1, hold[x][k]); goal = foot(WS, x)[k] * w + Y[x + 'Foot'] * (1 - w); u, v = ik(Y[x + 'Thigh'], Y[x + 'Shin'], Y[x + 'Foot'], goal); want[x + 'Thigh'], want[x + 'Shin'] = u @ G[x + 'Thigh'], v @ G[x + 'Shin']
+            for y in legs[2:]: want[x + y] = part(Q @ rm(WT[x + y][1][k]), rm(WS[x + y][1][k]), w)
+        G, Y = run(); fit.append(max(np.linalg.norm(Y[x + 'Foot'] - foot(WS, x)[k]) * (hold[x][k] >= 1) for x in ('L_', 'R_')))
+        if lift[k] > 0:                                  # the hand on the hat: where 5020 has it, seen from the head
+            z = rm(WR['Head'][1][k]).T; at = Y['Head'] + G['Head'] @ z @ (WR['R_Hand'][0][k] - WR['Head'][0][k]); goal = Y['R_Hand'] * (1 - lift[k]) + at * lift[k]; u, v = ik(Y['R_UpperArm'], Y['R_Forearm'], Y['R_Hand'], goal); hd = part(G['R_Hand'], G['Head'] @ z @ rm(WR['R_Hand'][1][k]), lift[k]) @ G['R_Hand'].T
+            for x in ar:
+                if x[:2] == 'R_' and x != 'R_Shoulder': want[x] = (u if 'UpperArm' in x or 'Triceps' in x else hd if any(y in x for y in FINGERS) else v) @ G[x]
+            G, Y = run()
+        for j, nm in enumerate(NAMES):
+            q = G[NAMES[PAR[j]]] if PAR[j] >= 0 else np.eye(3)
+            if nm in want: P[nm][1][k] = quat(q.T @ G[nm])
+            if nm == 'Hip': P[nm][0][k] = q.T @ (pos - (Y[NAMES[PAR[j]]] if PAR[j] >= 0 else 0))
+    return P, max(fit)
+GUNS_OF['hat'] = GUNS % 'hat'

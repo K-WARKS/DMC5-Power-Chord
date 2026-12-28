@@ -7,7 +7,7 @@ DIST = os.path.join(ROOT, 'dist', 'private') if PRIVATE else os.path.join(ROOT, 
 text = lambda *p: open(os.path.join(ROOT, *p), encoding='utf8').read()
 def put(into, mark, what): assert into.count(mark) == 1, mark; return into.replace(mark, what)
 script = put(text('src', 'dante_power_chord.lua'), '--@@CONTROLS@@', '(function()\n' + text('src', 'controls.lua') + 'end)()')
-NAME, OWN = 'Power Chord' if PRIVATE else 'DMC5 Power Chord', '2.0'; ZIP = os.path.join(DIST, NAME.replace(' ', '-') + '-%s-%s.zip')
+NAME, OWN = 'Power Chord' if PRIVATE else 'DMC5 Power Chord', '2.0.1'; ZIP = os.path.join(DIST, NAME.replace(' ', '-') + '-%s-%s.zip')
 version = re.search(r'^-- v(\d+\.\d+\.\d+)', script, re.M)[1]
 assert script.count(version) == 2, 'version line and log line differ'
 natives = []

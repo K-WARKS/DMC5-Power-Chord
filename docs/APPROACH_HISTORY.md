@@ -83,4 +83,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.4-private.52 | Three places on Baphomet's back to pick from, 40, 55 and 70 cm further up. Free Ride among the abilities, too. A test button that lays the nearest demon on its back. | K: B, the default, 55 cm further up; the belly is good, too. The entry only among the abilities. |
 | v1.1.4-private.53 | A and C out, the entry off Gunslinger's page. The motions left are number for number those of private.52. | |
 | v1.1.4 "Power Chord" | The finished private version: K's clips, pictures out of them, clips play without UBW, no tests, no routine log. | K: the moves aren't in the gallery (Nico's reports), nor Free Ride in Customize; the menu in his words; it is 2.0 now. |
-| v2.0 "Power Chord" | The moves in the gallery, Free Ride in Customize, the menu cut down to what K uses. | |
+| v2.0 "Power Chord" | The moves in the gallery, Free Ride in Customize, the menu cut down to what K uses. |  A friend's Wild Stomps are sometimes without flashes and don't work right. |
+| v2.0.1 "Power Chord" | No return to the Home Style in the middle of a stomp; Gun alone goes on with it. | |

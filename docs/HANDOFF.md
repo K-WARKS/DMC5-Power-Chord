@@ -1,6 +1,6 @@
 # Handoff: DMC5 Power Chord
 
-_State of 2026-12-27, late night. Everything built is accepted by K: Wild Stomp, Twosome Stomp, Twosome Time, and **Free Ride on all seven kinds of demon** (Hell Caina, Antenora, Judecca, Empusa, Red Empusa, Scudo and Proto Angelo, Baphomet) with the spin, the shots of every gun and the ramming. **"Power Chord" 2.0, the finished private version, is packed and on K's PC; only his look at it is missing: step 11.**
+_State of 2026-12-27, late night. Everything built is accepted by K: Wild Stomp, Twosome Stomp, Twosome Time, and **Free Ride on all seven kinds of demon** (Hell Caina, Antenora, Judecca, Empusa, Red Empusa, Scudo and Proto Angelo, Baphomet) with the spin, the shots of every gun and the ramming. **"Power Chord" 2.0.1, the finished private version, is packed and on K's PC; his look at it is missing: steps 11 and 12.**
 Not looked at by K yet, new in private.44: the kick and the leap hit only the demon under him (`alone`), before they caught whoever stood close by, too. In private.43: a demon in Devil Trigger that has been hit before goes down when a kicked body hits it ("seems like it would").
 The public v1.1.4 is complete (K): it is on K's PC, zips and Nexus text are in his scratch folder's `DMC5/Power Chord Nexus`; open is only one look at it (pad icons stay pad icons in the Controls screen after the keyboard was touched). K publishes himself._
 
@@ -141,6 +141,10 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
    - *Numbers:* the private version's is `OWN` in `build.py`, "2.0". The public script shares the menu, so its source says 1.2.0 now, **not released**; on Nexus is 1.1.4, and `docs/NEXUS.bbcode` still describes that one.
    - K said nothing to the closer cut of the clips (step 9).
    **K's test, Reset Scripts is enough:** the gallery's Dante pages Abilities and Gunslinger; Customize, Abilities: Free Ride, off and on again, and then a ride; the mod's menu; the two cheats; the clips with UBW off.
+12. **2.0.1: a friend's Wild Stomps without their flashes and ending early (2026-12-28), fixed, not tried in the game yet.** Not Blake Works: nothing here needs it. With a Home Style other than Gunslinger the scheme switched him back the moment the chord was let go, in the middle of the stomp: from then on the guns had the plain flash (it goes by the style, `NATIVE_NOTES.md`) and his presses no longer counted, so he kicked after one shot.
+   Now he stays a Gunslinger until the kick (`moves.shoots`), and Gun alone goes on with the stomp once the chord is let go, as Capcom's Twosome Time does. The stand-in showed the fault before and doesn't now.
+   *Left as it is:* Style alone in the middle is still the Home Style's action, so it switches him and ends the stomp. *Asked K:* Free Ride's shots have the plain flash outside Gunslinger, too; always the big one?
+   **K's test, Reset Scripts is enough:** Home Style Swordmaster, a stomp with chord + Gun tapped together, then one with the chord let go and Gun mashed: big flashes on every shot, he goes on until K stops, is Swordmaster again with the kick.
 
 ## Later
 - V's Controls screen onto `src/controls.lua`: in Blake-Warks' handoff, 0a2.

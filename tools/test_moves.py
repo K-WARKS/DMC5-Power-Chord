@@ -37,6 +37,12 @@ for name, home, down, up, button in (('plain Style, Home Style Gunslinger', 2, '
     L.execute(up); L.execute('both(60)'); expect('the kick runs to its end', ev('MOVES.ended'), '390/3'); expect('the lists as before', (ev('MOVES.ignore.dante.demon'), ev('MOVES.ignore.demon.dante')), (None, None)); expect('the time runs again', ev('downloop()'), 1.0)
     expect('errors', errors(L), []); expect('nothing in the log but that it is there', [x for x in L.eval('LOG').values() if 'stomp' in x or 'ride' in x], [])
 
+print('-- the chord let go in the middle: he stays a Gunslinger as long as he shoots')
+STYLE = 'DANTE.f["<currentStyle>k__BackingField"]'; WATCH = f'SHOT = {{}}; local old = both; function both(n) for _=1,n or 1 do local b = #MOVES.shells; old(1); if #MOVES.shells > b then SHOT[#SHOT+1] = {STYLE} end end end'
+for what, steps, shots in (('chord and Gun tapped together', f'for _=1,9 do press({LT | X}, 4, 6) end', 7), ('once, then let go', f'RAW = {LT}; both(2); press({X}, 4, 2); RAW = 0; both(60)', 1), ('chord let go, Gun mashed', f'RAW = {LT}; both(2); press({X}, 4, 2); RAW = 0; both(4); for _=1,8 do press({X}, 4, 6) end', 7), ('begun with the chord, gone on with it after a gap', f'press({LT | X}, 4, 20); for _=1,6 do press({LT | X}, 4, 12) end', 6)):
+    L = game(1); L.execute(WATCH); L.execute('demon(0.1, 1.4)'); L.execute(steps); got = list(L.eval('SHOT').values()); expect(what, (len(got) >= shots, set(got)), (True, {2})); L.execute('while MOVES.i == 2 do both(1) end; both(6)'); expect('  with the kick back to his Home Style', (L.eval('MOVES.i'), L.eval(STYLE), errors(L)), (3, 1, []))
+L = game(1); L.execute('demon(0, 9)'); L.execute(f'press({LT | X}, 4, 4)'); expect('without a stomp: back at once, as ever', L.eval(STYLE), 1)
+
 print('-- slow and early presses, without lock-on')
 L = game(); L.execute(f'MOVES.lock = false; demon(0, 1.8); press({B}, 3, 1)'); expect('not locked on: it begins all the same, from 1.2 m', (L.eval('MOVES.node'), L.eval('ANSWER')), ('StyleGunSlinger.Pose', 1))
 L.execute(f'press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end; both(10)'); expect('a press while the foot goes up is a shot', L.eval('#MOVES.shells') + (1 if L.eval('MOVES.f') < 3 else 0), 2)

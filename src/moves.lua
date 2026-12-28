@@ -449,7 +449,7 @@ local function step()
     local down = lies(s.e) or s.phase ~= "kick" and lands(s.e)      -- from the end of the landing it goes over into lying by itself
     f = f - s.lead
     if s.phase ~= "kick" then
-        if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & A.Style ~= 0 then s.pressed = true end
+        if d:get_field(b("currentStyle")) == 2 and d:get_field(b("padInput")):get_field(b("buttonTriggerFlags")) & (A.Style | A.AttackL) ~= 0 then s.pressed = true end      -- Gun alone, too, once the chord is let go: as Capcom's TwosomeTime_Left goes on
         local gone = not down or not hold() or s.phase == "shot" and not tune.longStomp and s.e:call("get_hp") <= 1.5      -- it lies no more, is thrown away, or the rest of its health is the kick's
         if gone and (s.phase == "shot" or f >= THERE) then kick(d, l)
         elseif s.phase == "foot" then if f >= PLANTED then shoot(d, l) end
@@ -795,6 +795,8 @@ re.on_script_reset(function() if s then finish("script reset") end; free.finish(
 return {
     -- a press now is the stomp's: the scheme leaves out the Gun button, which would make it Twosome Time
     wants = function() if free.on() then return true end; if s then return s.phase ~= "kick" end return guarded("wants", function() local d = getDante(); return d ~= nil and ((foe(d)) ~= nil or settling) end) == true end,
+    -- the stomp still shoots: he stays a Gunslinger until the kick
+    shoots = function() return s ~= nil and s.phase ~= "kick" end,
     menu = function()
         if not imgui.tree_node("New Moves") then return end
         local ch, c = false, false

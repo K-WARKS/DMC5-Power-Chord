@@ -258,10 +258,11 @@ local function updateLatches(raw, chordHeld, homeHeld)
     if chordLive then lastChordFrame = frameNo end
 end
 
--- Auto-return: as soon as the chord is released, switch back to the Home Style.
+-- Auto-return: as soon as the chord is released, switch back to the Home Style. Not in the middle of a stomp: his guns
+-- flash by the style he has at the shot (effectTrigger), and only a Gunslinger's press goes on with it.
 local function wantsReturnTap()
     if homeStyle == nil or actualStyle == nil or actualStyle == homeStyle then return false end
-    if lastChordFrame == frameNo then return false end
+    if lastChordFrame == frameNo or moves and moves.shoots() then return false end
     if frameNo - returnTapFrame < 10 then return false end   -- give the switch time to land
     for i = 1, 4 do if latch[i] then return false end end
     return true

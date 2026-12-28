@@ -657,6 +657,11 @@ sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("getLockOnR
     local arm = time.arm(); if arm and (arm.e or arm.air) then local w = arm.e and guarded("whom", workOf, arm.e); return sdk.to_ptr(w and w:get_address() or 0) end return r
 end)
 
+-- The flash of Ebony & Ivory: levels 0 to 3 are the plain one by its charge, 4 to 7 Gunslinger's, big; the game adds the 4 by his style (0x1422e2c00). Our shots have the big one in every style
+sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("effectTrigger"), function(args)
+    if gun then guarded("flash", function() local x = sdk.to_int64(args[3]) & 0xFFFFFFFF; if x < 4 and getDante():get_field(b("currentStyle")) ~= 2 then args[3] = sdk.to_ptr(x + 4) end end) end
+end, function(r) return r end)
+
 -- The ignore list's number names what the other one does: 1 its attacks, 2 its being hit, 4 its pushing (HitController.onOverlapping, 0x1423766b0).
 -- The right gun's bullets went into the one under the boot (log: 265 of 422), though they were sent at the other one: a bullet is a ball of a quarter of a metre, 10 m a frame, and touched it on the way. They leave it alone: an entry in the bullet's own HitController, before its first frame
 do local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, via.Quaternion, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")

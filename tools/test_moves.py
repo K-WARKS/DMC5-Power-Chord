@@ -43,6 +43,14 @@ for what, steps, shots in (('chord and Gun tapped together', f'for _=1,9 do pres
     L = game(1); L.execute(WATCH); L.execute('demon(0.1, 1.4)'); L.execute(steps); got = list(L.eval('SHOT').values()); expect(what, (len(got) >= shots, set(got)), (True, {2})); L.execute('while MOVES.i == 2 do both(1) end; both(6)'); expect('  with the kick back to his Home Style', (L.eval('MOVES.i'), L.eval(STYLE), errors(L)), (3, 1, []))
 L = game(1); L.execute('demon(0, 9)'); L.execute(f'press({LT | X}, 4, 4)'); expect('without a stomp: back at once, as ever', L.eval(STYLE), 1)
 
+print('-- the flash of Ebony & Ivory: the big one of Gunslinger, whatever his style')
+flashes = lambda L: set(L.eval('MOVES.flashes').values())
+for style in (0, 1, 2, 3):
+    for level in (0, 3):
+        L = game(2); L.execute(f'MOVES.level = {level}; demon(0, 1.4); press({B}); while MOVES.i ~= 2 do both(1) end; {STYLE} = {style}; both(12)'); expect(f'stomp, style {style}, charge {level}', (flashes(L), errors(L)), ({level + 4}, []))
+L = game(1); L.execute(f'demon(0.1, 1.4); RAW = {LT}; both(2); press({X}, 4, 2); press({B}, 4, 20)'); expect('chord held, Gun and then Style', flashes(L), {4})
+L = game(1); L.execute('x = { 0, 0, 0 }; HOOK["app.WeaponEbonyIvory:effectTrigger"][1][1](x)'); expect("the game's own shots stay as they are", L.eval('x[3]'), 0)
+
 print('-- slow and early presses, without lock-on')
 L = game(); L.execute(f'MOVES.lock = false; demon(0, 1.8); press({B}, 3, 1)'); expect('not locked on: it begins all the same, from 1.2 m', (L.eval('MOVES.node'), L.eval('ANSWER')), ('StyleGunSlinger.Pose', 1))
 L.execute(f'press({B}, 3, 0); while MOVES.i ~= 2 do both(1) end; both(10)'); expect('a press while the foot goes up is a shot', L.eval('#MOVES.shells') + (1 if L.eval('MOVES.f') < 3 else 0), 2)
@@ -349,6 +357,7 @@ expect('  the clock ran on, as in DMC3: off at once', (L.eval('MOVES.t - T1') <=
 L = spin(before='DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1'); L.execute('rides(85); T3 = MOVES.t; stick(30); rides(8)'); expect('in Devil Trigger the clock stands still in it; then he steers', round(math.degrees(L.eval('MOVES.d.yaw'))), 30); L.execute('RAW = 0x40; rides(3); RAW = 0; for _=1,200 do if MOVES.node ~= "StyleGunSlinger.Pose" then break end rides() end'); expect('  a second one there is not', (74 <= L.eval('MOVES.t - T3') <= 83, L.eval('#MOVES.spun'), errors(L)), (True, 9, []))
 def glides(more, y=4.0, vx=0): L = game(); L.execute('demon(0, 0); DANTE.f["<_currentDevilTrigger>k__BackingField"] = 1; ' + more + f'; MOVES.ground = false; MOVES.node = "BaseMove.Fall"; MOVES.d.y = {y}; RAW = 0x20; for _=1,10 do MOVES.glide = MOVES.glide + 1; MOVES.d.y = MOVES.d.y - .05; MOVES.d.x = MOVES.d.x + {vx}; both(1) end'); assert not errors(L), errors(L); return L.eval('MOVES.glide') > 5
 expect('Jump held in Devil Trigger: no glide over a demon he can ride, or on the way to it; else the game\'s own', (glides(''), glides('MOVES.d.x = -3', vx=.1), glides('MOVES.d.x = -3'), glides('MOVES.d.x = -3', vx=-.1), glides('MOVES.foe.node = "Locomotions.Walk"')), (False, False, True, True, True))
+L = spin(); L.execute('MOVES.flashes = {}; for _=1,40 do DANTE.f["<currentStyle>k__BackingField"] = 1; rides(1) end'); expect('the big flash outside Gunslinger, too', (len(L.eval('MOVES.flashes')) >= 4, flashes(L)), (True, {4}))
 L = spin(before='NEAR = demon(5, 12, nil, true); FAR = demon(8, 20, nil, true); BACK = demon(0, -20, nil, true)'); L.execute('rides(4)'); a = L.eval('MOVES.spun[1]'); expect('at the nearest within 45 degrees of the barrel', (L.eval('MOVES.spun[1].whom == MOVES.all[3].work'), 20 < a.way < 90, errors(L)), (True, True, [])); expect('  50 damage, whatever the bullet has; others keep theirs', (L.eval('harm(MOVES.spun[1].hc, 6)'), L.eval('harm(obj("app.HitController", {}, {}), 6)')), (50, 6)); L.execute('CLOCK = CLOCK + 3'); expect('  the bullet is forgotten after two seconds', L.eval('harm(MOVES.spun[1].hc, 6)'), 6)
 print('-- the spin with Coyote-A')
 def guns(first='1, 0', more='', **k): L = onto(n=60, before=f'loadout({{2}}, {{{first}}}); coyote(); DANTE.f["<currentWeaponL>k__BackingField"] = {first.split(",")[0]}; ' + more, **k); L.execute('RAW = 0; rides(5); RAW = 0x40; rides(1); RAW = 0; while MOVES.i % 10 ~= 6 and MOVES.t < 400 do rides() end; T2 = MOVES.t'); return L

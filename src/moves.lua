@@ -342,6 +342,7 @@ local function shoot(d, l)
 end
 
 -- The real shot of the game: as its state machine does it when a motion's track names one, with the track's own default values. It leaves from his left hand and goes into the body under his boot, whatever he is locked on to; the direction is as seen from him
+local test = { n = 0 }                                   -- TEST LOG: what the game does with a shot of ours
 local gun, whom, leave, worth                            -- which gun is about to shoot, at whom, whom its bullet goes through, { its damage, how many times its points for a stagger }: for the hooks on getLockOnRangeInTarget and createShell
 local IVORY = 59                                         -- app.ShellID.EI_TwosomeTime_Ivory: the right gun
 local track
@@ -352,7 +353,12 @@ local function bullet(d, id, from, x, y, z, at, through, damage, bang, stuns, be
     if not track then track = sdk.create_instance("app.ShellTrack"); if not track then error("no ShellTrack") end; track = track:add_ref(); track:call("updateInitialize") end
     local w = bang and guarded("gun", gunOf, d, id); track:set_field("CallSE", w == nil or w == false); track:set_field("ShellID", id); track:set_field("SubID", half or 0); track:set_field("StartJointName", sdk.create_managed_string(from)); local n, a = math.sqrt(x * x + y * y + z * z), math.rad(yawOf(d))
     local lx, ly, lz = (x * math.cos(a) - z * math.sin(a)) / n, y / n, (x * math.sin(a) + z * math.cos(a)) / n; local far = before or 0.0
-    track:set_field("Direction", Vector3f.new(lx, ly, lz)); track:set_field("StartOffsetPosition", Vector3f.new(lx * far, ly * far, lz * far)); gun, whom, leave, worth = id, at, through, (damage or stuns) and { damage, stuns }; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil; if not ok then error(e) end
+    track:set_field("Direction", Vector3f.new(lx, ly, lz)); track:set_field("StartOffsetPosition", Vector3f.new(lx * far, ly * far, lz * far)); gun, whom, leave, worth = id, at, through, (damage or stuns) and { damage, stuns }; test.x = { made = 0 }; local ok, e = pcall(d.call, d, "createShell(app.ShellTrack)", track); gun, whom, leave, worth = nil, nil, nil, nil
+    test.n = test.n + 1; if test.n <= 80 then guarded("log", function() local x = test.x      -- TEST LOG
+        local function hand(k) local w = d:get_field(b(k)):get_field("Obj"); return w and w:get_type_definition():get_full_name() or "nothing" end
+        say("log, shot %d: ShellID wanted %d, in the track %d, at the game %s; gun reached %s, flash %s, bullets %d; hands %s / %s, weapon %s, style %s, track %s", test.n, id, track:read_dword(0x20), tostring(x.id), tostring(x.gun), tostring(x.flash), x.made, hand("weaponL_00"), hand("weaponL_01"), tostring(num(d:get_field(b("currentWeaponL")))), tostring(d:get_field(b("currentStyle"))), track:get_type_definition():get_full_name())
+    end) end; test.x = nil
+    if not ok then error(e) end
     if w then w:call("soundTrigger(System.String)", sdk.create_managed_string(bang)) end
 end
 local function fire()
@@ -659,13 +665,19 @@ end)
 
 -- The flash of Ebony & Ivory: levels 0 to 3 are the plain one by its charge, 4 to 7 Gunslinger's, big; the game adds the 4 by his style (0x1422e2c00). Our shots have the big one in every style
 sdk.hook(sdk.find_type_definition("app.WeaponEbonyIvory"):get_method("effectTrigger"), function(args)
+    if test.x then test.x.flash = sdk.to_int64(args[3]) & 0xFFFFFFFF end      -- TEST LOG
     if gun then guarded("flash", function() local x = sdk.to_int64(args[3]) & 0xFFFFFFFF; if x < 4 and getDante():get_field(b("currentStyle")) ~= 2 then args[3] = sdk.to_ptr(x + 4) end end) end
 end, function(r) return r end)
+
+-- TEST LOG: which ShellID the game reads, which gun it goes to
+sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("createShell(app.ShellTrack)"), function(args) if test.x then guarded("log", function() test.x.id = sdk.to_managed_object(args[3]):read_dword(0x20) end) end end, function(r) return r end)
+for _, n in ipairs({ "app.WeaponEbony", "app.WeaponIvory" }) do local m = sdk.find_type_definition(n):get_method("createShell(app.ShellTrack, via.vec3, via.vec3, System.Int32, System.Boolean)"); if m then sdk.hook(m, function(args) if test.x then test.x.gun = n end end, function(r) return r end) end end
 
 -- The ignore list's number names what the other one does: 1 its attacks, 2 its being hit, 4 its pushing (HitController.onOverlapping, 0x1423766b0).
 -- The right gun's bullets went into the one under the boot (log: 265 of 422), though they were sent at the other one: a bullet is a ball of a quarter of a metre, 10 m a frame, and touched it on the way. They leave it alone: an entry in the bullet's own HitController, before its first frame
 do local made = sdk.find_type_definition("app.ShellManager"):get_method("createShell(via.Prefab, via.vec3, via.Quaternion, app.GameModel, System.Int32, System.Int32, app.ShellManager.DelayParameter)")
 if not made then say("error: no createShell to hook") else sdk.hook(made, function(args) end, function(r)
+    if test.x and sdk.to_int64(r) ~= 0 then test.x.made = test.x.made + 1 end      -- TEST LOG
     if gun and (leave or worth) and sdk.to_int64(r) ~= 0 then guarded("bullet", function()
         local hc = sdk.to_managed_object(r):call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.HitController")); if leave then local go = leave:call("get_GameObject"); hc:call("addIgnoreHitObject", go, 2); free.missile(hc, go) end
         if worth then worths[#worths + 1] = { hc:get_address(), worth[1], os.clock(), worth[2] } end
@@ -793,7 +805,7 @@ end)
 
 ;(function(...)
 --@@SKILL_LIST@@
-end)({ guarded = guarded, on = function(k) return tune[k] end, set = function(k, on) if tune[k] ~= on then tune[k] = on; json.dump_file(FILE, tune) end end })
+end)({ guarded = guarded, say = say, on = function(k) return tune[k] end, set = function(k, on) if tune[k] ~= on then tune[k] = on; json.dump_file(FILE, tune) end end })
 
 re.on_script_reset(function() if s then finish("script reset") end; free.finish("script reset"); putBack(); land(); slide, splat = nil, nil end)
 

@@ -309,6 +309,7 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
 
 ## REFramework: things that differ between versions (read in its source 2026-12-28)
 - **Before 2026-11-20 (`b41a1b2`) an object kept by a script can be lost.** A push of an object Lua knows already cleared the wrapper's collector bits; stored into a table or upvalue older than about two frames it was collected although still held, and its reference given back. So `t[k] = x:add_ref()`, `x:add_ref(); t[k] = x` and `up = sdk.create_instance(...):add_ref()` lose it two frames later. Safe: a new table each time (`s = { e = e }`), or storing the new object first and `add_ref` after.
+- **From 2026-05-24 (`06c8e3e`) to 11-17 (`03b2500`) a method called on a value type reads garbage in DMC5** (all games up to TDB 73): `Guid:ToString()` above all. Ids of texts are read from memory instead (`guid` in `src/skill_list.lua`). Blake Works' `src/menu.lua` still uses `ToString`.
 - **Its own Lua errors (a wrong field, an error in a hook) are not in the log** unless "Log Lua Errors to Disk" is on (ScriptRunner; off by default). A clean log proves nothing about them; what our `guarded` catches is always there.
 - Before 2026-11-24 (`6e4324d`) a call made from inside a hook shared the argument buffers of the call it interrupted (vectors above all).
 

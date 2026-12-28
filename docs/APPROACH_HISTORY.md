@@ -85,4 +85,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v1.1.4 "Power Chord" | The finished private version: K's clips, pictures out of them, clips play without UBW, no tests, no routine log. | K: the moves aren't in the gallery (Nico's reports), nor Free Ride in Customize; the menu in his words; it is 2.0 now. |
 | v2.0 "Power Chord" | The moves in the gallery, Free Ride in Customize, the menu cut down to what K uses. | A friend's Wild Stomps are sometimes without flashes and don't work right. |
 | v2.0.1 "Power Chord" | No return to the Home Style in the middle of a stomp; Gun alone goes on with it. | The friend held the chord all along; Free Ride: the big flash, too. |
-| v2.0.2 "Power Chord" | Our shots of Ebony & Ivory have Gunslinger's flash in every style. | |
+| v2.0.2 "Power Chord" | Our shots of Ebony & Ivory have Gunslinger's flash in every style. | The friend's whole shot is missing, not the flash. A second friend: Free Ride for sale in Customize, under a wrong name. |
+| v2.0.3 "Power Chord" | Ids of texts read from memory, not by `Guid.ToString`; a test log for shots and Customize. | |

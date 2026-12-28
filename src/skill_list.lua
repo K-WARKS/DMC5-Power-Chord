@@ -25,7 +25,10 @@ local function put(o, at, id)                            -- the id of a text, wr
     local function word(p, q, r, s) return b[p] | b[q] << 8 | b[r] << 16 | b[s] << 24 end
     o:write_dword(at, word(4, 3, 2, 1)); o:write_dword(at + 4, word(6, 5, 8, 7)); o:write_dword(at + 8, word(9, 10, 11, 12)); o:write_dword(at + 12, word(13, 14, 15, 16))
 end
-local function guid(x) return x:call("ToString()") end
+local function guid(x)                                   -- by what lies in memory: Guid.ToString gives garbage here in REFramework from 2026-05-24 to 11-17
+    local a, b, c, d = x:read_dword(0), x:read_dword(4), x:read_dword(8), x:read_dword(12)
+    return string.format("%08x-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", a, b & 0xFFFF, b >> 16, c & 255, c >> 8 & 255, c >> 16 & 255, c >> 24, d & 255, d >> 8 & 255, d >> 16 & 255, d >> 24)
+end
 local function find(list, id) for i = 0, list:call("get_Count") - 1 do local x = list:call("get_Item", i); if guid(x:get_field("NameID")) == id then return x, i end end end
 -- ours into the list of a page; told(is it there now) for each that belongs on it
 local function add(list, told)
@@ -77,6 +80,7 @@ after(GALLERY, "updateExplanationText", function(ui) local l = ui:get_field("c_P
 -- Customize lists what is or was for sale. Free Ride is his from the start, so nothing is to be bought, only to be taken off and put on again: that is our menu's switch. Its id is one that the game doesn't have (Blake Works has 900 to 916); whoever asks for it (app.UserCapabilityManager) gets the answer from here, and a save never holds anything of it
 local RIDE, ENEMY_STEP, EQUIP = 950, 202, 3               -- app.menu.SkillMemory.Access.Equip
 local manager = sdk.find_type_definition("app.UserCapabilityManager")
+local lines, asked = 0, nil; local function log(fmt, ...) lines = lines + 1; if lines <= 60 then T.say("log, Customize: " .. fmt, ...) end end      -- TEST LOG
 local function mine(args) return sdk.to_int64(args[3]) & 0xFFFFFFFF == RIDE end
 local function change(to) return function(args)
     if not mine(args) then return end
@@ -86,8 +90,11 @@ sdk.hook(manager:get_method("checkSkillMemory"), change(true), function(r) retur
 sdk.hook(manager:get_method("resetSkillMemory"), change(false), function(r) return r end)
 sdk.hook(manager:get_method("isCheckSkillMemory"), function(args)
     local st = thread.get_hook_storage(); st.has = nil; if not mine(args) then return end
-    st.has = (sdk.to_int64(args[2]) & 0xFFFFFFFF ~= EQUIP or T.on("ride")) and 1 or 0; return sdk.PreHookResult.SKIP_ORIGINAL
-end, function(r) local has = thread.get_hook_storage().has; return has and sdk.to_ptr(has) or r end)
+    st.has = (sdk.to_int64(args[2]) & 0xFFFFFFFF ~= EQUIP or T.on("ride")) and 1 or 0; asked = sdk.to_int64(args[2]) & 0xFFFFFFFF; return sdk.PreHookResult.SKIP_ORIGINAL
+end, function(r)
+    local st = thread.get_hook_storage(); local has = st and st.has; if asked then log("asked for %d, answer %s, the game's was %s", asked, tostring(has), tostring(sdk.to_int64(r))); asked = nil end      -- TEST LOG
+    return has and sdk.to_ptr(has) or r
+end)
 local function offer(ui)
     if ui:get_field("playerID") ~= DANTE then return end
     local all = ui:get_field("SellSkillData"); local pages = all and all:call("get_Count") > DANTE and all:call("get_Item", DANTE):get_field("CategoryList"); if not pages then return end
@@ -98,10 +105,12 @@ local function offer(ui)
             local x = sdk.create_instance("app.SkillPriceParameter"):add_ref(); for o = 0x10, 0x5C, 4 do x:write_dword(o, from:read_dword(o)) end
             x:set_field("SkillID", RIDE); x:set_field("IsCanTry", false); for k, id in ipairs(MOVES[1].ids) do put(x, 0x20 + 0x10 * k, id) end
             goods:call("Insert", at + 1, x)
+            log("put in at %d of %d, SkillID %d (Enemy Step's %d), found again: %s", at + 1, goods:call("get_Count"), x:read_dword(0x18), from:read_dword(0x18), tostring(find(goods, MOVES[1].ids[1]) ~= nil))      -- TEST LOG
         end
     end
 end
 sdk.hook(sdk.find_type_definition(SHOP):get_method("updateSkillCategoryList"), function(args) guarded("Customize", function() offer(sdk.to_managed_object(args[2])) end) end, function(r) return r end)
+sdk.hook(sdk.find_type_definition(SHOP):get_method("setupSkillInfo"), function(args) guarded("log", function() local x = sdk.to_managed_object(args[4]); if x and x:read_dword(0x2C) > 0 and guid(x:get_field("NameID")) == MOVES[1].ids[1] then log("its row is made, SkillID %d", x:read_dword(0x18)) end end) end, function(r) return r end)      -- TEST LOG
 after(SHOP, "setupSkillInfo", function(ui, item) if ui:get_field("playerID") == DANTE then under(sdk.to_managed_object(item)) end end)
 for _, name in ipairs({ "updateMemo", "updateSkillCommandMemo" }) do after(SHOP, name, function(ui) if ui:get_field("playerID") == DANTE then under(ui:get_field("descPanel")); under(ui:get_field("memoPanel")) end end) end
 

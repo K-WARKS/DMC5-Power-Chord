@@ -671,7 +671,7 @@ end, function(r) return r end)
 
 -- TEST LOG: which ShellID the game reads, which gun it goes to
 sdk.hook(sdk.find_type_definition("app.PlayerDante"):get_method("createShell(app.ShellTrack)"), function(args) if test.x then guarded("log", function() test.x.id = sdk.to_managed_object(args[3]):read_dword(0x20) end) end end, function(r) return r end)
-for _, n in ipairs({ "app.WeaponEbony", "app.WeaponIvory" }) do local m = sdk.find_type_definition(n):get_method("createShell(app.ShellTrack, via.vec3, via.vec3, System.Int32, System.Boolean)"); if m then sdk.hook(m, function(args) if test.x then test.x.gun = n end end, function(r) return r end) end end
+;(function() for _, n in ipairs({ "app.WeaponEbony", "app.WeaponIvory" }) do local m = sdk.find_type_definition(n):get_method("createShell(app.ShellTrack, via.vec3, via.vec3, System.Int32, System.Boolean)"); if m then sdk.hook(m, function(args) if test.x then test.x.gun = n end end, function(r) return r end) end end end)()
 
 -- The ignore list's number names what the other one does: 1 its attacks, 2 its being hit, 4 its pushing (HitController.onOverlapping, 0x1423766b0).
 -- The right gun's bullets went into the one under the boot (log: 265 of 422), though they were sent at the other one: a bullet is a ball of a quarter of a metre, 10 m a frame, and touched it on the way. They leave it alone: an entry in the bullet's own HitController, before its first frame

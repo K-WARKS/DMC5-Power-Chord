@@ -347,6 +347,14 @@ G = 'MOVES.foe.node, MOVES.foe.motion, MOVES.foe.frame, MOVES.foe.chest = "Damag
 for what, a, want in (('on its back, 5 frames into getting up', ('Up', 602, 5, '.7'), 'Damages.DamageDownFaceUp'), ('on its front', ('Down', 502, 12, '-.7'), 'Damages.DamageDownFaceDown'), ('too late', ('Up', 602, 30, '.7'), None)):
     L = onto(n=30, foe=G % a); expect('getting up: ' + what, (L.eval('MOVES.foe.node') if want else L.eval('MOVES.node'), ends(L) + errors(L)), (want or 'BaseMove.Wait', []))
 print('-- the spin')
+print("-- Devil Sword Dante's swords about him")
+def trails(rule):                                        # one of them, moved as FollowAction does it; how far behind him it is, frame by frame
+    L = onto(n=45); L.execute("""SWORD = { x=MOVES.d.x, y=1, z=MOVES.d.z }; GAPS = {}; local H = HOOK["app.fsm2.player.pl0100.weapon.wp01_006.FollowAction:update"][1]
+      local w = { call=function(_, k, v) if k == "get_position" then return SWORD end; assert(k == "set_position"); SWORD = { x=v.x, y=v.y, z=v.z } end }; local act = { get_field=function(_, k) assert(k == "<cachedWeapon>k__BackingField"); return w end }
+      for i = 1, 70 do rides(1); if %s then H[1]({ 0, act }) end; local d = MOVES.d; SWORD.x, SWORD.z = SWORD.x + 0.08 * (d.x - SWORD.x), SWORD.z + 0.08 * (d.z - SWORD.z); GAPS[i] = math.sqrt((d.x - SWORD.x)^2 + (d.z - SWORD.z)^2) end""" % rule); return list(L.eval('GAPS').values()), errors(L), L
+G, E, L = trails('true'); expect('on the ride they trail as far as in his run (1.15 m)', (round(max(G), 1), round(G[-1], 1), E), (1.1, 1.1, [])); G = trails('false')[0]; expect("  the game's own rule alone lets them fall back", G[-1] > 2.5, True)
+L.execute('RAW = 0; rides(3); RAW = 0x20; rides(1); RAW = 0; rides(3); for _, h in ipairs(HOOK["app.fsm2.player.pl0100.weapon.wp01_006.FollowAction:update"]) do h[1]({ 0, { get_field=function() error("touched") end } }) end'); expect('  after the leap they are left to the game', (list(L.eval('LEAPS').values()), errors(L)), (['Jump'], []))
+
 def spin(more='', n=60, **k): L = onto(n=n, **k); L.execute(more + '; RAW = 0; for _=1,99 do if MOVES.i % 2 == 1 then break end rides() end; rides(5); RAW = 0x40; rides(1); RAW = 0; T1 = MOVES.t; Y1 = math.deg(MOVES.d.yaw); while MOVES.i ~= 25 and MOVES.t - T1 < 40 do rides() end; T2 = MOVES.t'); return L
 L = spin(); expect('Shoot pressed too early counts: it begins 29 frames into the ride', (L.eval('T2 - T1') > 8, L.eval('MOVES.i')), (True, 25))
 L.execute('X = MOVES.d.x; rides(7)'); expect('he turns to his right, 28 frames a round, the body with him, the way goes on', (-103 <= math.degrees(L.eval('MOVES.d.yaw')) <= -89, lies(L), round(L.eval('MOVES.d.x - X'), 3), errors(L)), (True, (0, .25, 180), 0, []))

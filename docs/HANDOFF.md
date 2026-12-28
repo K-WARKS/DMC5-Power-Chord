@@ -156,6 +156,9 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
    *Not found: why it is for sale.* The shop asks `isCheckSkillMemory` (1, 2, 3) with the row's SkillID; ours answers for 950. Read and ruled out: the write of `SkillID` (an enum), the storage between the two halves of a hook, hooks on a function hooked twice; the hook code of REFramework is the same from March to November. K hasn't said yet whether it is right on his PC.
    *The test log* (lines `stomp: log, ...` in `re2_framework_log.txt`; marked `TEST LOG` in `src/moves.lua` and `src/skill_list.lua`, take it out again): each of the first 80 shots with the `ShellID` wanted, in the track and as the game reads it, the gun reached, the flash, the bullets made, what is in his hands; in Customize where the row goes, its `SkillID`, each question of the game and our answer.
 
+14. **2.0.4: Devil Sword Dante's swords float off on Free Ride (K, from a friend's clip), fixed, not tried in the game yet.** They only make up 8 percent of the gap a frame (`NATIVE_NOTES.md`); on the ride they are now carried by what it is faster than his run (`r.carry`, hook on `FollowAction.update`) and trail as far as in his run. The test log of step 13 is still in.
+   **K's test, Reset Scripts is enough:** swords out, a ride at full speed with turns, the spin, the leap off: they stay with him and don't jump at the start or the end. Should they sit closer than in his run, `RUNS` in `src/free_ride.lua` is the number (0: right in their places).
+
 ## Later
 - V's Controls screen onto `src/controls.lua`: in Blake-Warks' handoff, 0a2.
 - DMC4 and DMC3 versions of the scheme (K's old plan).

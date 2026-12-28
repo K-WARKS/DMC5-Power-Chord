@@ -7,6 +7,7 @@ local SPINS, LAST = 5, 326                                -- the spin, from the 
 local SIDE, ABOVE = 1.0, 0.5                             -- metres: how far beside the body he may come down, and how high over the floor he is taken over
 local DOWN, SNAP, STANDS = 4.0, 3.0, 30.0                 -- frames: until his feet are on it; until the body lies in his line (K: fast); until he pushes off
 local PACE = 10.0 / 8.5                                  -- DMC3's metres felt slow (K): he runs 10.0 cm a frame in DMC5, 8.5 there. So the ride is as many times as fast as his run as it was
+local RUNS = 0.10                                         -- metres a frame, his run
 local FASTER, FASTEST, TURNS, LASTS = 0.01 * PACE, 0.215 * PACE, 6.0, 110.0      -- metres a frame, more in every frame, and at most; degrees a frame; frames
 local REACHES = 0.25                                     -- the middle of what the body meets, so far before him
 -- The spin, once a ride, with Ebony & Ivory: from so many frames into the ride on, a press before counts then. For 60 frames he shoots, then pushes once more and turns on until he looks ahead again; he turns to his right, a round in 28 frames, and the body on his toe with him, while the way goes on. The ride's clock runs on, as in DMC3: the spin is finished, then he leaps off if the time is up. In Devil Trigger it stands still in the spin
@@ -309,6 +310,14 @@ GUNS[5] = { name = "Mad Hatter", spin = 206, homes = true, shots = { { 33.0 } },
         local w = T.gunOf(d, HAT); w:call("set_remoteShell", 1); local x, z = round(r.face, 0.0, 1.0); T.fire(d, HATSIZER, x, 0.0, z, nil, through, 0.0)
         local s = out(w) or error("no hat"); hat = { d = d, w = w, at = s:get_address(), t = 0 }
     end }
+-- Devil Sword Dante's swords about him make up 8 percent of what is missing to their place in every frame, however fast he is: 1.15 m behind in his run, 2.9 m on the ride (K: they float off).
+-- So they are carried along by what the ride is faster than his run, and trail as far as there. Those that attack are in other states
+sdk.hook(sdk.find_type_definition("app.fsm2.player.pl0100.weapon.wp01_006.FollowAction"):get_method("update"), function(args)
+    if r and r.carry then guarded("ride: swords", function()
+        local w = sdk.to_managed_object(args[2]):get_field(b("cachedWeapon")); local p = w:call("get_position"); w:call("set_position", Vector3f.new(p.x + r.carry[1], p.y, p.z + r.carry[2]))
+    end) end
+end, function(x) return x end)
+
 sdk.hook(sdk.find_type_definition("app.fsm2.player.pl0100.shell.HatsizerMoveAction"):get_method("update"), function(args)
     if hat then guarded("ride: hat", function()
         local m = sdk.to_managed_object(args[2]); local s = m:get_field("hatShell"); if not s or s:get_address() ~= hat.at then return end
@@ -356,6 +365,7 @@ local function ride(d, l, dt)
         r.x, r.z = p.x, p.z
     end
     if hits(r.x, r.y + HIGH, r.z, r.x + sx * (way + FEELS), r.y + HIGH, r.z + sz * (way + FEELS)) then leap("a wall"); return end
+    local more = math.max(0.0, way - RUNS * dt); r.carry = { sx * more, sz * more }
     local ox, oz = r.x, r.z; r.x, r.z = r.x + sx * way, r.z + sz * way; r.asked = { ox, oz, sx, sz, way }
     r.fall = r.fall + FALLS * dt; local step = r.fall * dt
     local y = floor(r.x, r.z, r.y + HIGH, r.y - math.max(r.air and step or 0.35, 0.05))      -- on the ground he follows it down over steps and slopes
@@ -369,7 +379,7 @@ end
 
 local function step()
     local d = T.dante(); if not d or d:get_address() ~= r.d:get_address() then finish("no Dante"); return end
-    r.t = r.t + 1
+    r.t, r.carry = r.t + 1, nil
     if r.phase == "kick" then
         if r.sent then finish("the leap sent it off") return end
         r.tries = r.tries + 1; if r.tries > TRIES then finish("the leap missed it") return end

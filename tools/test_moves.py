@@ -1,6 +1,6 @@
 """Stand-in game for DMC3's moves (src/moves.lua, private build).   usage: python3 tools/test_moves.py dist/private/dante_power_chord.lua
 It shows that the script does what it means to; whether the game does its part (the state, the shot, the demon staying down, the kick) only the game can show."""
-import math, os, sys
+import math, os, re, sys
 from lupa import LuaRuntime
 src = open(sys.argv[1], encoding='utf8').read(); here = os.path.dirname(os.path.abspath(__file__)); bad = []
 def expect(what, got, want):
@@ -494,9 +494,13 @@ L = menus(); expect('Free Ride behind Enemy Step, once', L.eval('shop(1, 3)'), '
 expect('  his from the start, and on', [L.eval(f'asked({a}, 950)') for a in (0, 1, 2, 3)], [(1, True)] * 4); expect('  the game\'s own skills are the game\'s business', (L.eval('asked(2, 202)'), L.eval('put(true, 3, 202)')), ((7, False), False))
 a = L.eval('put(false, 3, 950)'); expect('taken off: our switch, kept in our file, still his', (a, L.eval('asked(3, 950)'), L.eval('asked(2, 950)'), L.eval('FILES["dante_power_chord_moves.json"].ride')), (True, (0, True), (1, True), False)); L.execute('demon(0.1, 0.3)')
 a = L.eval('put(true, 3, 950)'); expect('  put on again', (a, L.eval('asked(3, 950)'), L.eval('FILES["dante_power_chord_moves.json"].ride')), (True, (1, True), True)); expect('  bought or looked at: nothing to keep', (L.eval('put(true, 2, 950)'), L.eval('put(false, 2, 950)'), L.eval('asked(2, 950)')), (True, True, (1, True))); expect('  errors', errors(L), [])
-L = menus(); L.execute("""SAID = {}; local function text(id) local o; o = { get_type_definition=function() return { is_a=function(_, k) return k == "via.gui.Text" end } end, call=function(_, k, v) if k == "get_MessageId" then return gid(id) elseif k == "set_Message" then SAID[#SAID+1] = v elseif k == "get_Next" then return o.nxt end end }; return o end
-  local a, b = text("b5d97f75-aae5-4d44-9e1e-dac2742132ac"), text("6124fdeb-8038-40a9-8a0d-660e1e1b8b23"); a.nxt = b
-  for _, h in ipairs(HOOK["app.ui2027GUI:setupSkillInfo"]) do S = {}; h[1]({ 0, { get_field=function() return 1 end }, { call=function() return a end }, false }); h[2](0) end"""); expect('its name in the row, whatever Guid.ToString says; the others keep theirs', list(L.eval('SAID').values()), ['FREE RIDE'])
+L = menus(); L.execute("""SAID = {}; local function text(id) local o; o = { get_type_definition=function() return { is_a=function(_, k) return k == "via.gui.Text" end } end, call=function(_, k, v) if k == "get_MessageId" then return gid(id) elseif k == "set_Message" then SAID[#SAID+1] = v elseif k == "set_RegionSize" then BOX = { id, v.w, v.h } elseif k == "get_Next" then return o.nxt end end }; return o end
+  ValueType = { new=function() return { set_field=function(o, k, v) o[k] = v end } end }
+  local a, b = text("b5d97f75-aae5-4d44-9e1e-dac2742132ac"), text("6124fdeb-8038-40a9-8a0d-660e1e1b8b23"); a.nxt = b; b.nxt = text("bace89c4-07ce-4eca-a827-b8caa8e54b52"); b.nxt.nxt = text("f7630253-2db3-4118-8040-3392db4df925")
+  for _, h in ipairs(HOOK["app.ui2027GUI:setupSkillInfo"]) do S = {}; h[1]({ 0, { get_field=function() return 1 end }, { call=function() return a end }, false }); h[2](0) end"""); said = list(L.eval('SAID').values()); expect('its name in the row, whatever Guid.ToString says; the others keep theirs', (said[0], len(said)), ('FREE RIDE', 3))
+lines = said[1].split('\r\n'); demons = dict(Em0000='Hell Caina', Em0001='Hell Antenora', Em0002='Hell Judecca', Em0100='Empusa', Em0102='Red Empusa', Em0600='Scudo Angelo', Em0601='Proto Angelo', Em0300='Baphomet')
+ride = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'free_ride.lua'), encoding='utf8').read(); expect('  its description names every demon that can be ridden', sorted(', '.join(lines[lines.index('Works on:') + 1:]).split(', ')), sorted(demons.get(k, k) for k in set(re.findall(r'\["app\.(Em\d+)"\]', ride))))
+expect('  in the ten lines that fit, and its box alone gets more room', (len(lines) <= 10, list(L.eval('BOX').values())), (True, ['bace89c4-07ce-4eca-a827-b8caa8e54b52', 500, 360]))
 print('-- the mod\'s own menu')
 L = game(); L.execute('MENU()'); expect('whatever opens closes', [L.eval(f'OPEN.{k}') for k in ('tree', 'disabled', 'indent')], [0, 0, 0]); expect('  its trees', sorted(k for k in L.eval('GREY').keys()), ['Buttons', 'New Moves', 'Options', 'Power Chord']); expect('  Buttons can be used', L.eval('GREY.Buttons'), False)
 L.execute('CLICK = "Power Chord Controls"; MENU(); CLICK = nil; MENU()'); expect('  not with Power Chord Controls off; the rest can', (L.eval('GREY.Buttons'), L.eval('GREY.Options'), L.eval('GREY["New Moves"]'), errors(L)), (True, False, False, []))

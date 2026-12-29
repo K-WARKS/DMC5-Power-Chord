@@ -11,7 +11,8 @@ local SHOTS = { "5520f619-ab93-48ef-9391-5bc9930cfdac", "5aac9ad7-95fa-4eff-a47d
 local MOVES = {
     { on = "ride", owned = true, home = JUMP, after = { "6124fdeb-8038-40a9-8a0d-660e1e1b8b23", "8b63a7a1-fca5-4a85-8f1f-5dad7068d294", JUMP },      -- among the abilities, it isn't an action of the style (K): behind Enemy Step, else Kick Jump
       ids = { "b5d97f75-aae5-4d44-9e1e-dac2742132ac", "bace89c4-07ce-4eca-a827-b8caa8e54b52", "e5202ec6-b44d-40c6-817d-3f44006b64af" },
-      "FREE RIDE", "Land on a downed enemy and ride it into\r\nthe others. Tilt <ICON ACT_LS> to steer, press\r\n<ICON ACT_BtnL> to spin and fire the equipped gun.", "In mid-air, hold <ICON ACT_BtnD> while landing on\r\na downed enemy" },
+      "FREE RIDE", "Land on a downed enemy and ride it into\r\nthe others. Tilt <ICON ACT_LS> to steer, press\r\n<ICON ACT_BtnL> to spin and fire the equipped gun.\r\nWorks on:\r\nHell Caina\r\nHell Antenora\r\nHell Judecca\r\nEmpusa, Red Empusa\r\nScudo Angelo, Proto Angelo\r\nBaphomet",      -- those of KINDS in free_ride.lua; an eleventh line would run into "Command" below
+      "In mid-air, hold <ICON ACT_BtnD> while landing on\r\na downed enemy" },
     { on = "stomp", home = SHOT, after = SHOTS,
       ids = { "377e78b6-498e-4e4d-b4d6-76d82392b0fb", "f7630253-2db3-4118-8040-3392db4df925", "241bd844-b6ae-4f9f-b897-b9c126776906" },
       "WILD STOMP", "Pin a downed enemy under your boot and\r\nunload into it, then kick it away into\r\nthe others.", "With Ebony & Ivory equipped:\r\nNext to a downed enemy, tap <ICON ACT_BtnR>\r\nrepeatedly" },
@@ -54,7 +55,11 @@ end
 local function walk(c, f)                                -- everything under a panel
     while c do local t = c:get_type_definition(); f(c, t); if t:is_a("via.gui.TransformObject") then walk(c:call("get_Child"), f) end; c = c:call("get_Next") end
 end
-local function write(c) walk(c, function(x, t) if t:is_a("via.gui.Text") then local w = words[guid(x:call("get_MessageId"))]; if w then x:call("set_Message", sdk.create_managed_string(w)) end end end) end
+-- A description's box (500 x 336, layout ui0030) holds ten lines, just; what it doesn't hold goes to a page that is never shown. A long one gets a little more, so that its last line can't get lost
+local function room(x) local z = ValueType.new(sdk.find_type_definition("via.Size")); z:set_field("w", 500.0); z:set_field("h", 360.0); x:call("set_RegionSize", z) end
+local function write(c) walk(c, function(x, t) if t:is_a("via.gui.Text") then
+    local w = words[guid(x:call("get_MessageId"))]; if w then if select(2, w:gsub("\n", "")) > 7 then guarded("list of skills, room", room, x) end; x:call("set_Message", sdk.create_managed_string(w)) end
+end end) end
 local function after(menu, name, f)                      -- f(menu, first argument) when one of its methods is done
     sdk.hook(sdk.find_type_definition(menu):get_method(name), function(args) local st = thread.get_hook_storage(); st.ui, st.x = args[2], args[3] end, function(r)
         local st = thread.get_hook_storage(); guarded("list of skills, " .. name, function() f(sdk.to_managed_object(st.ui), st.x) end); return r

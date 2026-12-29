@@ -223,6 +223,7 @@ Changed by `src/controls.lua`, made to be shared by K's DMC5 mods (one spec per 
   button. While they say no, `get_IsCanExit` is false: the screen can't be left.
 - **Keys the screen takes** (`ActionKeyList`, set in `.cctor`): A to Z, 0 to 9, arrows, mouse 1 to 5, Backspace, Enter, Space, left / right Shift, Ctrl, Alt,
   F1 to F12, comma, period, minus, slash. Not Tab, not Caps Lock. The scroll wheel is no `KeyboardKey`, so it can't be in a row.
+- **The description box of a skill** (pause menu `ui3110`, gallery `ui5011`, Customize `ui2027`: one shared part) is `m_explanation` in `c_explanation` of layout `ui0030`: Text, 500 x 336, font 28, top left, no line breaks of its own. "Command" follows right below (its title 387 under the panel's top, the box ends at 388). The English letters look like Frutiger Neue Condensed (slot not traced); a line of it is 1.167 of its size high (its `hhea`, read with the kit's `pc_tools/oft.py`): 32.7, so ten lines. The game's own longest have nine (Japanese, Korean), in English seven.
 - **The description box** is `m_description` of layout `ui0010` (Text, 1000 x 50, font 22, top left): two lines; what doesn't fit goes to a next page
   (`PageIndex`) that is never shown. `set_RegionSize` makes room; the controller picture begins about 140 below it.
 - **Icons in texts:** `<ICON tag>`, tags of the icon font `ui0010.ift`: BtnU/D/L/R, DirU/D/L/R, LB, LT, RB, RT, LStP, RStP, CenL, CenR, LS, RS, KEY_A,

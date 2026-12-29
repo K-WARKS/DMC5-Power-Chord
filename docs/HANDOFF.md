@@ -159,8 +159,8 @@ K wants gaps in Ebony & Ivory's moves filled from DMC3, as a proof of concept, f
 14. **2.0.4: Devil Sword Dante's swords float off on Free Ride (K, from a friend's clip), fixed, not tried in the game yet.** They only make up 8 percent of the gap a frame (`NATIVE_NOTES.md`); on the ride they are now carried by what it is faster than his run (`r.carry`, hook on `FollowAction.update`) and trail as far as in his run. The test log of step 13 is still in.
    **K's test, Reset Scripts is enough:** swords out, a ride at full speed with turns, the spin, the leap off: they stay with him and don't jump at the start or the end. Should they sit closer than in his run, `RUNS` in `src/free_ride.lua` is the number (0: right in their places).
 
-15. **2.0.5: Free Ride's description names the demons it works on (K), not seen in the game yet.** "Works on:" and six lines, in the pause menu, the gallery and Customize (all three use the box of `ui0030`, NATIVE_NOTES "The description box"). It holds ten lines, "Command" is right below it; one line for each of the eight would make twelve, so the two Empusas and the two Angelos share a line. A new demon in `KINDS` belongs in the text, too (a test checks it).
-   **K's look, Reset Scripts is enough:** all three menus, the last line (Baphomet) is there and clear of "Command".
+15. **2.0.6: Free Ride's description names the demons it works on (K), its new lines not seen in the game yet.** "Works on:" and four lines, relatives together, in the pause menu, the gallery and Customize (all three use the box of `ui0030`, NATIVE_NOTES "The description box"). It holds eight lines, "Command" is right below it; 2.0.5 had ten and ran into it (K's picture). A new demon in `KINDS` belongs in the text, too (a test checks it and the number of lines).
+   **K's look, Reset Scripts is enough:** all three menus, the last line (Baphomet) is clear of "Command".
 
 ## Later
 - V's Controls screen onto `src/controls.lua`: in Blake-Warks' handoff, 0a2.

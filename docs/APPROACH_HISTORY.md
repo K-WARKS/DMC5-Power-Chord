@@ -88,4 +88,5 @@ How the current design was reached, so nobody repeats the dead ends.
 | v2.0.2 "Power Chord" | Our shots of Ebony & Ivory have Gunslinger's flash in every style. | The friend's whole shot is missing, not the flash. A second friend: Free Ride for sale in Customize, under a wrong name. |
 | v2.0.3 "Power Chord" | Ids of texts read from memory, not by `Guid.ToString`; a test log for shots and Customize. | Devil Sword Dante's swords float off on Free Ride. |
 | v2.0.4 "Power Chord" | The swords about him are carried along on the ride and trail as far as in his run. | |
-| v2.0.5 "Power Chord" | Free Ride's description names the demons it works on. | |
+| v2.0.5 "Power Chord" | Free Ride's description names the demons it works on, in ten lines. | The last two run into "Command". |
+| v2.0.6 "Power Chord" | The Hells share a line: eight lines. | |

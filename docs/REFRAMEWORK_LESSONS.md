@@ -1,5 +1,7 @@
 # REFramework / Lua lessons from this project
 
+**What others have written down** (REFramework's Lua, tools for DMC5's files, how larger mods are made and what breaks them on other machines; read 2027-01-01, with sources): [MODDING.md](https://github.com/K-WARKS/Blake-Warks/blob/main/docs/MODDING.md) in Blake-Warks and the three files it names. One copy, there. What concerns a released script most: the last stable REFramework (2025-03) hands a whole number over as rubbish where the game wants a Single; fixed only in nightlies since 2026-11-17.
+
 Practical things that cost time to find out. Most apply to any RE Engine game.
 
 ## Hooks
